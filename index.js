@@ -4322,7 +4322,8 @@ RadioForMe.prototype.doRestore = function (zipPath, pngNote) {
 				imgs++;
 			} else if (['stations.json', 'spb.json', 'stations-data.json', 'config.json', 'export-my-radio.json', 'manifest.json'].indexOf(e.name) !== -1) {
 				// v2.0.48: config.json пишем в активный конфиг Volumio
-				const dest = (e.name === 'config.json') ? self.activeConfigPath() : path.join(__dirname, e.name);
+				// v2.0.49: манифест архива пишем как archive-manifest.json — не затираем манифест плагина Volumio
+				const dest = (e.name === 'config.json') ? self.activeConfigPath() : path.join(__dirname, (e.name === 'manifest.json') ? 'archive-manifest.json' : e.name);
 				try {
 					if (fs.existsSync(dest)) fs.writeFileSync(dest + '.bak', fs.readFileSync(dest));
 				} catch (e2) {}
