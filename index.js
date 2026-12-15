@@ -361,6 +361,8 @@ RadioForMe.prototype.onStart = function () {
 	this.initPlayWatch();
 	// v2.0.11: перехват воспроизведения — распознавание тапа по станции
 	this.installPlayInterceptor();
+	// v2.0.54: проверка патча интерфейса плейлистов (автовосстановление)
+	this.checkPatchOnStart();
 	mirrorRestoreMissing();
 	return this.migrateSeed();
 };
@@ -657,8 +659,133 @@ RadioForMe.prototype.saveRestartCheck = function (payload) {
 	return defer.promise;
 };
 
+// v2.0.54: патч интерфейса плейлистов — статус, установка, снятие, автовосстановление
+RadioForMe.prototype.patchMarkerPresent = function () {
+	try {
+		return fs.readFileSync('/volumio/app/i18n/strings_ru.json', 'utf8').indexOf('EDITFIX_UPDATED_TITLE') !== -1;
+	} catch (e) { return false; }
+};
+
+RadioForMe.prototype.runPatchScript = function (args, cb) {
+	const cp = require('child_process');
+	const script = path.join(__dirname, 'patches', 'patch_editfix.py');
+	if (!fs.existsSync(script)) { cb(new Error('patch script missing'), ''); return; }
+	try {
+		cp.exec('sudo python3 "' + script + '" ' + args + ' 2>&1', { cwd: __dirname, timeout: 60000 }, function (err, so) {
+			cb(err, String(so || ''));
+		});
+	} catch (e) { cb(e, ''); }
+};
+
+RadioForMe.prototype.savePatchFlag = function (val) {
+	try {
+		const f = this.activeConfigPath();
+		let cfg = {};
+		try { cfg = JSON.parse(fs.readFileSync(f, 'utf8') || '{}'); } catch (e) {}
+		cfg.editfix_enable = !!val;
+		mirrorWrite(f, JSON.stringify(cfg, null, 2) + '\n');
+	} catch (e) {
+		try { this.logger.error('[radio-for-me] savePatchFlag: ' + e.message); } catch (e2) {}
+	}
+	this.config = this.config || {};
+	this.config.editfix_enable = !!val;
+};
+
+RadioForMe.prototype.saveEditfixSwitch = function (payload) {
+	const self = this;
+	const defer = libQ.defer();
+	try {
+		const raw = (payload && payload.editfix_switch !== undefined) ? self.plainValue(payload.editfix_switch) : undefined;
+		const on = (raw === true || raw === 'true' || raw === 1 || raw === '1');
+		if (self._patchBusy) {
+			self.toast('info', 'Операция с патчем уже идёт — дождитесь тоста');
+			defer.resolve({});
+			return defer.promise;
+		}
+		if (on) {
+			if (self.patchMarkerPresent()) {
+				self.savePatchFlag(true);
+				self.toast('info', 'Патч уже установлен — включение подтверждено');
+				defer.resolve({});
+				return defer.promise;
+			}
+			self.toast('info', 'Устанавливаю патч интерфейса плейлистов…');
+			self._patchBusy = true;
+			self.runPatchScript('', function (err, out) {
+				self._patchBusy = false;
+				try { self.logger.info('[radio-for-me] installPatch:\n' + out); } catch (eL) {}
+				if (err || out.indexOf('ОТКАЗ') !== -1) {
+					self.toast('error', 'Патч не установлен: скрипт не найден или не запустился');
+					defer.resolve({});
+					return;
+				}
+				if (!self.patchMarkerPresent()) {
+					self.toast('warning', 'Патч частично не применился — детали в журнале');
+					defer.resolve({});
+					return;
+				}
+				self.savePatchFlag(true);
+				self.toast('success', 'Патч установлен. Перезапустите Volumio в секции «Обслуживание»');
+				defer.resolve({});
+			});
+			return defer.promise;
+		}
+		// выключение
+		if (!self.patchMarkerPresent()) {
+			self.savePatchFlag(false);
+			defer.resolve({});
+			return defer.promise;
+		}
+		self.toast('info', 'Убираю патч интерфейса плейлистов…');
+		self._patchBusy = true;
+		self.runPatchScript('--remove', function (err, out) {
+			self._patchBusy = false;
+			try { self.logger.info('[radio-for-me] removePatch:\n' + out); } catch (eL) {}
+			if (err || out.indexOf('ОТКАЗ') !== -1) {
+				self.toast('error', 'Патч снять не удалось — детали в журнале');
+				defer.resolve({});
+				return;
+			}
+			self.savePatchFlag(false);
+			self.toast('success', 'Патч удалён. Перезапустите Volumio в секции «Обслуживание»');
+			defer.resolve({});
+		});
+		return defer.promise;
+	} catch (e) {
+		self.logger.error('[radio-for-me] saveEditfixSwitch: ' + e.stack);
+		self.toast('error', 'Ошибка операции с патчем');
+		defer.reject(e);
+		return defer.promise;
+	}
+};
+
+// v2.0.54: проверка патча при старте. Маркер есть — тишина. Маркера нет:
+// выключатель включён — тихо восстанавливаем с тостом и перезапуском;
+// выключен — тишина (сознательный отказ уважаем), статус виден в «Обновлениях»
+RadioForMe.prototype.checkPatchOnStart = function () {
+	const self = this;
+	if (self.patchMarkerPresent()) return;
+	let auto = false;
+	try { auto = self.readConfig().editfix_enable === true; } catch (e) {}
+	if (!auto) return;
+	self.logger.warn('[radio-for-me] editfix: патч слетел (обновление Volumio?) — восстанавливаю');
+	self._patchBusy = true;
+	self.runPatchScript('', function (err, out) {
+		self._patchBusy = false;
+		try { self.logger.info('[radio-for-me] editfix restore:\n' + out); } catch (eL) {}
+		if (err || out.indexOf('ОТКАЗ') !== -1 || !self.patchMarkerPresent()) {
+			self.toast('warning', 'Патч восстановить не удалось — включите «Установить патч» в секции «Обновления»');
+			return;
+		}
+		self.toast('success', 'Патч восстановлен. Volumio перезапустится через несколько секунд');
+		setTimeout(function () {
+			try { require('child_process').exec('sudo systemctl restart volumio'); } catch (eR) {}
+		}, 5000);
+	});
+};
+
 // ---------- Конфигурация ----------
-// ---------- Конфигурация ----------
+
 
 RadioForMe.prototype.getUIConfig = function () {
 	const self = this;
@@ -1043,6 +1170,9 @@ RadioForMe.prototype.getUIConfig = function () {
 		const upNote = upInfo
 			? tStr('На GitHub: ') + upInfo.version + (upInfo.date ? tStr(' от ') + upInfo.date.split('-').reverse().join('.') : '')
 			: tStr('ещё не проверяли');
+		const patchInstalled = self.patchMarkerPresent();
+		let cfgRead = {};
+		try { cfgRead = self.readConfig(); } catch (eRd) {}
 		uiconf.sections.push({
 			id: 'radio_library_section_updates',
 			element: 'section',
@@ -1052,9 +1182,13 @@ RadioForMe.prototype.getUIConfig = function () {
 			content: [
 				{ id: 'upd_local_ver', type: 'text', element: 'text', label: tStr('Установлена'), description: PLUGIN_VERSION + tStr(' от ') + relDate },
 				{ id: 'upd_github_ver', type: 'text', element: 'text', label: tStr('На GitHub'), description: upNote },
+				{ id: 'editfix_status', type: 'text', element: 'text', label: tStr('Патч интерфейса плейлистов'), description: patchInstalled ? tStr('патч установлен') : tStr('патч не установлен') },
+				{ id: 'editfix_switch', type: 'switch', element: 'switch', label: tStr('Установить патч'), description: tStr('Патч правит системные файлы Volumio: тосты при редактировании веб-радио и заголовок формы. После обновления Volumio патч слетает — при включённом выключателе плагин восстановит его сам при старте (с перезапуском). Выключение снимает патч. После установки или снятия перезапустите Volumio в секции «Обслуживание».'), value: cfgRead.editfix_enable === true },
 				{ id: 'upd_check_btn', type: 'button', element: 'button', label: tStr('Проверить обновления'), value: tStr('Проверить обновления'), onClick: { type: 'controller', endpoint: 'music_service/radio-for-me', method: 'checkUpdates' } },
 				{ id: 'upd_install_btn', type: 'button', element: 'button', label: tStr('Обновить'), value: tStr('Обновить'), onClick: { type: 'controller', endpoint: 'music_service/radio-for-me', method: 'updateNow' } }
-			]
+			],
+			onSave: { type: 'controller', endpoint: 'music_service/radio-for-me', method: 'saveEditfixSwitch' },
+			saveButton: { label: tStr('Сохранить'), data: ['editfix_switch'] }
 		});
 		uiconf.sections.push({
 			id: 'radio_library_section_info',
@@ -1855,11 +1989,11 @@ RadioForMe.prototype.updateNow = function () {
 						return;
 					}
 					// v2.0.7: .bak-копии файлов кода перед заменой (откат — командой cp)
-					['index.js', 'lang-en.js', 'package.json', 'README.md', '.gitignore', 'UIConfig.json', 'manifest.json', 'archive-manifest.json'].forEach(function (f) {
+					['index.js', 'lang-en.js', 'package.json', 'README.md', '.gitignore', 'UIConfig.json', 'manifest.json', 'archive-manifest.json', 'patches/patch_editfix.py'].forEach(function (f) {
 						try { fs.copyFileSync(path.join(__dirname, f), path.join(__dirname, f + '.bak')); } catch (e) {}
 					});
 					const apply = function (br, cbA) {
-						run('git checkout origin/' + br + ' -- index.js lang-en.js package.json README.md .gitignore UIConfig.json manifest.json archive-manifest.json', function (errC) {
+						run('git checkout origin/' + br + ' -- index.js lang-en.js package.json README.md .gitignore UIConfig.json manifest.json archive-manifest.json patches/patch_editfix.py', function (errC) {
 							if (errC) {
 								run('git checkout origin/' + br + ' -- index.js lang-en.js package.json', function (errC2) {
 									cbA(errC2);
