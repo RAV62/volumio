@@ -390,6 +390,15 @@ RadioForMe.prototype.readConfig = function () {
 	}
 };
 
+// v2.0.48: путь АКТИВНОГО конфига Volumio (не шаблона в папке плагина)
+RadioForMe.prototype.activeConfigPath = function () {
+	try {
+		return this.commandRouter.pluginManager.getConfigurationFile(this.context, 'config.json');
+	} catch (e) {
+		return path.join(__dirname, 'config.json');
+	}
+};
+
 // Стабильный id поля настроек для uri станции (без коллизий)
 RadioForMe.prototype.encodeId = function (uri) {
 	return 'cat_' + crypto.createHash('md5').update(String(uri)).digest('hex');
@@ -1921,7 +1930,9 @@ RadioForMe.prototype.onPlaySuccess = function (uri) {
 		if (!set[uri]) return;
 		try {
 			const data = readDataFile();
-			const rec = findRecordByUri(uri) || ensureStationRec(data, uri, uri);
+			// v2.0.48: запись ищем ВНУТРИ data — findRecordByUri перечитывает файл
+			// и возвращает объект-сироту, чьи правки writeDataFile(data) не сохраняет
+			const rec = ensureStationRec(data, uri, uri);
 			if (!rec) return;
 			let changed = 0;
 			let revived = false;
@@ -2442,7 +2453,16 @@ RadioForMe.prototype.getNativeStations = function () {
 // (станция в карантине должна быть видна в ИЗОЛЯТОРе, даже если у неё есть cat_-ключ),
 // затем — выбор из настроек (config.json), затем stations.json
 RadioForMe.prototype.categoryOf = function (uri, data) {
-	const st = (data.stations || []).filter(function (s) { return s.uri === uri; })[0];
+	// v2.0.48: адрес из нативного списка может быть резервом (после
+	// переключения на запасной поток) — резолвим к первичной записи
+	let st = (data.stations || []).filter(function (s) { return s.uri === uri; })[0];
+	if (!st) {
+		const want = String(uri).trim();
+		for (const r of (data.stations || [])) {
+			if (r && Array.isArray(r.alternates) && r.alternates.some(function (a) { return String(a).trim() === want; })) { st = r; break; }
+		}
+		if (st) uri = st.uri;
+	}
 	if (st && st.category === 'quarantine') return 'quarantine';
 
 	const cfg = this.readConfig();
@@ -2584,8 +2604,20 @@ RadioForMe.prototype.listCategory = function (curUri) {
 				return self.cmpRu(a.name, b.name);
 			});
 
+			// v2.0.48: расширенные данные — резолв резервов к первичным адресам
+			let extStations = [];
+			try { const ed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); if (ed && Array.isArray(ed.stations)) extStations = ed.stations; } catch (e0) {}
+			const primaryOf = function (u) {
+				const want = String(u).trim();
+				for (const r of extStations) {
+					if (!r || !r.uri) continue;
+					if (String(r.uri).trim() === want) return r.uri;
+					if (Array.isArray(r.alternates) && r.alternates.some(function (a) { return String(a).trim() === want; })) return r.uri;
+				}
+				return u;
+			};
 			const items = list.map(function (s) {
-				const art = self.logoByEnc(self.encodeId(s.uri)) || self.volumioLogoUrl(s.uri);
+				const art = self.logoByEnc(self.encodeId(primaryOf(s.uri))) || self.volumioLogoUrl(s.uri);
 				const item = {
 					service: 'webradio',
 					type: 'mywebradio',
@@ -2796,6 +2828,8 @@ function syncLabor(data) {
 		return 0;
 	}
 	if (!lab || !Array.isArray(lab.stations)) return 0;
+	// v2.0.48: снимок до изменений — .bak должен позволять откат
+	const labBak = JSON.stringify(lab, null, 2) + '\n';
 	if (!Array.isArray(lab.categories)) lab.categories = [];
 
 	let hasQuar = false;
@@ -2862,7 +2896,7 @@ function syncLabor(data) {
 
 	if (changes) {
 		try {
-			fs.writeFileSync(STATIONS_FILE + '.bak', JSON.stringify(lab, null, 2) + '\n');
+			fs.writeFileSync(STATIONS_FILE + '.bak', labBak);
 			fs.writeFileSync(STATIONS_FILE, JSON.stringify(lab, null, 2) + '\n');
 		} catch (e) {
 			return 0;
@@ -3022,7 +3056,12 @@ RadioForMe.prototype.savePlaylist = function (data) {
 				// Не ответившие — в категорию ИЗОЛЯТОР, но в список они войдут:
 				// так мёртвые с импорта видны в интерфейсе и оживают сами
 				const data = readDataFile();
-				if (deadItems.length) quarantineMark(data, deadItems);
+				if (deadItems.length) {
+					quarantineMark(data, deadItems);
+					// v2.0.48: пишем сразу — saveExtended ниже перечитывает файл,
+					// и пометки карантина затёрлись бы
+					writeDataFile(data);
+				}
 
 				let current = [];
 				try {
@@ -3069,6 +3108,8 @@ RadioForMe.prototype.savePlaylist = function (data) {
 				// v1.6: локальные логотипы из нашего M3U (rfm-logo) — в библиотеку
 				try {
 					const labM3u = JSON.parse(fs.readFileSync(STATIONS_FILE, 'utf8'));
+					// v2.0.48: снимок до изменений
+					const labM3uBak = JSON.stringify(labM3u, null, 2) + '\n';
 					let logoCh = 0;
 					for (const it of alive) {
 						if (it && it.rfmlogo) {
@@ -3081,7 +3122,7 @@ RadioForMe.prototype.savePlaylist = function (data) {
 						}
 					}
 					if (logoCh) {
-						fs.writeFileSync(STATIONS_FILE + '.bak', JSON.stringify(labM3u, null, 2) + '\n');
+						fs.writeFileSync(STATIONS_FILE + '.bak', labM3uBak);
 						fs.writeFileSync(STATIONS_FILE, JSON.stringify(labM3u, null, 2) + '\n');
 						self.logger.info('[radio-for-me] привязано локальных логотипов из M3U: ' + logoCh);
 					}
@@ -3093,7 +3134,7 @@ RadioForMe.prototype.savePlaylist = function (data) {
 				self.config.playlist_content = content;
 				self.config.merge_mode = merge;
 				try {
-					fs.writeFileSync(path.join(__dirname, 'config.json'), JSON.stringify(self.config, null, 2) + '\n');
+					fs.writeFileSync(self.activeConfigPath(), JSON.stringify(self.config, null, 2) + '\n');
 				} catch (e) {}
 
 				let summary;
@@ -3244,6 +3285,8 @@ RadioForMe.prototype.checkExisting = function () {
 					return;
 				}
 
+				// v2.0.48: снимок до правок адресов — .bak должен позволять откат
+				const curBak = JSON.stringify(current, null, 2) + '\n';
 				// Список «МОИ РАДИО» не меняется по составу — только адреса живых
 				for (const e of current) {
 					const it = items.find(function (i) { return i._entry === e; });
@@ -3252,7 +3295,7 @@ RadioForMe.prototype.checkExisting = function () {
 					}
 				}
 
-				fs.writeFileSync(FAVOURITES_FILE + '.bak', JSON.stringify(current, null, 2) + '\n');
+				fs.writeFileSync(FAVOURITES_FILE + '.bak', curBak);
 				const tmp = FAVOURITES_FILE + '.tmp';
 				fs.writeFileSync(tmp, JSON.stringify(current, null, 2) + '\n');
 				fs.renameSync(tmp, FAVOURITES_FILE);
@@ -3925,13 +3968,13 @@ RadioForMe.prototype.exportList = function () {
 		self.config.export_url = EXPORT_URL;
 		self.config.archive_url = ARCHIVE_URL;
 		try {
-			fs.writeFileSync(path.join(__dirname, 'config.json'), JSON.stringify(self.config, null, 2) + '\n');
+			fs.writeFileSync(self.activeConfigPath(), JSON.stringify(self.config, null, 2) + '\n');
 		} catch (e) {}
 
 		// Архив логотипов: важная часть, но не повод ронять экспорт списка
 		let archiveNote = '';
 		try {
-			const arch = createImagesArchive();
+			const arch = createImagesArchive(self.activeConfigPath());
 			if (arch) {
 				archiveNote = tStr('. Архив логотипов: ') + arch.count + tStr(' файлов, ') + Math.round(arch.size / 1024) + ' КБ' + ((arch.usbCopied || arch.usbFailed) ? tStr('. Копия архива на флешках: записано ') + arch.usbCopied + (arch.usbFailed ? tStr(', не удалось: ') + arch.usbFailed : '') : '');
 			} else {
@@ -4278,11 +4321,15 @@ RadioForMe.prototype.doRestore = function (zipPath, pngNote) {
 				fs.writeFileSync(path.join(imagesDir, fileName), e.data);
 				imgs++;
 			} else if (['stations.json', 'spb.json', 'stations-data.json', 'config.json', 'export-my-radio.json', 'manifest.json'].indexOf(e.name) !== -1) {
-				const dest = path.join(__dirname, e.name);
+				// v2.0.48: config.json пишем в активный конфиг Volumio
+				const dest = (e.name === 'config.json') ? self.activeConfigPath() : path.join(__dirname, e.name);
 				try {
 					if (fs.existsSync(dest)) fs.writeFileSync(dest + '.bak', fs.readFileSync(dest));
 				} catch (e2) {}
 				fs.writeFileSync(dest, e.data);
+				if (e.name === 'config.json') {
+					try { self.config = JSON.parse(e.data.toString('utf8')); } catch (e3) {}
+				}
 				jsons++;
 			} else if (e.name === 'native-my-web-radio.json') {
 				// v1.5.1: нативный список «МОИ РАДИО» — та самая причина
@@ -4323,7 +4370,7 @@ RadioForMe.prototype.doRestore = function (zipPath, pngNote) {
 // Внутрь кладём всю папку images радио-библиотеки плюс stations.json и spb.json —
 // это полный снимок библиотеки: картинки без привязок, как мы выяснили, сами по себе мертвы.
 
-function createImagesArchive() {
+function createImagesArchive(cfgPath) {
 	const imagesDir = IMAGES_DIR;
 	if (!fs.existsSync(imagesDir)) return null;
 
@@ -4351,7 +4398,8 @@ function createImagesArchive() {
 	// экспорт и нативный список «МОИ РАДИО». Без списка архив был бы
 	// «библиотекой без пульта»: категории на месте, а станций в списке нет
 	for (const j of ['stations-data.json', 'config.json', 'export-my-radio.json']) {
-		const full = path.join(__dirname, j);
+		// v2.0.48: config.json — активный конфиг Volumio
+		const full = (j === 'config.json' && cfgPath) ? cfgPath : path.join(__dirname, j);
 		try {
 			if (fs.existsSync(full)) files.push({ name: j, data: fs.readFileSync(full) });
 		} catch (e) {}
@@ -4842,7 +4890,7 @@ function buildM3uExport(self, current, extended, lib) {
 		if (ext.logo && /^https?:\/\//i.test(String(ext.logo))) {
 			attrs.push('tvg-logo="' + String(ext.logo).replace(/"/g, '') + '"');
 		}
-		const lf = (lib.logos && lib.logos[self.encodeId(uri)]);
+		const lf = (lib.logos && lib.logos[self.encodeId(ext.uri || uri)]); // v2.0.48: резолв к первичному
 		if (lf) attrs.push('rfm-logo="' + String(lf).replace(/[^a-zA-Z0-9._-]/g, '') + '"');
 		const nm = String(s.name || s.title || uri).replace(/[\r\n]+/g, ' ').trim();
 		lines.push('#EXTINF:-1 ' + attrs.join(' ') + ',' + nm);
