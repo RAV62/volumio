@@ -3,7 +3,7 @@
 Плагин для Volumio 3: категории и логотипы поверх нативных «Мои веб-радио» /
 My Web Radio, импорт станций, автопроверка живости, экспорт и восстановление.
 
-Версия: v2.0.49 (2026-12-15). Язык интерфейса: русский / English.
+Версия: v2.0.52 (2026-12-15). Язык интерфейса: русский / English.
 
 ---
 
@@ -24,7 +24,8 @@ My Web Radio, импорт станций, автопроверка живост
   на все подключённые флешки; восстановление — из любого найденного источника.
 - **Обновление в один клик** — секция «Обновления» в настройках: проверка
   версии с датой релиза на GitHub и обновление файлов кода кнопкой;
-  данные плагина операция не трогает.
+  данные плагина операция не трогает, после успешного обновления
+  Volumio перезапускается сам.
 - **Два языка интерфейса** — выбор в настройках плагина (по умолчанию English).
 
 ### Что где хранится
@@ -43,40 +44,44 @@ My Web Radio, импорт станций, автопроверка живост
 Перед восстановлением из архива плагин сам сохраняет текущее состояние
 в .bak-копии.
 
+Зеркало данных живёт вне папки плагина — `/data/rfm-mirror`: копия
+json-файлов и логотипов, обновляется автоматически при каждом изменении
+и возвращает данные, если каталог плагина снесён (переустановка).
+
 ### Установка из GitHub
 
 Нужен SSH-доступ к устройству (по умолчанию логин и пароль — volumio).
-С версии 2.0.49 возможны два пути установки.
+С версии 2.0.52 путь 1 — установка одной командой, путь 2 — ручное клонирование.
 
-**Путь 1 — штатный установщик (рекомендуется с 2.0.49).** В репозитории
-есть корневой `manifest.json`, поэтому плагин ставится командой
-`volumio plugin install`. Собираем zip прямо на устройстве:
+**Путь 1 — штатный установщик (рекомендуется).** Самый простой путь —
+скрипт одной командой:
+
+    ssh volumio@volumio.local
+    git clone https://github.com/RAV62/volumio-radio-for-me.git /home/volumio/rfm-src
+    bash /home/volumio/rfm-src/install.sh
+
+Скрипт сам освежает зеркало данных в `/data/rfm-mirror`, собирает zip
+(`make_zip.py`), ставит плагин штатным установщиком (`volumio plugin
+install`, при недоступности — HTTP-fallback), возвращает данные и логотипы
+из зеркала и перезапускает Volumio.
+
+Ручной вариант (если хочется видеть каждый шаг):
 
     ssh volumio@volumio.local
 
     cd /home/volumio
     git clone https://github.com/RAV62/volumio-radio-for-me.git rfm-src
     cd rfm-src
-    zip -r /home/volumio/radio-for-me.zip . -x ".git/*"
+    python3 make_zip.py        # собирает radio-for-me.zip (вместо zip -r)
     volumio plugin install /home/volumio/radio-for-me.zip
 
-Важно: установщик сносит существующий каталог плагина. Если библиотека
-уже собрана — сначала сделайте бэкап данных:
+С версии 2.0.51 данные защищены зеркалом: установщик сносит каталог
+плагина, но при следующем старте плагин сам возвращает библиотеку,
+настройки и логотипы из `/data/rfm-mirror` (логотипы — также кнопкой
+«Восстановить данные из зеркала» или через «Восстановление из архива»).
 
-    sudo mkdir -p /home/volumio/rfm-data-backup
-    sudo cp /data/plugins/music_service/radio-for-me/*.json /home/volumio/rfm-data-backup/ 2>/dev/null
-    sudo chown -R volumio:volumio /home/volumio/rfm-data-backup
-
-После установки верните данные и перезапустите:
-
-    sudo cp /home/volumio/rfm-data-backup/*.json /data/plugins/music_service/radio-for-me/
-    sudo chown volumio:volumio /data/plugins/music_service/radio-for-me/*.json
-    sudo chmod -R u+rwX,go+rX /data/plugins/music_service/radio-for-me
     sudo rm -rf /home/volumio/rfm-src /home/volumio/radio-for-me.zip
-    systemctl restart volumio
 
-Логотипы и картинки возвращаются из архива: Настройки плагина →
-«Восстановление из архива».
 
 **Путь 2 — ручное клонирование (старый путь, работает как раньше).**
 
@@ -97,11 +102,13 @@ My Web Radio, импорт станций, автопроверка живост
 **2. Обновление до новой версии (данные не трогаются):**
 
 основной путь — в интерфейсе: Настройки плагина → секция «Обновления» →
-«Проверить обновления» (покажет версию и дату релиза на GitHub) → «Обновить»
-→ перезапуск Volumio в секции «Обслуживание». Заменяются только файлы кода
-(`index.js`, `lang-en.js`, `package.json`, `README.md`, `.gitignore`),
-перед заменой прежние сохраняются в .bak-копии; станции, категории,
-логотипы и настройки остаются на месте.
+«Проверить обновления» (покажет версию и дату релиза на GitHub) → «Обновить» —
+после успешного обновления Volumio перезапустится автоматически (если
+автозапуск не удался, придёт тост с подсказкой перезапустить вручную).
+Заменяются только файлы кода (`index.js`, `lang-en.js`, `package.json`,
+`README.md`, `.gitignore`, `UIConfig.json`, `manifest.json`,
+`archive-manifest.json`), перед заменой прежние сохраняются в .bak-копии;
+станции, категории, логотипы и настройки остаются на месте.
 
 Запасной путь — через SSH (если GitHub недоступен из плагина):
 
@@ -142,22 +149,26 @@ My Web Radio, импорт станций, автопроверка живост
 
 ### Состав репозитория
 
-В репозитории — только код и один ZIP-архив с библиотекой:
-`radio-images-backup.zip` (станции, категории, логотипы, настройки,
-снимок нативного списка). Имя совпадает с живым архивом — свежая
-копия кладётся поверх старой без переименования. Живые данные в гит не попадают — их несут
-ZIP-архивы и tar-бэкапы; `.gitignore` исключает `stations.json`,
-`stations-data.json`, `config.json`, `native-my-web-radio.json`,
-`export-my-radio.*`, `radio-images-backup.zip`, `images/`, журналы и `*.bak`.
+В репозитории — код плагина и официальный стартовый набор данных:
+`stations.json` (все станции с категориями и привязками логотипов),
+`stations-data.json`, `native-my-web-radio.json`, `spb.json` и папка
+`images/` с логотипами. При первой установке набор подхватывается
+автоматически: засев «Моих веб-радио» идёт из снимка
+`native-my-web-radio.json`, раздел плагина — из `stations.json`.
+Дополнительно в репозитории лежит `radio-images-backup.zip` (полный архив
+библиотеки; имя совпадает с живым архивом — свежая копия кладётся поверх
+старой без переименования). `.gitignore` исключает архив, журналы, отчёты
+и `*.bak` / `*.tmp`; данные с версии 2.0.50 отслеживаются гитом и служат
+стартовым набором.
 
-После свежей установки библиотеку целиком возвращает архив из репозитория:
-Настройки плагина → «Восстановление из архива» → источник
-«Volumio (папка плагина)» → «Поиск» → выбрать архив → «Восстановить».
-Обновить архив в репозитории: сделать экспорт на устройстве и скопировать
-свежий `radio-images-backup.zip` поверх старого в папку репозитория;
-при первом добавлении — `git add -f` (файл стоит в `.gitignore` — так
-защищён живой архив на устройстве; после `-f` файл считается
-отслеживаемым, и игнор на него не действует), затем `git commit` + `git push`.
+После свежей установки библиотека поднимается сама. Полный архив —
+страховка: восстановление через Настройки плагина → «Восстановление из
+архива» → источник «Volumio (папка плагина)» → «Поиск» → выбрать архив →
+«Восстановить». Обновить архив в репозитории: сделать экспорт на устройстве
+и скопировать свежий `radio-images-backup.zip` поверх старого; при первом
+добавлении — `git add -f` (файл стоит в `.gitignore` — так защищён живой
+архив на устройстве; после `-f` файл считается отслеживаемым, и игнор на
+него не действует), затем `git commit` + `git push`.затем `git commit` + `git push`.
 
 ### Резервная копия
 
@@ -189,7 +200,8 @@ ZIP-архивы и tar-бэкапы; `.gitignore` исключает `stations.
   to all connected USB drives automatically; restore from any found source.
 - **One-click updates** — the "Updates" section in settings: version check
   with the GitHub release date, and code-file updates by a button;
-  plugin data is never touched by the operation.
+  plugin data is never touched by the operation, and after a successful
+  update Volumio restarts automatically.
 - **Two interface languages** — chosen in the plugin settings (English
   by default).
 
@@ -209,40 +221,44 @@ ZIP-архивы и tar-бэкапы; `.gitignore` исключает `stations.
 Before restoring from an archive, the plugin saves the current state to
 .bak copies automatically.
 
+A data mirror lives outside the plugin folder — `/data/rfm-mirror`: a copy
+of the json files and logos, refreshed automatically on every change; it
+gives the data back if the plugin folder is wiped (reinstall).
+
 ### Installation from GitHub
 
 SSH access to the device is required (default login and password: volumio).
-Since 2.0.49 there are two installation paths.
+Since 2.0.52 path 1 is a one-command install, path 2 is a manual clone.
 
-**Path 1 — the official installer (recommended since 2.0.49).** The
-repository now contains a root `manifest.json`, so `volumio plugin install`
-works. Build the zip right on the device:
+**Path 1 — the official installer (recommended).** The simplest way is
+the one-command script:
+
+    ssh volumio@volumio.local
+    git clone https://github.com/RAV62/volumio-radio-for-me.git /home/volumio/rfm-src
+    bash /home/volumio/rfm-src/install.sh
+
+The script refreshes the data mirror in `/data/rfm-mirror`, builds the
+zip (`make_zip.py`), installs the plugin with the official installer
+(`volumio plugin install`, with an HTTP fallback), returns the data and
+logos from the mirror and restarts Volumio.
+
+The manual variant (if you prefer to see every step):
 
     ssh volumio@volumio.local
 
     cd /home/volumio
     git clone https://github.com/RAV62/volumio-radio-for-me.git rfm-src
     cd rfm-src
-    zip -r /home/volumio/radio-for-me.zip . -x ".git/*"
+    python3 make_zip.py        # builds radio-for-me.zip (instead of zip -r)
     volumio plugin install /home/volumio/radio-for-me.zip
 
-The installer wipes the existing plugin folder. If the library is already
-built — back up the data first:
+Since 2.0.51 the data is protected by the mirror: the installer wipes the
+plugin folder, but on the next start the plugin itself restores the
+library, settings and logos from `/data/rfm-mirror` (logos also come back
+via the "Restore data from mirror" button or "Restore from archive").
 
-    sudo mkdir -p /home/volumio/rfm-data-backup
-    sudo cp /data/plugins/music_service/radio-for-me/*.json /home/volumio/rfm-data-backup/ 2>/dev/null
-    sudo chown -R volumio:volumio /home/volumio/rfm-data-backup
-
-After the install, put the data back and restart:
-
-    sudo cp /home/volumio/rfm-data-backup/*.json /data/plugins/music_service/radio-for-me/
-    sudo chown volumio:volumio /data/plugins/music_service/radio-for-me/*.json
-    sudo chmod -R u+rwX,go+rX /data/plugins/music_service/radio-for-me
     sudo rm -rf /home/volumio/rfm-src /home/volumio/radio-for-me.zip
-    systemctl restart volumio
 
-Logos and images come back from the archive: plugin settings →
-"Restore from archive".
 
 **Path 2 — manual clone (the old path, works as before).**
 
@@ -264,10 +280,12 @@ in Settings → Plugins → Radio for Me.
 
 the primary way is in the UI: plugin settings → the "Updates" section →
 "Check for updates" (shows the version and release date on GitHub) →
-"Update" → restart Volumio in the Maintenance section. Only code files are
-replaced (`index.js`, `lang-en.js`, `package.json`, `README.md`, `.gitignore`);
-the previous files are saved as .bak copies first; stations, categories,
-logos and settings stay in place.
+"Update" — Volumio restarts automatically a few seconds after a successful
+update (if the auto restart fails, a toast suggests restarting manually).
+Only code files are replaced (`index.js`, `lang-en.js`, `package.json`,
+`README.md`, `.gitignore`, `UIConfig.json`, `manifest.json`,
+`archive-manifest.json`); the previous files are saved as .bak copies
+first; stations, categories, logos and settings stay in place.
 
 The fallback way is via SSH (if GitHub is unreachable from the plugin):
 
@@ -309,23 +327,27 @@ data back from a backup:
 
 ### Repository contents
 
-The repository contains code only, plus one ZIP archive with the
-library: `radio-images-backup.zip` (stations, categories, logos,
-settings, native list snapshot). The name matches the live archive,
-so a fresh copy goes over the old one without renaming. Live data never reaches git — it lives
-in ZIP archives and tar backups; `.gitignore` excludes `stations.json`,
-`stations-data.json`, `config.json`, `native-my-web-radio.json`,
-`export-my-radio.*`, `radio-images-backup.zip`, `images/`, logs and `*.bak`.
+The repository contains the plugin code and the official starter data
+set: `stations.json` (all stations with categories and logo bindings),
+`stations-data.json`, `native-my-web-radio.json`, `spb.json` and the
+`images/` folder with logos. On a fresh install the set is picked up
+automatically: the native My Web Radio list is seeded from the
+`native-my-web-radio.json` snapshot, the plugin section comes from
+`stations.json`. The repository also keeps `radio-images-backup.zip`
+(the full library archive; the name matches the live archive, so a fresh
+copy goes over the old one without renaming). `.gitignore` excludes the
+archive, logs, reports and `*.bak` / `*.tmp`; since 2.0.50 the data files
+are tracked and serve as the starter set.
 
-After a fresh install, the archive from the repository restores the
-whole library: plugin settings → "Restore from archive" → source
-"Volumio (plugin folder)" → "Search" → pick the archive → "Restore".
-To refresh the archive in the repository: make an export on the device
-and copy the fresh `radio-images-backup.zip` over the old one in the
-repository folder; add it with `git add -f` the first time (the file
-is listed in `.gitignore` to protect the live archive on the device;
-after `-f` the file is tracked and the ignore rule no longer applies),
-then `git commit` + `git push`.
+After a fresh install the library comes up by itself. The full archive is
+a safety net: restore via plugin settings → "Restore from archive" →
+source "Volumio (plugin folder)" → "Search" → pick the archive →
+"Restore". To refresh the archive in the repository: make an export on
+the device and copy the fresh `radio-images-backup.zip` over the old one;
+add it with `git add -f` the first time (the file is listed in
+`.gitignore` to protect the live archive on the device; after `-f` the
+file is tracked and the ignore rule no longer applies), then
+`git commit` + `git push`.then `git commit` + `git push`.
 
 ### Backup
 
@@ -342,6 +364,18 @@ in two places.
 
 ## Version history (кратко)
 
+- **v2.0.52** — кнопка «Обновить» завершается автоперезапуском Volumio
+  (при неудаче автозапуска — тост с подсказкой); новый тост обновления;
+  обёртки ядра: `require commandRouter.js` только при существовании файла,
+  graceful-деградация без падения плагина
+- **v2.0.51** — зеркало данных в `/data/rfm-mirror`: автосинхронизация
+  всех записей данных и логотипов, автоотдача файлов после сноса каталога
+  установщиком, кнопка «Восстановить данные из зеркала», `install.sh` сам
+  освежает зеркало и возвращает `images/`
+- **v2.0.50** — промисы (kew) в onSave-методах, чистые регулярки, версии
+  синхронизированы, манифест архива изолирован (`archive-manifest.json`),
+  стартовый набор (все станции и иконки) в пакете, `install.sh` и
+  `make_zip.py` переработаны
 - **v2.0.49** — корневой манифест Volumio: плагин ставится штатным
   установщиком (`volumio plugin install`); при импорте архива манифест
   плагина больше не затирается — архивный манифест хранится рядом

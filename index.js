@@ -175,7 +175,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-	const PLUGIN_VERSION = 'v2.0.51'; // v2.0.47: фикс — выжившие записи при удалении дубликатов не регистрировались, список вычищался целиком; добавлен противоаварийный стоп
+	const PLUGIN_VERSION = 'v2.0.52'; // v2.0.52: обновление завершается автоперезапуском Volumio (тост меняется на «перезапустится автоматически», при неудаче — подсказка); require ядра — с проверкой существования файла и graceful-логом
 const PLUGIN_RELEASE_DATE = '2026-12-15';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -1814,9 +1814,22 @@ RadioForMe.prototype.updateNow = function () {
 			}
 			let nv = '';
 			try { nv = 'v' + String(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version).replace(/^v/i, ''); } catch (e) {}
-			if (nv) self.toast('success', tStr('Обновлено до ') + nv + tStr('. Перезапустите Volumio в секции «Обслуживание»') + tStr('. Прежние файлы кода сохранены в *.bak'));
-			else self.toast('success', tStr('Файлы кода обновлены. Перезапустите Volumio в секции «Обслуживание»') + tStr('. Прежние файлы кода сохранены в *.bak'));
-			self.logger.info('[radio-for-me] обновление с GitHub применено: ' + nv);
+			// v2.0.52: тост до рестарта — после него процесс умрёт и UI его не увидит;
+			// памятка о *.bak уходит в журнал, чтобы не перегружать тост
+			if (nv) self.toast('success', tStr('Обновлено до ') + nv + tStr('. Volumio перезапустится автоматически через несколько секунд'));
+			else self.toast('success', tStr('Файлы кода обновлены. Volumio перезапустится автоматически через несколько секунд'));
+			self.logger.info('[radio-for-me] обновление с GitHub применено: ' + nv + ' (примечание: прежние файлы кода сохранены в *.bak)');
+			// v2.0.52: рестарт по окончании обновления — тот же путь, что и
+			// «Обслуживание → Перезапуск» (sudo systemctl restart volumio);
+			// только при реальном обновлении, при отказе — подсказка вручную
+			setTimeout(function () {
+				require('child_process').exec('sudo systemctl restart volumio', function (eR) {
+					if (eR) {
+						self.logger.error('[radio-for-me] автоперезапуск после обновления не удался: ' + (eR && eR.message ? eR.message : eR));
+						self.toast('error', tStr('Обновление применено, но перезапустить Volumio автоматически не удалось. Перезапустите вручную в секции «Обслуживание»'));
+					}
+				});
+			}, 3000);
 		}
 		const attempt = function () {
 			if (idx >= urls.length) {
@@ -2011,7 +2024,9 @@ RadioForMe.prototype.installPlayInterceptor = function () {
 	const self = this;
 	const cr = this.commandRouter;
 	try {
-		if (!cr || cr.__rfmTapPatched) return;
+		// v2.0.52: graceful — без commandRouter плагин продолжает работать без тап-логики
+		if (!cr) { self.logger.warn('[radio-for-me] commandRouter недоступен — перехват воспроизведения не установлен (graceful)'); return; }
+		if (cr.__rfmTapPatched) return;
 		cr.__rfmTapPatched = true;
 		// v2.0.18: машина состояний — настоящий адресат добавлений в очередь
 		self.installStateMachineHook();
@@ -2045,10 +2060,18 @@ RadioForMe.prototype.installPlayInterceptor = function () {
 		} catch (e) {}
 		// класс commandRouter — по require.cache: экземпляр у ядра может быть
 		// другим, а прототип у класса общий
+		// v2.0.52: прямой require ядра — только если файл существует и экспортирует
+		// класс; при любом расхождении — graceful: перехват продолжает работу по
+		// экземпляру и прототипу (см. require.cache ниже), плагин не падает
 		let crClass = null;
 		try {
-			const m = require('/volumio/app/commandRouter.js');
-			if (m && m.prototype) crClass = m;
+			const crFile = '/volumio/app/commandRouter.js';
+			if (fs.existsSync(crFile)) {
+				const m = require(crFile);
+				if (m && m.prototype) crClass = m;
+			} else {
+				self.logger.warn('[radio-for-me] /volumio/app/commandRouter.js не найден — класс ядра пропущен, перехват по экземпляру/прототипу (graceful)');
+			}
 		} catch (e) {}
 		if (!crClass) {
 			try {
