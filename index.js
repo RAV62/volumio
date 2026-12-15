@@ -68,8 +68,8 @@
 // v2.0.12: тап не срабатывал — вызов воспроизведения из решётки идёт через
 // commandRouter.playerPlay, а не commandRouter.play (журнал: обёртка не видела
 // вызовов). Перехват установлен на оба метода; фильтр по service снят (тап
-// приходит со service mywebradio); вход перехвата и тихие ветки логируются
-// (play-вход / tap-пропуск); первая подача при переключении — тоже playerPlay
+// приходит со service mywebradio); вход перехвата и тихие ветки логируются в debug
+// (с 2.0.53: play-вход / tap-пропуск — уровень debug); первая подача при переключении — тоже playerPlay
 // v2.0.13: путь тапа найден по журналам Volumio: воспроизведение из решётки
 // идёт через volumioReplaceandPlayItems (play/playerPlay тапом не вызываются).
 // Логика тапа добавлена в обёртку volumioReplaceandPlayItems: адрес подменяется
@@ -81,7 +81,7 @@
 // его вызывает. Обёртка ставится и на экземпляр, и на прототип класса (класс
 // ищется в require.cache), имена кандидатов — по подстрокам play/replace без
 // учёта регистра; diag печатает конструктор объекта и найденные методы
-// v2.0.16: вход перехвата логируется безусловно (строка play-вход раньше
+// v2.0.16: вход перехвата логируется безусловно (с 2.0.53 — debug; строка play-вход раньше
 // стояла ПОСЛЕ фильтра http — тихий пропуск выглядел как отсутствие вызова).
 // Добавлена сеть на методы очереди (addQueueItems / pushQueueItems /
 // clearAddPlayItems): ядро зовёт их внутри replaceAndPlay по живой ссылке
@@ -175,7 +175,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-	const PLUGIN_VERSION = 'v2.0.52'; // v2.0.52: обновление завершается автоперезапуском Volumio (тост меняется на «перезапустится автоматически», при неудаче — подсказка); require ядра — с проверкой существования файла и graceful-логом
+	const PLUGIN_VERSION = 'v2.0.53'; // v2.0.53: обновление завершается автоперезапуском Volumio (тост меняется на «перезапустится автоматически», при неудаче — подсказка); require ядра — с проверкой существования файла и graceful-логом
 const PLUGIN_RELEASE_DATE = '2026-12-15';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -1814,12 +1814,12 @@ RadioForMe.prototype.updateNow = function () {
 			}
 			let nv = '';
 			try { nv = 'v' + String(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version).replace(/^v/i, ''); } catch (e) {}
-			// v2.0.52: тост до рестарта — после него процесс умрёт и UI его не увидит;
+			// v2.0.53: тост до рестарта — после него процесс умрёт и UI его не увидит;
 			// памятка о *.bak уходит в журнал, чтобы не перегружать тост
 			if (nv) self.toast('success', tStr('Обновлено до ') + nv + tStr('. Volumio перезапустится автоматически через несколько секунд'));
 			else self.toast('success', tStr('Файлы кода обновлены. Volumio перезапустится автоматически через несколько секунд'));
 			self.logger.info('[radio-for-me] обновление с GitHub применено: ' + nv + ' (примечание: прежние файлы кода сохранены в *.bak)');
-			// v2.0.52: рестарт по окончании обновления — тот же путь, что и
+			// v2.0.53: рестарт по окончании обновления — тот же путь, что и
 			// «Обслуживание → Перезапуск» (sudo systemctl restart volumio);
 			// только при реальном обновлении, при отказе — подсказка вручную
 			setTimeout(function () {
@@ -2024,7 +2024,7 @@ RadioForMe.prototype.installPlayInterceptor = function () {
 	const self = this;
 	const cr = this.commandRouter;
 	try {
-		// v2.0.52: graceful — без commandRouter плагин продолжает работать без тап-логики
+		// v2.0.53: graceful — без commandRouter плагин продолжает работать без тап-логики
 		if (!cr) { self.logger.warn('[radio-for-me] commandRouter недоступен — перехват воспроизведения не установлен (graceful)'); return; }
 		if (cr.__rfmTapPatched) return;
 		cr.__rfmTapPatched = true;
@@ -2060,7 +2060,7 @@ RadioForMe.prototype.installPlayInterceptor = function () {
 		} catch (e) {}
 		// класс commandRouter — по require.cache: экземпляр у ядра может быть
 		// другим, а прототип у класса общий
-		// v2.0.52: прямой require ядра — только если файл существует и экспортирует
+		// v2.0.53: прямой require ядра — только если файл существует и экспортирует
 		// класс; при любом расхождении — graceful: перехват продолжает работу по
 		// экземпляру и прототипу (см. require.cache ниже), плагин не падает
 		let crClass = null;
@@ -2204,7 +2204,7 @@ RadioForMe.prototype.tapChain = function (rec) {
 RadioForMe.prototype.tapFilterPlay = function (data) {
 	const self = this;
 	// v2.0.16: вход логируется всегда — volumioPlay вызывается индексом (числом)
-	self.logger.info('[radio-for-me] play-вход(play): тип=' + typeof data +
+	self.logger.debug('[radio-for-me] play-вход(play): тип=' + typeof data +
 		(data && typeof data === 'object' ? ' uri=' + String(data.uri || '').slice(0, 120) : ''));
 	if (!data || typeof data !== 'object') return data;
 	if (self._switchBusy) return data; // своя собственная подача — без логики
@@ -2214,11 +2214,11 @@ RadioForMe.prototype.tapFilterPlay = function (data) {
 	// значением service (mywebradio и т.п.); принадлежность станции
 	// надёжно определяется адресом через findRecordByUri
 	if (uri.indexOf('http') !== 0) return data;
-	self.logger.info('[radio-for-me] play-вход: service=' + String(data.service || '') + ' uri=' + uri.slice(0, 120));
+	self.logger.debug('[radio-for-me] play-вход: service=' + String(data.service || '') + ' uri=' + uri.slice(0, 120));
 
 	const rec = findRecordByUri(uri);
 	if (!rec) {
-		self.logger.info('[radio-for-me] tap-пропуск: запись не найдена');
+		self.logger.debug('[radio-for-me] tap-пропуск: запись не найдена');
 		return data; // не наша станция — пропускаем как есть
 	}
 	const chain = self.tapChain(rec);
@@ -2294,7 +2294,7 @@ RadioForMe.prototype.tapFilterReplaceItems = function (data, name) {
 	// с пустым объектом и раньше съедали дебаунс, пропуская настоящий вызов
 	const isQueue = name === 'addQueueItems' || name === 'sm.addQueueItems'; // v2.0.18: и на машине состояний
 	if (!isQueue) {
-		self.logger.info('[radio-for-me] play-вход(' + (name || '?') + '): наблюдение — обработка только на addQueueItems');
+		self.logger.debug('[radio-for-me] play-вход(' + (name || '?') + '): наблюдение — обработка только на addQueueItems');
 		return;
 	}
 	if (!data) return;
@@ -2312,13 +2312,13 @@ RadioForMe.prototype.tapFilterReplaceItems = function (data, name) {
 		const uri = String(it.uri || '').trim();
 		// v2.0.16: вход логируется всегда — раньше строка стояла после фильтра
 		// http, и тихий пропуск выглядел как «обёртку не вызвали»
-		self.logger.info('[radio-for-me] play-вход(addQueueItems): service=' + String(it.service || '') + ' uri=' + (uri ? uri.slice(0, 120) : '<пусто>'));
+		self.logger.debug('[radio-for-me] play-вход(addQueueItems): service=' + String(it.service || '') + ' uri=' + (uri ? uri.slice(0, 120) : '<пусто>'));
 		if (!uri) {
 			// v2.0.17: предпросмотр аргумента — если uri снова пуст, увидим
 			// реальную форму данных (ключи и начало JSON) без догадок
 			try {
 				const ks = Object.keys(it).slice(0, 10).join(',');
-				self.logger.info('[radio-for-me] play-вход: пустой uri, ключи=' + (ks || '<нет>') + ' arg=' + JSON.stringify(it).slice(0, 200));
+				self.logger.debug('[radio-for-me] play-вход: пустой uri, ключи=' + (ks || '<нет>') + ' arg=' + JSON.stringify(it).slice(0, 200));
 			} catch (e) {}
 			continue;
 		}

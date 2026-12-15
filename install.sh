@@ -38,18 +38,6 @@ else
   echo "    предыдущая установка не найдена — чистая установка"
 fi
 
-MIRROR="/data/rfm-mirror"
-if [ -d "$PLUGIN_DIR" ]; then
-  mkdir -p "$MIRROR" 2>/dev/null || sudo mkdir -p "$MIRROR"
-  for mf in stations.json stations-data.json config.json native-my-web-radio.json spb.json; do
-    cp "$PLUGIN_DIR/$mf" "$MIRROR/$mf" 2>/dev/null || sudo cp "$PLUGIN_DIR/$mf" "$MIRROR/$mf"
-  done
-  rm -rf "$MIRROR/images" 2>/dev/null
-  cp -r "$PLUGIN_DIR/images" "$MIRROR/images" 2>/dev/null || sudo cp -r "$PLUGIN_DIR/images" "$MIRROR/images"
-  chown -R volumio:volumio "$MIRROR" 2>/dev/null || sudo chown -R volumio:volumio "$MIRROR"
-  echo "    зеркало данных обновлено: $MIRROR"
-fi
-
 ( cd "$WORK" && python3 make_zip.py "$ZIPFILE" ) || { echo "ОШИБКА: не удалось собрать пакет"; exit 1; }
 
 if volumio plugin install "$ZIPFILE" 2>/dev/null; then
@@ -68,13 +56,6 @@ if [ -d "$BACKUP" ] && ls "$BACKUP"/*.json >/dev/null 2>&1; then
   chown volumio:volumio "$PLUGIN_DIR"/*.json 2>/dev/null || true
   chmod u+rwX,go+rX "$PLUGIN_DIR"/*.json 2>/dev/null || true
   echo "    данные возвращены (копия осталась в $BACKUP)"
-fi
-
-# v2.0.51: логотипы из зеркала, если после установки их нет
-if [ -d "$MIRROR/images" ] && [ ! -d "$PLUGIN_DIR/images" ]; then
-  cp -r "$MIRROR/images" "$PLUGIN_DIR/images" 2>/dev/null || sudo cp -r "$MIRROR/images" "$PLUGIN_DIR/images"
-  chown -R volumio:volumio "$PLUGIN_DIR/images" 2>/dev/null || sudo chown -R volumio:volumio "$PLUGIN_DIR/images"
-  echo "    логотипы восстановлены из зеркала"
 fi
 
 if [ "$WORK" != "$SCRIPT_DIR" ]; then rm -rf "$WORK"; fi
