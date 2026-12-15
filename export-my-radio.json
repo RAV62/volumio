@@ -5,6 +5,14 @@
     {
       "id": "FLAC Radio",
       "label": "FLAC Radio"
+    },
+    {
+      "id": "ИЗОЛЯТОР",
+      "label": "ИЗОЛЯТОР"
+    },
+    {
+      "id": "Radio Club 80",
+      "label": "Radio Club 80"
     }
   ],
   "stations": [
@@ -245,8 +253,10 @@
     {
       "name": "Радио Петербург (128 kbps MP3)",
       "uri": "http://radio.5-tv.ru/radio.mp3",
-      "category": "",
-      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioPetertburg.png"
+      "category": "ИЗОЛЯТОР",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioPetertburg.png",
+      "quarantinedAt": "2026-12-06T10:12:39.899Z",
+      "attempts": 5
     },
     {
       "name": "Радио Jazz (128 kbps MP3)",
@@ -317,12 +327,83 @@
     {
       "name": "Соловьёв LIVE FM",
       "uri": "https://solovievfm.hostingradio.ru/solovievfm128.aacp",
-      "category": ""
+      "category": "",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SolovievFM.png"
     },
     {
       "name": "Радио Маяк",
       "uri": "https://icecast-vgtrk.cdnvideo.ru/mayakfm_mp3_192kbps",
-      "category": ""
+      "category": "",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/Mayak.png"
+    },
+    {
+      "name": "Вести FM (192 kbps MP3, общий эфир)",
+      "uri": "http://icecast-vgtrk.cdnvideo.ru/vestifm_mp3_192kbps",
+      "category": "",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/VestiFM.png"
+    },
+    {
+      "name": "Радио Комсомольская правда Санкт-Петербург (256 kbps MP3)",
+      "uri": "http://217.148.213.242:8000/256",
+      "category": "",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/KomsomolskayaPravda.png"
+    },
+    {
+      "name": "Радио России Санкт-Петербург (64 kbps MP3)",
+      "uri": "https://radio.rtr.spb.ru/live1",
+      "category": "",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/Rossia.png"
+    },
+    {
+      "name": "Radio Club 80 — Euro FLAC (евро-хиты 80–90-х, FLAC 96 kHz)",
+      "uri": "https://stream.radioclub80.cl:8032/stream.euro80flac",
+      "category": "Radio Club 80",
+      "alternates": [
+        "http://stream.radioclub80.cl:8030/stream.euro80flac"
+      ],
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Euro.png"
+    },
+    {
+      "name": "Radio Club 80 — Retro FLAC 192 kHz (ретро 80-х, hi-res FLAC)",
+      "uri": "https://stream.radioclub80.cl:8022/retro80.flac24",
+      "category": "Radio Club 80",
+      "alternates": [
+        "http://stream.radioclub80.cl:8020/retro80.flac24"
+      ],
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Retro.png"
+    },
+    {
+      "name": "Radio Club 80 — Best Classic Rock FLAC (классик-рок, CD-качество)",
+      "uri": "http://stream.radioclub80.cl:9040/live.flac",
+      "category": "Radio Club 80",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Best.png"
+    },
+    {
+      "name": "Radio Club 80 — Ballads FLAC (медленные баллады, FLAC)",
+      "uri": "https://stream.radioclub80.cl:8042/baladas80.flac",
+      "category": "Radio Club 80",
+      "alternates": [
+        "http://stream.radioclub80.cl:8040/baladas80.flac"
+      ],
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Ballads.png"
+    },
+    {
+      "name": "Radio Club 80 — Classic FLAC (классика 70–80-х, FLAC + метаданные)",
+      "uri": "https://stream.radioclub80.cl:10032/clasicoras",
+      "category": "Radio Club 80",
+      "alternates": [
+        "https://stream.radioclub80.cl:8002/clasicos80.flac"
+      ],
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Classic.png"
+    },
+    {
+      "name": "Radio Club 80 — Trance FLAC (транс 80–90-х, FLAC + метаданные)",
+      "uri": "https://stream.radioclub80.cl:10012/live.flac",
+      "category": "Radio Club 80",
+      "alternates": [
+        "https://stream.radioclub80.cl:8052/trance80.flac"
+      ],
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Trance.png"
     }
   ]
 }

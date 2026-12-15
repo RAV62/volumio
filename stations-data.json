@@ -32,8 +32,7 @@
       "uri": "https://stream.radioparadise.com/world-etc-flac",
       "name": "Radio Paradise — World/Etc Mix (FLAC)",
       "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RPWorld.png",
-      "category": "",
-      "strikes": 1
+      "category": ""
     },
     {
       "uri": "http://jazz128.streamr.ru/",
@@ -124,10 +123,7 @@
       "uri": "https://stream.radioparadise.com/mellow-flac",
       "name": "Radio Paradise — Mellow Mix (FLAC)",
       "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RPMellow.png",
-      "category": "ИЗОЛЯТОР",
-      "origCategory": "",
-      "quarantinedAt": "2026-12-06T12:27:51.830Z",
-      "attempts": 1
+      "category": ""
     },
     {
       "uri": "http://secure.live-streams.nl/flac.flac",
@@ -242,8 +238,7 @@
       "origCategory": "",
       "category": "ИЗОЛЯТОР",
       "quarantinedAt": "2026-12-06T10:12:39.899Z",
-      "attempts": 3,
-      "strikes": 2
+      "attempts": 5
     },
     {
       "uri": "http://microit.n340.com:9000/VgMv0WV17ZVx1uuo_12_love_128_reg_45",
@@ -307,7 +302,8 @@
       ],
       "active": "https://stream.radioclub80.cl:8002/clasicos80.flac",
       "category": "Radio Club 80",
-      "offList": true
+      "offList": true,
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Classic.png"
     },
     {
       "uri": "https://stream.radioclub80.cl:10012/live.flac",
@@ -317,7 +313,8 @@
       ],
       "active": "https://stream.radioclub80.cl:8052/trance80.flac",
       "category": "Radio Club 80",
-      "offList": true
+      "offList": true,
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Trance.png"
     },
     {
       "uri": "https://stream.radio-calico.com/calico",
@@ -363,8 +360,56 @@
       "uri": "https://icecast-vgtrk.cdnvideo.ru/mayakfm_mp3_192kbps",
       "name": "Радио Маяк",
       "logo": "/albumart?sourceicon=music_service/radio-for-me/images/Mayak.png"
+    },
+    {
+      "uri": "http://icecast-vgtrk.cdnvideo.ru/vestifm_mp3_192kbps",
+      "name": "Вести FM (192 kbps MP3, общий эфир)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/VestiFM.png"
+    },
+    {
+      "uri": "http://217.148.213.242:8000/256",
+      "name": "Радио Комсомольская правда Санкт-Петербург (256 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/KomsomolskayaPravda.png"
+    },
+    {
+      "uri": "https://radio.rtr.spb.ru/live1",
+      "name": "Радио России Санкт-Петербург (64 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/Rossia.png"
+    },
+    {
+      "uri": "https://stream.radioclub80.cl:8032/stream.euro80flac",
+      "name": "Radio Club 80 — Euro FLAC (евро-хиты 80–90-х, FLAC 96 kHz)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Euro.png",
+      "alternates": [
+        "http://stream.radioclub80.cl:8030/stream.euro80flac"
+      ],
+      "category": "Radio Club 80"
+    },
+    {
+      "uri": "https://stream.radioclub80.cl:8022/retro80.flac24",
+      "name": "Radio Club 80 — Retro FLAC 192 kHz (ретро 80-х, hi-res FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Retro.png",
+      "alternates": [
+        "http://stream.radioclub80.cl:8020/retro80.flac24"
+      ],
+      "category": "Radio Club 80"
+    },
+    {
+      "uri": "http://stream.radioclub80.cl:9040/live.flac",
+      "name": "Radio Club 80 — Best Classic Rock FLAC (классик-рок, CD-качество)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Best.png",
+      "category": "Radio Club 80"
+    },
+    {
+      "uri": "https://stream.radioclub80.cl:8042/baladas80.flac",
+      "name": "Radio Club 80 — Ballads FLAC (медленные баллады, FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RC80Ballads.png",
+      "alternates": [
+        "http://stream.radioclub80.cl:8040/baladas80.flac"
+      ],
+      "category": "Radio Club 80"
     }
   ],
-  "lastImport": "Резервов задействовано: 2. Загружено станций: 62. В ИЗОЛЯТОР переведено: 1 — Radio Club 80 — Movie Sound FLAC (саундтреки, FLAC) (04.12.2026, 15:28:14)",
-  "lastCheck": "Автопроверка (простое после загрузки): живых 50 из 53, штрафов 3, переведено в ИЗОЛЯТОР 1. (06.12.2026, 15:28:03)"
+  "lastImport": "Резервов задействовано: 2. Добавлено станций: 11. Всего в списке: 64. В ИЗОЛЯТОР переведено: 2 — Radio Club 80 — Movie Sound FLAC (саундтреки, FLAC); Радио Петербург (128 kbps MP3) (06.12.2026, 16:44:17)",
+  "lastCheck": "Живых: 61 из 62. Переключено на резерв: 2. В ИЗОЛЯТОР переведено: 1 — Радио Петербург (128 kbps MP3) Всего в ИЗОЛЯТОРЕ: 1. (06.12.2026, 18:27:22)"
 }
