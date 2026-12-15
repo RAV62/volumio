@@ -115,6 +115,16 @@
             "endpoint": "music_service/radio-for-me",
             "method": "restoreLibrary"
           }
+        },
+{
+          "id": "restore_mirror_button",
+          "element": "button",
+          "label": "Восстановить данные из зеркала",
+          "onClick": {
+            "type": "plugin",
+            "endpoint": "music_service/radio-for-me",
+            "method": "restoreMirror"
+          }
         }
       ]
     }

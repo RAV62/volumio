@@ -175,7 +175,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-	const PLUGIN_VERSION = 'v2.0.50'; // v2.0.47: фикс — выжившие записи при удалении дубликатов не регистрировались, список вычищался целиком; добавлен противоаварийный стоп
+	const PLUGIN_VERSION = 'v2.0.51'; // v2.0.47: фикс — выжившие записи при удалении дубликатов не регистрировались, список вычищался целиком; добавлен противоаварийный стоп
 const PLUGIN_RELEASE_DATE = '2026-12-15';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -361,6 +361,7 @@ RadioForMe.prototype.onStart = function () {
 	this.initPlayWatch();
 	// v2.0.11: перехват воспроизведения — распознавание тапа по станции
 	this.installPlayInterceptor();
+	mirrorRestoreMissing();
 	return this.migrateSeed();
 };
 
@@ -528,7 +529,7 @@ RadioForMe.prototype.saveLogos = function (payload) {
 				changed++;
 			}
 		});
-		fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2));
+		mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2));
 		self.logger.info('[radio-for-me] сохранено привязок логотипов: ' + changed);
 		self.toast('success', tStr('Логотипы сохранены. Обновите список станций (F5)'));
 		defer.resolve({});
@@ -583,7 +584,7 @@ RadioForMe.prototype.saveCatImages = function (payload) {
 				changed++;
 			}
 		});
-		fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2));
+		mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2));
 		self.logger.info('[radio-for-me] сохранено картинок категорий: ' + changed);
 		self.toast('success', tStr('Картинки категорий сохранены. Обновите список (F5)'));
 		defer.resolve({});
@@ -613,7 +614,7 @@ RadioForMe.prototype.saveLanguage = function (payload) {
 			let cfg = {};
 			try { cfg = JSON.parse(fs.readFileSync(f, 'utf8') || '{}'); } catch (e) {}
 			cfg.ui_lang = val;
-			fs.writeFileSync(f, JSON.stringify(cfg, null, 2) + '\n');
+			mirrorWrite(f, JSON.stringify(cfg, null, 2) + '\n');
 		} catch (e) {}
 		self.config = self.config || {};
 		self.config.ui_lang = val;
@@ -1192,7 +1193,7 @@ RadioForMe.prototype.categoryComboSave = function (payload) {
 			}
 			const id = 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
 			sd.categories.push({ id: id, label: name });
-			fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
+			mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
 			self.logger.info('[radio-for-me] категория добавлена: ' + name);
 			self.toast('success', tStr('Категория «') + name + tStr('» добавлена. Откройте настройки плагина заново (F5)'));
 			defer.resolve({});
@@ -1224,7 +1225,7 @@ RadioForMe.prototype.categoryComboSave = function (payload) {
 					});
 					if (used[cat.id]) {
 						delete sd.pendingCatDelete[cat.id];
-						fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
+						mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
 						self.toast('info', tStr('«') + cat.label + tStr('» не удалена: в ней ') + used[cat.id] + ' ' + self.stationWord(used[cat.id]) + tStr('. Сначала переведите ') + (used[cat.id] === 1 ? tStr('её') : tStr('их')) + tStr(' в другую категорию'));
 						defer.resolve({});
 						return;
@@ -1240,7 +1241,7 @@ RadioForMe.prototype.categoryComboSave = function (payload) {
 						Object.keys(cfg).forEach(function (k) {
 							if (cfg[k] === cat.id) { cfg[k] = 'unsorted'; cfgChanged = true; }
 						});
-						if (cfgChanged) fs.writeFileSync(f, JSON.stringify(cfg, null, 2));
+						if (cfgChanged) mirrorWrite(f, JSON.stringify(cfg, null, 2));
 						if (sd.map) {
 							Object.keys(sd.map).forEach(function (k) {
 								if (sd.map[k] === cat.id) delete sd.map[k];
@@ -1251,7 +1252,7 @@ RadioForMe.prototype.categoryComboSave = function (payload) {
 						});
 						delete pend[cat.id];
 						sd.categories = sd.categories.filter(function (c) { return String(c.id) !== cat.id; });
-						fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
+						mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
 						self.logger.info('[radio-for-me] категория удалена: ' + cat.label);
 						self.toast('success', tStr('Категория «') + cat.label + tStr('» удалена. Откройте настройки плагина заново (F5)'));
 						defer.resolve({});
@@ -1259,7 +1260,7 @@ RadioForMe.prototype.categoryComboSave = function (payload) {
 					}
 					// первая фаза: пометка (или обновление устаревшей пометки)
 					pend[cat.id] = nowTs;
-					fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
+					mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
 					self.toast('info', tStr('Категория «') + cat.label + tStr('» помечена к удалению. Нажмите «Сохранить» ещё раз в течение минуты для подтверждения'));
 					defer.resolve({});
 				} catch (e) {
@@ -1297,7 +1298,7 @@ RadioForMe.prototype.categoryComboSave = function (payload) {
 		const oldLabel = cat.label;
 		cat.label = name;
 		delete sd.pendingCatDelete[cat.id];
-		fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
+		mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
 		self.logger.info('[radio-for-me] категория переименована: ' + oldLabel + ' -> ' + name);
 		self.toast('success', tStr('Категория «') + oldLabel + tStr('» переименована в «') + name + tStr('». Откройте настройки плагина заново (F5)'));
 		defer.resolve({});
@@ -1352,10 +1353,10 @@ RadioForMe.prototype.saveCategories = function (data) {
 			applied++;
 		});
 		if (marked || unmarked) {
-			fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
+			mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
 		}
 
-		fs.writeFileSync(f, JSON.stringify(cfg, null, 2));
+		mirrorWrite(f, JSON.stringify(cfg, null, 2));
 		self.logger.info('[radio-for-me] сохранено назначений: ' + applied + ', помечено к удалению: ' + marked + ', снято меток: ' + unmarked + ', подтверждение: ' + (confirmOn ? 'вкл' : 'выкл'));
 		if (confirmOn) {
 			// v1.6.4: выключатель включён — работает подтверждение удаления
@@ -1370,7 +1371,7 @@ RadioForMe.prototype.saveCategories = function (data) {
 				if (stale.length === encs.length) {
 					// пометки старше минуты: перезапоминаем, удаление — на следующем нажатии
 					encs.forEach(function (e) { pend[e] = nowTs; });
-					fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
+					mirrorWrite(STATIONS_FILE, JSON.stringify(sd, null, 2) + '\n');
 					self.toast('info', tStr('Пометки сделаны больше минуты назад. Нажмите «Сохранить» ещё раз для подтверждения удаления'));
 				} else {
 					self.deleteMarkedSave({ encs: encs });
@@ -1414,7 +1415,7 @@ RadioForMe.prototype.purgeStationData = function (uris) {
 			const k = self.encodeId(u);
 			if (cfg[k] !== undefined) { delete cfg[k]; cfgChanged = true; }
 		});
-		if (cfgChanged) fs.writeFileSync(f, JSON.stringify(cfg, null, 2));
+		if (cfgChanged) mirrorWrite(f, JSON.stringify(cfg, null, 2));
 	} catch (e) {
 		self.logger.error('[radio-for-me] purgeStationData config: ' + e.message);
 	}
@@ -1432,7 +1433,7 @@ RadioForMe.prototype.purgeStationData = function (uris) {
 				});
 			}
 			if (lab.stations.length !== before) {
-				fs.writeFileSync(STATIONS_FILE, JSON.stringify(lab, null, 2) + '\n');
+				mirrorWrite(STATIONS_FILE, JSON.stringify(lab, null, 2) + '\n');
 				self.logger.info('[radio-for-me] убрана запись станции из библиотеки');
 			}
 		}
@@ -1448,7 +1449,7 @@ RadioForMe.prototype.purgeStationData = function (uris) {
 				return !(s && s.uri && set[String(s.uri).trim()]);
 			});
 			if (data.stations.length !== before) {
-				fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2) + '\n');
+				mirrorWrite(DATA_FILE, JSON.stringify(data, null, 2) + '\n');
 				self.logger.info('[radio-for-me] убрана запись станции из расширенных данных');
 			}
 		}
@@ -1492,7 +1493,7 @@ RadioForMe.prototype.deleteMarkedSave = function (payload) {
 							Object.keys(sd2.pendingDelete).forEach(function (enc) {
 								if (!live[enc] && !live['cat_' + enc]) { delete sd2.pendingDelete[enc]; pruned++; } // v1.6.5
 							});
-							if (pruned) fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd2, null, 2) + '\n');
+							if (pruned) mirrorWrite(STATIONS_FILE, JSON.stringify(sd2, null, 2) + '\n');
 						}
 					} catch (e) {}
 					self.toast('info', 'Помеченные станции не найдены — метки сняты');
@@ -1506,7 +1507,7 @@ RadioForMe.prototype.deleteMarkedSave = function (payload) {
 							const sd2 = self.loadData();
 							if (sd2.pendingDelete && typeof sd2.pendingDelete === 'object') {
 								sd2.pendingDelete = {};
-								fs.writeFileSync(STATIONS_FILE, JSON.stringify(sd2, null, 2) + '\n');
+								mirrorWrite(STATIONS_FILE, JSON.stringify(sd2, null, 2) + '\n');
 							}
 						} catch (e) {}
 						self.toast('success', tStr('Удалено станций: ') + targets.length + tStr('. Выключите «Подтверждаю удаление» и переоткройте настройки (F5)'));
@@ -1610,7 +1611,7 @@ RadioForMe.prototype.sweepOrphans = function (stations, force) {
 						delete lab.logos[self.encodeId(s.uri)];
 					});
 				}
-				fs.writeFileSync(STATIONS_FILE, JSON.stringify(lab, null, 2) + '\n');
+				mirrorWrite(STATIONS_FILE, JSON.stringify(lab, null, 2) + '\n');
 				removedTotal += removedLab.length;
 				self.logger.info('[radio-for-me] автоподчистка: убрано записей из библиотеки: ' + removedLab.length);
 			}
@@ -1624,7 +1625,7 @@ RadioForMe.prototype.sweepOrphans = function (stations, force) {
 				removedLab.forEach(function (s) {
 					delete cfg[self.encodeId(s.uri)];
 				});
-				fs.writeFileSync(f, JSON.stringify(cfg, null, 2));
+				mirrorWrite(f, JSON.stringify(cfg, null, 2));
 			} catch (e) {}
 		}
 
@@ -1646,7 +1647,7 @@ RadioForMe.prototype.sweepOrphans = function (stations, force) {
 			});
 			if (data.stations.length !== before) {
 				removedTotal += before - data.stations.length;
-				fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2) + '\n');
+				mirrorWrite(DATA_FILE, JSON.stringify(data, null, 2) + '\n');
 				self.logger.info('[radio-for-me] автоподчистка: убрано записей из расширенных данных: ' + (before - data.stations.length));
 			}
 		}
@@ -1732,7 +1733,7 @@ RadioForMe.prototype.saveUpdInfo = function (info) {
 		let cfg = {};
 		try { cfg = JSON.parse(fs.readFileSync(f, 'utf8') || '{}'); } catch (e) {}
 		cfg.upd_github = info;
-		fs.writeFileSync(f, JSON.stringify(cfg, null, 2) + '\n');
+		mirrorWrite(f, JSON.stringify(cfg, null, 2) + '\n');
 	} catch (e) {}
 };
 
@@ -2400,7 +2401,7 @@ RadioForMe.prototype.autoCheckSave = function (payload) {
 		let cfg = {};
 		try { cfg = JSON.parse(fs.readFileSync(f, 'utf8') || '{}'); } catch (e) {}
 		if (payload.chk_orphans !== undefined) cfg.chk_orphans = !!self.plainValue(payload.chk_orphans);
-		fs.writeFileSync(f, JSON.stringify(cfg, null, 2));
+		mirrorWrite(f, JSON.stringify(cfg, null, 2));
 		self._chkCacheTs = 0;
 		self.toast('success', tStr('Настройки сохранены. Откройте настройки заново (F5)'));
 		defer.resolve({});
@@ -2478,13 +2479,60 @@ RadioForMe.prototype.categoryOf = function (uri, data) {
 
 // v2.0.5: снимок нативного списка — копия файла «Мои веб-радио» в папке плагина;
 // пишется после каждого изменения списка, читается при самозасеве
+// v2.0.51: восстановление данных из зеркала /data/rfm-mirror
+RadioForMe.prototype.restoreMirror = function () {
+	const defer = libQ.defer();
+	try {
+		if (!fs.existsSync(MIRROR_DIR)) {
+			this.commandRouter.pushToastMessage('error', tStr('Восстановление из зеркала'),
+				tStr('Зеркало пусто — данных для восстановления нет'), null, 86400000);
+			defer.resolve();
+			return defer.promise;
+		}
+		let n = 0;
+		for (const f of MIRROR_FILES) {
+			const src = path.join(MIRROR_DIR, f);
+			if (!fs.existsSync(src)) continue;
+			const dst = (f === 'config.json') ? this.activeConfigPath() : path.join(__dirname, f);
+			try {
+				if (fs.existsSync(dst)) fs.writeFileSync(dst + '.bak', fs.readFileSync(dst));
+			} catch (e) {}
+			fs.copyFileSync(src, dst);
+			n++;
+		}
+		const mImages = path.join(MIRROR_DIR, 'images');
+		const pImages = path.join(__dirname, 'images');
+		if (fs.existsSync(mImages)) {
+			try {
+				if (!fs.existsSync(pImages)) fs.mkdirSync(pImages, { recursive: true });
+			} catch (e) {}
+			for (const f of fs.readdirSync(mImages)) {
+				const s = path.join(mImages, f), d = path.join(pImages, f);
+				if (!fs.statSync(s).isFile()) continue;
+				let need = true;
+				try { need = fs.statSync(d).size !== fs.statSync(s).size; } catch (e) {}
+				if (need) { fs.copyFileSync(s, d); n++; }
+			}
+		}
+		this.commandRouter.pushToastMessage('success', tStr('Восстановление из зеркала'),
+			tStr('Восстановлено из зеркала: файлов ') + n, null, 86400000);
+	} catch (e) {
+		try {
+			this.commandRouter.pushToastMessage('error', tStr('Восстановление из зеркала'),
+				tStr('Ошибка: ') + e.message);
+		} catch (e2) {}
+	}
+	defer.resolve();
+	return defer.promise;
+};
+
 RadioForMe.prototype.saveNativeSnapshot = function () {
 	try {
 		if (!fs.existsSync(FAVOURITES_FILE)) return;
 		const raw = fs.readFileSync(FAVOURITES_FILE, 'utf8');
 		JSON.parse(raw); // пишем только валидный JSON
 		if (!raw.trim()) return;
-		fs.writeFileSync(SNAPSHOT_FILE, raw);
+		mirrorWrite(SNAPSHOT_FILE, raw);
 	} catch (e) {
 		try { this.logger.error('[radio-for-me] saveNativeSnapshot: ' + e.message); } catch (e2) {}
 	}
@@ -2686,6 +2734,90 @@ const url = require('url');
 const FAVOURITES_FILE = '/data/favourites/my-web-radio';
 // v2.0.5: снимок нативного списка — копия в папке плагина (попадает в tar и ZIP)
 const SNAPSHOT_FILE = path.join(__dirname, 'native-my-web-radio.json');
+
+// ===== v2.0.51: зеркало данных в /data/rfm-mirror =====
+// Установщик Volumio сносит каталог плагина при переустановке. Зеркало хранит
+// копии данных вне его зоны: пишется само (дебаунс 2 с после любой записи),
+// возвращается на старте, если файлы пропали, и доступно кнопкой
+// «Восстановить данные из зеркала» в настройках.
+const MIRROR_DIR = '/data/rfm-mirror';
+const MIRROR_FILES = ['stations.json', 'stations-data.json', 'config.json', 'native-my-web-radio.json', 'spb.json'];
+let _mirrorTimer = null;
+
+function scheduleMirror() {
+	if (_mirrorTimer) return;
+	_mirrorTimer = setTimeout(function () {
+		_mirrorTimer = null;
+		runMirrorSync();
+	}, 2000);
+}
+
+// Обёртка записи: как fs.writeFileSync, плюс планирует зеркальный прогон
+function mirrorWrite(p, data) {
+	fs.writeFileSync(p, data);
+	scheduleMirror();
+}
+
+function mirrorCopyRecursive(srcDir, dstDir) {
+	if (!fs.existsSync(dstDir)) fs.mkdirSync(dstDir, { recursive: true });
+	for (const f of fs.readdirSync(srcDir)) {
+		const s = path.join(srcDir, f), d = path.join(dstDir, f);
+		if (fs.statSync(s).isDirectory()) mirrorCopyRecursive(s, d);
+		else fs.copyFileSync(s, d);
+	}
+}
+
+function runMirrorSync() {
+	try {
+		if (!fs.existsSync(MIRROR_DIR)) fs.mkdirSync(MIRROR_DIR, { recursive: true });
+		for (const f of MIRROR_FILES) {
+			const src = path.join(__dirname, f);
+			if (!fs.existsSync(src)) continue;
+			try { fs.copyFileSync(src, path.join(MIRROR_DIR, f)); } catch (e) {}
+		}
+		const srcImages = path.join(__dirname, 'images');
+		const dstImages = path.join(MIRROR_DIR, 'images');
+		if (fs.existsSync(srcImages)) {
+			try {
+				if (!fs.existsSync(dstImages)) fs.mkdirSync(dstImages, { recursive: true });
+				for (const f of fs.readdirSync(srcImages)) {
+					const s = path.join(srcImages, f), d = path.join(dstImages, f);
+					if (!fs.statSync(s).isFile()) continue;
+					let need = true;
+					try { need = fs.statSync(d).size !== fs.statSync(s).size; } catch (e) {}
+					if (need) fs.copyFileSync(s, d);
+				}
+				for (const f of fs.readdirSync(dstImages)) {
+					if (!fs.existsSync(path.join(srcImages, f))) { try { fs.unlinkSync(path.join(dstImages, f)); } catch (e) {} }
+				}
+			} catch (e) {}
+		}
+	} catch (e) {}
+}
+
+// На старте: вернуть из зеркала только те файлы, которых нет в каталоге плагина
+function mirrorRestoreMissing() {
+	try {
+		if (!fs.existsSync(MIRROR_DIR)) return 0;
+		let restored = 0;
+		for (const f of MIRROR_FILES) {
+			const srcF = path.join(MIRROR_DIR, f);
+			const dstF = path.join(__dirname, f);
+			if (fs.existsSync(srcF) && !fs.existsSync(dstF)) {
+				try { fs.copyFileSync(srcF, dstF); restored++; } catch (e) {}
+			}
+		}
+		const mImages = path.join(MIRROR_DIR, 'images');
+		const pImages = path.join(__dirname, 'images');
+		if (fs.existsSync(mImages) && !fs.existsSync(pImages)) {
+			try { mirrorCopyRecursive(mImages, pImages); restored++; } catch (e) {}
+		}
+		runMirrorSync(); // на каждом старте зеркало актуализируется
+		return restored;
+	} catch (e) {
+		return 0;
+	}
+}
 // Расширенные данные (логотипы, категории, резервные потоки, изолятор)
 // храним рядом с плагином: в нативный файл «МОИ РАДИО» пишем только базовые поля
 const DATA_FILE = path.join(__dirname, 'stations-data.json');
@@ -2739,7 +2871,7 @@ function readDataFile() {
 
 function writeDataFile(d) {
 	ensureQuarantineCategory(d);
-	fs.writeFileSync(DATA_FILE, JSON.stringify(d, null, 2) + '\n');
+	mirrorWrite(DATA_FILE, JSON.stringify(d, null, 2) + '\n');
 }
 
 // Гарантируем существование категории ИЗОЛЯТОР: в чём бы ни была причина
@@ -2897,7 +3029,7 @@ function syncLabor(data) {
 	if (changes) {
 		try {
 			fs.writeFileSync(STATIONS_FILE + '.bak', labBak);
-			fs.writeFileSync(STATIONS_FILE, JSON.stringify(lab, null, 2) + '\n');
+			mirrorWrite(STATIONS_FILE, JSON.stringify(lab, null, 2) + '\n');
 		} catch (e) {
 			return 0;
 		}
@@ -3128,7 +3260,7 @@ RadioForMe.prototype.savePlaylist = function (data) {
 					}
 					if (logoCh) {
 						fs.writeFileSync(STATIONS_FILE + '.bak', labM3uBak);
-						fs.writeFileSync(STATIONS_FILE, JSON.stringify(labM3u, null, 2) + '\n');
+						mirrorWrite(STATIONS_FILE, JSON.stringify(labM3u, null, 2) + '\n');
 						self.logger.info('[radio-for-me] привязано локальных логотипов из M3U: ' + logoCh);
 					}
 				} catch (eLogo) {}
@@ -3139,7 +3271,7 @@ RadioForMe.prototype.savePlaylist = function (data) {
 				self.config.playlist_content = content;
 				self.config.merge_mode = merge;
 				try {
-					fs.writeFileSync(self.activeConfigPath(), JSON.stringify(self.config, null, 2) + '\n');
+					mirrorWrite(self.activeConfigPath(), JSON.stringify(self.config, null, 2) + '\n');
 				} catch (e) {}
 
 				let summary;
@@ -3528,7 +3660,7 @@ RadioForMe.prototype.quarantineAction = function (payload) {
 						const cfg = JSON.parse(fs.readFileSync(f, "utf8") || "{}");
 						let cfgChanged = false;
 						if (cfg[encOld] !== undefined) { cfg[encNew] = cfg[encOld]; delete cfg[encOld]; cfgChanged = true; }
-						if (cfgChanged) fs.writeFileSync(f, JSON.stringify(cfg, null, 2));
+						if (cfgChanged) mirrorWrite(f, JSON.stringify(cfg, null, 2));
 					} catch (e) {}
 					try {
 						const lab = self.loadData();
@@ -3551,7 +3683,7 @@ RadioForMe.prototype.quarantineAction = function (payload) {
 						for (const s of lab.stations) {
 							if (s && String(s.uri).trim() === oldP) { s.uri = stream; labChanged = true; }
 						}
-						if (labChanged) fs.writeFileSync(STATIONS_FILE, JSON.stringify(lab, null, 2) + "\n");
+						if (labChanged) mirrorWrite(STATIONS_FILE, JSON.stringify(lab, null, 2) + "\n");
 					} catch (e) {}
 					try {
 						const arr = JSON.parse(fs.readFileSync(FAVOURITES_FILE, "utf8"));
@@ -3976,7 +4108,7 @@ RadioForMe.prototype.exportList = function () {
 		self.config.export_url = EXPORT_URL;
 		self.config.archive_url = ARCHIVE_URL;
 		try {
-			fs.writeFileSync(self.activeConfigPath(), JSON.stringify(self.config, null, 2) + '\n');
+			mirrorWrite(self.activeConfigPath(), JSON.stringify(self.config, null, 2) + '\n');
 		} catch (e) {}
 
 		// Архив логотипов: важная часть, но не повод ронять экспорт списка
@@ -4261,7 +4393,7 @@ RadioForMe.prototype.restoreLibrary = function (payload) {
             let cfg = {};
             try { cfg = JSON.parse(fs.readFileSync(f, 'utf8') || '{}'); } catch (e) {}
             cfg.restore_source_id = pick.id;
-            fs.writeFileSync(f, JSON.stringify(cfg, null, 2) + '\n');
+            mirrorWrite(f, JSON.stringify(cfg, null, 2) + '\n');
         } catch (eCfg) {}
 
         // v1.7.11: отчёт в restore-report.txt
@@ -4359,6 +4491,8 @@ RadioForMe.prototype.doRestore = function (zipPath, pngNote) {
 				skipped++;
 			}
 		}
+
+		scheduleMirror();
 
 		if (!imgs && !jsons) {
 			self.commandRouter.pushToastMessage('error', tStr('Восстановление'),

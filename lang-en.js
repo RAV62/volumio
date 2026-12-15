@@ -294,4 +294,8 @@ module.exports = {
 'Обновление из GitHub заменяет только файлы кода: станции, категории, логотипы и настройки не затрагиваются. «Проверить обновления» показывает обе версии — локальную и на GitHub с датой релиза, «Обновить» — сохраняет прежние файлы кода в .bak-копии и заменяет файлы кода; затем перезапустите Volumio в секции «Обслуживание».' : 'The GitHub update replaces only code files: stations, categories, logos and settings are not touched. "Check for updates" shows both versions — local and GitHub with the release date; "Update" saves the previous code files as .bak copies and replaces the code files; then restart Volumio in the Maintenance section.',
 'Обновление не удалось: не удалось определить ветку репозитория. Обновите через SSH (см. README)': 'Update failed: could not detect the repository branch. Update via SSH (see README)',
 'Файлы кода обновлены. Перезапустите Volumio в секции «Обслуживание»': 'Code files updated. Restart Volumio in the Maintenance section',
+'Восстановить данные из зеркала': 'Restore data from mirror',
+'Восстановление из зеркала': 'Restore from mirror',
+'Восстановлено из зеркала: файлов ': 'Restored from mirror: files ',
+'Зеркало пусто — данных для восстановления нет': 'Mirror is empty — nothing to restore',
 };

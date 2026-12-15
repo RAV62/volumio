@@ -3,9 +3,7 @@
 Плагин для Volumio 3: категории и логотипы поверх нативных «Мои веб-радио» /
 My Web Radio, импорт станций, автопроверка живости, экспорт и восстановление.
 
-Версия: v2.0.50 (2026-12-15) (2026-12-06). Язык интерфейса: русский / English.
-
-> **Стартовый набор:** плагин поставляется с полным списком станций, категорий и логотипов — при первой установке всё подхватывается автоматически. «Восстановление из архива» остаётся для переноса данных и резервных копий.
+Версия: v2.0.49 (2026-12-15). Язык интерфейса: русский / English.
 
 ---
 
@@ -45,9 +43,42 @@ My Web Radio, импорт станций, автопроверка живост
 Перед восстановлением из архива плагин сам сохраняет текущее состояние
 в .bak-копии.
 
-### Установка вручную из GitHub
+### Установка из GitHub
 
-Понадобится SSH-доступ к устройству (по умолчанию логин и пароль — volumio).
+Нужен SSH-доступ к устройству (по умолчанию логин и пароль — volumio).
+С версии 2.0.49 возможны два пути установки.
+
+**Путь 1 — штатный установщик (рекомендуется с 2.0.49).** В репозитории
+есть корневой `manifest.json`, поэтому плагин ставится командой
+`volumio plugin install`. Собираем zip прямо на устройстве:
+
+    ssh volumio@volumio.local
+
+    cd /home/volumio
+    git clone https://github.com/RAV62/volumio-radio-for-me.git rfm-src
+    cd rfm-src
+    zip -r /home/volumio/radio-for-me.zip . -x ".git/*"
+    volumio plugin install /home/volumio/radio-for-me.zip
+
+Важно: установщик сносит существующий каталог плагина. Если библиотека
+уже собрана — сначала сделайте бэкап данных:
+
+    sudo mkdir -p /home/volumio/rfm-data-backup
+    sudo cp /data/plugins/music_service/radio-for-me/*.json /home/volumio/rfm-data-backup/ 2>/dev/null
+    sudo chown -R volumio:volumio /home/volumio/rfm-data-backup
+
+После установки верните данные и перезапустите:
+
+    sudo cp /home/volumio/rfm-data-backup/*.json /data/plugins/music_service/radio-for-me/
+    sudo chown volumio:volumio /data/plugins/music_service/radio-for-me/*.json
+    sudo chmod -R u+rwX,go+rX /data/plugins/music_service/radio-for-me
+    sudo rm -rf /home/volumio/rfm-src /home/volumio/radio-for-me.zip
+    systemctl restart volumio
+
+Логотипы и картинки возвращаются из архива: Настройки плагина →
+«Восстановление из архива».
+
+**Путь 2 — ручное клонирование (старый путь, работает как раньше).**
 
 **1. Свежая установка:**
 
@@ -178,9 +209,42 @@ ZIP-архивы и tar-бэкапы; `.gitignore` исключает `stations.
 Before restoring from an archive, the plugin saves the current state to
 .bak copies automatically.
 
-### Manual installation from GitHub
+### Installation from GitHub
 
 SSH access to the device is required (default login and password: volumio).
+Since 2.0.49 there are two installation paths.
+
+**Path 1 — the official installer (recommended since 2.0.49).** The
+repository now contains a root `manifest.json`, so `volumio plugin install`
+works. Build the zip right on the device:
+
+    ssh volumio@volumio.local
+
+    cd /home/volumio
+    git clone https://github.com/RAV62/volumio-radio-for-me.git rfm-src
+    cd rfm-src
+    zip -r /home/volumio/radio-for-me.zip . -x ".git/*"
+    volumio plugin install /home/volumio/radio-for-me.zip
+
+The installer wipes the existing plugin folder. If the library is already
+built — back up the data first:
+
+    sudo mkdir -p /home/volumio/rfm-data-backup
+    sudo cp /data/plugins/music_service/radio-for-me/*.json /home/volumio/rfm-data-backup/ 2>/dev/null
+    sudo chown -R volumio:volumio /home/volumio/rfm-data-backup
+
+After the install, put the data back and restart:
+
+    sudo cp /home/volumio/rfm-data-backup/*.json /data/plugins/music_service/radio-for-me/
+    sudo chown volumio:volumio /data/plugins/music_service/radio-for-me/*.json
+    sudo chmod -R u+rwX,go+rX /data/plugins/music_service/radio-for-me
+    sudo rm -rf /home/volumio/rfm-src /home/volumio/radio-for-me.zip
+    systemctl restart volumio
+
+Logos and images come back from the archive: plugin settings →
+"Restore from archive".
+
+**Path 2 — manual clone (the old path, works as before).**
 
 **1. Fresh installation:**
 
@@ -278,6 +342,14 @@ in two places.
 
 ## Version history (кратко)
 
+- **v2.0.49** — корневой манифест Volumio: плагин ставится штатным
+  установщиком (`volumio plugin install`); при импорте архива манифест
+  плагина больше не затирается — архивный манифест хранится рядом
+  (`archive-manifest.json`), флаг ручной установки убран из package.json
+- **v2.0.48** — выход станции из ИЗОЛЯТОРА после успешного воспроизведения,
+  единый активный конфиг (activeConfigPath), карантин при импорте,
+  категория и логотип после переключения на резервный поток,
+  .bak-копии до изменений
 - **v2.0.31** — «жив по пробе, но не стартует»: сокет-подача «play» стартует
   звук только когда плеер уже играет, а в состоянии stop после смерти потока
   не пробивается — звук давал только тап (полный путь ядра). Вторая попытка
