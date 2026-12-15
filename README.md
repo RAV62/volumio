@@ -48,26 +48,47 @@ My Web Radio, импорт станций, автопроверка живост
 Нужен SSH-доступ к устройству (по умолчанию логин и пароль — volumio).
 С версии 2.0.49 возможны два пути установки.
 
-**Путь 1 — штатный установщик (рекомендуется с 2.0.49).** В репозитории
-есть корневой `manifest.json`, поэтому плагин ставится командой
-`volumio plugin install`. Собираем zip прямо на устройстве:
+**Путь 1 — установка одной командой (рекомендуется с 2.0.49).** В корне
+репозитория лежит `install.sh`: он сам делает бэкап данных (если плагин
+уже стоит), качает код, собирает пакет средствами Volumio (утилиты
+`zip` в системе нет — архив собирает python3, он в системе есть), ставит
+плагин штатным установщиком, возвращает данные и перезапускает Volumio.
+Нужен только git — он входит в Volumio; если его вдруг нет, скрипт
+скачает архив репозитория напрямую с GitHub:
+
+    ssh volumio@volumio.local
+
+    cd /home/volumio
+    git clone --depth 1 https://github.com/RAV62/volumio-radio-for-me.git rfm-src
+    bash rfm-src/install.sh
+
+Вариант без клонирования (curl и wget есть в системе):
+
+    curl -fsSL https://raw.githubusercontent.com/RAV62/volumio-radio-for-me/main/install.sh | bash
+
+После перезапуска верните библиотеку из архива: Настройки плагина →
+«Восстановление из архива» → источник «Volumio (папка плагина)» →
+«Поиск» → выбрать архив → «Восстановить». При переустановке библиотека
+вернётся из бэкапа автоматически.
+
+**Путь 1а — штатный установщик вручную (контроль над каждым шагом).**
+Плагин ставится командой `volumio plugin install`; пакет собирает
+`make_zip.py` из корня репозитория:
 
     ssh volumio@volumio.local
 
     cd /home/volumio
     git clone https://github.com/RAV62/volumio-radio-for-me.git rfm-src
-    cd rfm-src
-    zip -r /home/volumio/radio-for-me.zip . -x ".git/*"
+    python3 rfm-src/make_zip.py
     volumio plugin install /home/volumio/radio-for-me.zip
 
 Важно: установщик сносит существующий каталог плагина. Если библиотека
-уже собрана — сначала сделайте бэкап данных:
+уже собрана — сначала сделайте бэкап данных, после установки верните
+данные и перезапустите:
 
     sudo mkdir -p /home/volumio/rfm-data-backup
     sudo cp /data/plugins/music_service/radio-for-me/*.json /home/volumio/rfm-data-backup/ 2>/dev/null
     sudo chown -R volumio:volumio /home/volumio/rfm-data-backup
-
-После установки верните данные и перезапустите:
 
     sudo cp /home/volumio/rfm-data-backup/*.json /data/plugins/music_service/radio-for-me/
     sudo chown volumio:volumio /data/plugins/music_service/radio-for-me/*.json
@@ -142,7 +163,8 @@ My Web Radio, импорт станций, автопроверка живост
 
 ### Состав репозитория
 
-В репозитории — только код и один ZIP-архив с библиотекой:
+В репозитории — код, скрипты установки (`install.sh`, `make_zip.py`,
+папка `patches`) и один ZIP-архив с библиотекой:
 `radio-images-backup.zip` (станции, категории, логотипы, настройки,
 снимок нативного списка). Имя совпадает с живым архивом — свежая
 копия кладётся поверх старой без переименования. Живые данные в гит не попадают — их несут
@@ -214,26 +236,47 @@ Before restoring from an archive, the plugin saves the current state to
 SSH access to the device is required (default login and password: volumio).
 Since 2.0.49 there are two installation paths.
 
-**Path 1 — the official installer (recommended since 2.0.49).** The
-repository now contains a root `manifest.json`, so `volumio plugin install`
-works. Build the zip right on the device:
+**Path 1 — one-command install (recommended since 2.0.49).** The repo root
+contains `install.sh`: it backs up your data (if the plugin is already
+installed), fetches the code, builds the package with the means Volumio
+has (there is no `zip` utility in the system — python3, which is present,
+builds the archive), installs the plugin with the official installer,
+restores the data and restarts Volumio. All it needs is git — it is
+included in Volumio; if it is somehow missing, the script downloads the
+repository archive directly from GitHub:
+
+    ssh volumio@volumio.local
+
+    cd /home/volumio
+    git clone --depth 1 https://github.com/RAV62/volumio-radio-for-me.git rfm-src
+    bash rfm-src/install.sh
+
+Or without cloning (curl and wget are present in the system):
+
+    curl -fsSL https://raw.githubusercontent.com/RAV62/volumio-radio-for-me/main/install.sh | bash
+
+After the restart, restore the library: plugin settings → "Restore from
+archive" → source "Volumio (plugin folder)" → "Search" → pick the archive
+→ "Restore". On a re-install the library comes back from the backup
+automatically.
+
+**Path 1a — the official installer, manual steps (full control over each
+step).** The plugin installs with `volumio plugin install`; the package is
+built by `make_zip.py` from the repo root:
 
     ssh volumio@volumio.local
 
     cd /home/volumio
     git clone https://github.com/RAV62/volumio-radio-for-me.git rfm-src
-    cd rfm-src
-    zip -r /home/volumio/radio-for-me.zip . -x ".git/*"
+    python3 rfm-src/make_zip.py
     volumio plugin install /home/volumio/radio-for-me.zip
 
 The installer wipes the existing plugin folder. If the library is already
-built — back up the data first:
+built — back up the data before the install, put it back after and restart:
 
     sudo mkdir -p /home/volumio/rfm-data-backup
     sudo cp /data/plugins/music_service/radio-for-me/*.json /home/volumio/rfm-data-backup/ 2>/dev/null
     sudo chown -R volumio:volumio /home/volumio/rfm-data-backup
-
-After the install, put the data back and restart:
 
     sudo cp /home/volumio/rfm-data-backup/*.json /data/plugins/music_service/radio-for-me/
     sudo chown volumio:volumio /data/plugins/music_service/radio-for-me/*.json
@@ -309,7 +352,8 @@ data back from a backup:
 
 ### Repository contents
 
-The repository contains code only, plus one ZIP archive with the
+The repository contains the code, the install scripts (`install.sh`,
+`make_zip.py`, the `patches` folder) and one ZIP archive with the
 library: `radio-images-backup.zip` (stations, categories, logos,
 settings, native list snapshot). The name matches the live archive,
 so a fresh copy goes over the old one without renaming. Live data never reaches git — it lives
@@ -342,10 +386,13 @@ in two places.
 
 ## Version history (кратко)
 
-- **v2.0.49** — корневой манифест Volumio: плагин ставится штатным
-  установщиком (`volumio plugin install`); при импорте архива манифест
-  плагина больше не затирается — архивный манифест хранится рядом
-  (`archive-manifest.json`), флаг ручной установки убран из package.json
+- **v2.0.49** — установка из GitHub одной командой: в репозиторий добавлены
+  `install.sh` (бэкап данных → клон → сборка пакета питоном → установка →
+  возврат данных → рестарт) и `make_zip.py`; корневой манифест Volumio —
+  плагин ставится штатным установщиком (`volumio plugin install`); при
+  импорте архива манифест плагина больше не затирается — архивный манифест
+  хранится рядом (`archive-manifest.json`), флаг ручной установки убран
+  из package.json
 - **v2.0.48** — выход станции из ИЗОЛЯТОРА после успешного воспроизведения,
   единый активный конфиг (activeConfigPath), карантин при импорте,
   категория и логотип после переключения на резервный поток,
@@ -397,7 +444,6 @@ in two places.
   живой станции). Намеренная смена потока снимает окно попытки
   (cancelPlayAttempt в шести точках тап-логики); попытка той же станции
   в состоянии stop остаётся под наблюдением
-
 - **v2.0.23** — первая подача playUriWithRetry падала с ошибкой: на этом
   ядре нет ни playerPlay, ни play; сокет — первый путь подачи. Окна попыток
   сторожа — по адресам (переключение на другой поток не отменяло окно
