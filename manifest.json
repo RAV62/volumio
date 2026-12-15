@@ -1,26 +1,9 @@
 {
+  "plugin_type": "music_service",
   "name": "radio-for-me",
-  "version": "2.0.49",
+  "version": "2.0.50",
   "description": "Радио для меня / My Radio",
   "main": "index.js",
   "author": "user",
-  "license": "GPL-3.0",
-  "volumio_info": {
-    "prettyName": "Мои радио / My Radio",
-    "plugin_type": "music_service",
-    "icon": "fa-file-import",
-    "architectures": [
-      "armhf",
-      "amd64",
-      "i386",
-      "aarch64"
-    ],
-    "os": [
-      "bookworm"
-    ],
-    "details": "Добавляет станции из m3u или JSON в МОИ РАДИО без командной строки / Adds stations from m3u or JSON to MY RADIO without the command line",
-    "changelog": "1.0.0 — первый релиз"
-  },
-  "releaseDate": "2026-12-08",
-  "plugin_type": "music_service"
+  "license": "GPL-3.0"
 }

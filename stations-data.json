@@ -3,17 +3,17 @@
   "version": 1,
   "categories": [
     {
+      "id": "quarantine",
       "label": "ИЗОЛЯТОР",
       "protected": true
     },
     {
+      "id": "70vggsbs3dg",
       "label": "Radio Club 80"
     },
     {
+      "id": "jeh268euwgy",
       "label": "FLAC Radio"
-    },
-    {
-      "label": "РР—РћР›РЇРўРћР "
     }
   ],
   "stations": [
@@ -410,6 +410,6 @@
       "category": "Radio Club 80"
     }
   ],
-  "lastImport": "Резервов задействовано: 2. Добавлено станций: 11. Всего в списке: 64. В ИЗОЛЯТОР переведено: 2 — Radio Club 80 — Movie Sound FLAC (саундтреки, FLAC); Радио Петербург (128 kbps MP3) (06.12.2026, 16:44:17)",
-  "lastCheck": "Живых: 61 из 62. Переключено на резерв: 2. В ИЗОЛЯТОР переведено: 1 — Радио Петербург (128 kbps MP3) Всего в ИЗОЛЯТОРЕ: 1. (06.12.2026, 18:27:22)"
+  "lastImport": "",
+  "lastCheck": ""
 }

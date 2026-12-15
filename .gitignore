@@ -1,18 +1,10 @@
 # Живые данные плагина — в гит не попадают: их несут ZIP-архивы и tar-бэкапы
-stations.json
-stations-data.json
-config.json
-native-my-web-radio.json
-export-my-radio.*
 radio-images-backup.zip
 untranslated.txt
 restore-report.txt
 lang-debug.txt
 *.bak
 *.tmp
-images/
 node_modules/
-
-radio-for-me_*.txt
 
 radio-for-me_*.txt

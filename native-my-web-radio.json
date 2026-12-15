@@ -1,0 +1,370 @@
+[
+  {
+    "service": "webradio",
+    "name": "SECTOR | Indigo flac",
+    "title": "SECTOR | Indigo flac",
+    "uri": "http://89.223.45.5:8000/indigo-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "SECTOR | Progressive Flac",
+    "title": "SECTOR | Progressive Flac",
+    "uri": "http://89.223.45.5:8000/progressive-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "SECTOR | Geny FLAC",
+    "title": "SECTOR | Geny FLAC",
+    "uri": "http://89.223.45.5:8000/geny-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "SECTOR | Space FLAC",
+    "title": "SECTOR | Space FLAC",
+    "uri": "http://89.223.45.5:8000/space-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "SECTOR | Next FLAC",
+    "title": "SECTOR | Next FLAC",
+    "uri": "http://89.223.45.5:8000/next-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "SECTOR | Jazz FLAC",
+    "title": "SECTOR | Jazz FLAC",
+    "uri": "http://89.223.45.5:8000/jazz-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "SECTOR | Nota FLAC",
+    "title": "SECTOR | Nota FLAC",
+    "uri": "http://89.223.45.5:8000/nota-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Paradise — Global (FLAC)",
+    "title": "Radio Paradise — Global (FLAC)",
+    "uri": "http://stream.radioparadise.com/global-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Naim Jazz (FLAC)",
+    "title": "Naim Jazz (FLAC)",
+    "uri": "http://mscp3.live-streams.nl:8340/jazz-flac.flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Sveriges Radio P2 — классика (FLAC)",
+    "title": "Sveriges Radio P2 — классика (FLAC)",
+    "uri": "https://live1.sr.se/p2-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Sputnik — андеграунд-хаус (FLAC)",
+    "title": "Radio Sputnik — андеграунд-хаус (FLAC)",
+    "uri": "https://radiosputnik.nl:8443/flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Intense Radio — электро (FLAC)",
+    "title": "Intense Radio — электро (FLAC)",
+    "uri": "http://secure.live-streams.nl/flac.flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Paradise — Rock Mix (FLAC)",
+    "title": "Radio Paradise — Rock Mix (FLAC)",
+    "uri": "https://stream.radioparadise.com/rock-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Naim Classical (FLAC)",
+    "title": "Naim Classical (FLAC)",
+    "uri": "http://mscp3.live-streams.nl:8250/class-flac.flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Питер FM (320 kbps MP3)",
+    "title": "Питер FM (320 kbps MP3)",
+    "uri": "http://78.140.208.20:8801/pfm_spb"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Paradise — Main Mix (FLAC)",
+    "title": "Radio Paradise — Main Mix (FLAC)",
+    "uri": "https://stream.radioparadise.com/flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Европа Плюс (128 kbps MP3)",
+    "title": "Европа Плюс (128 kbps MP3)",
+    "uri": "http://emgspb.hostingradio.ru/europaplusspb128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Шансон (128 kbps MP3, общий эфир)",
+    "title": "Радио Шансон (128 kbps MP3, общий эфир)",
+    "uri": "http://chanson.hostingradio.ru:8041/chanson128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Frequence 3 — поп-рок (FLAC, Франция)",
+    "title": "Frequence 3 — поп-рок (FLAC, Франция)",
+    "uri": "https://frequence3.net-radio.fr/frequence3.flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Calico — рок и поп (FLAC)",
+    "title": "Radio Calico — рок и поп (FLAC)",
+    "uri": "https://stream.radio-calico.com/calico"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Максимум (128 kbps MP3, общий эфир)",
+    "title": "Радио Максимум (128 kbps MP3, общий эфир)",
+    "uri": "http://maximum.hostingradio.ru/maximum128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Монте-Карло (160 kbps AAC)",
+    "title": "Радио Монте-Карло (160 kbps AAC)",
+    "uri": "http://montecarloreg.hostingradio.ru/spb.montecarlo160.aacp"
+  },
+  {
+    "service": "webradio",
+    "name": "Наше радио (128 kbps MP3)",
+    "title": "Наше радио (128 kbps MP3)",
+    "uri": "http://nashe1.hostingradio.ru/nashespb128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Русское Радио (128 kbps MP3)",
+    "title": "Русское Радио (128 kbps MP3)",
+    "uri": "http://rusradioreg.hostingradio.ru/spb.rusradio128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Дорожное радио (128 kbps MP3)",
+    "title": "Дорожное радио (128 kbps MP3)",
+    "uri": "http://emgregion.hostingradio.ru:8064/spb.dorognoe.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Ретро FM (128 kbps MP3)",
+    "title": "Ретро FM (128 kbps MP3)",
+    "uri": "http://emgspb.hostingradio.ru/retrofmspb128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Love Radio (128 kbps AAC)",
+    "title": "Love Radio (128 kbps AAC)",
+    "uri": "http://microit.n340.com:9000/VgMv0WV17ZVx1uuo_12_love_128_reg_45"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Рекорд (320 kbps MP3)",
+    "title": "Радио Рекорд (320 kbps MP3)",
+    "uri": "http://radiorecord.hostingradio.ru/rr_spb"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Эрмитаж (256 kbps MP3)",
+    "title": "Радио Эрмитаж (256 kbps MP3)",
+    "uri": "http://hermitage.hostingradio.ru/hermitage128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Новое Радио (128 kbps MP3)",
+    "title": "Новое Радио (128 kbps MP3)",
+    "uri": "http://emgregion.hostingradio.ru:8064/spb.novoe.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Ваня (320 kbps MP3)",
+    "title": "Радио Ваня (320 kbps MP3)",
+    "uri": "http://78.140.208.20:8801/rv_spb"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Град Петров (96 kbps MP3)",
+    "title": "Радио Град Петров (96 kbps MP3)",
+    "uri": "http://stream.grad-petrov.ru:8093/mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио МИР Санкт-Петербург (256 kbps MP3)",
+    "title": "Радио МИР Санкт-Петербург (256 kbps MP3)",
+    "uri": "http://195.128.157.86:8000/Mir_SPB_Studio"
+  },
+  {
+    "service": "webradio",
+    "name": "Studio 21 (128 kbps MP3)",
+    "title": "Studio 21 (128 kbps MP3)",
+    "uri": "http://emgregion.hostingradio.ru:8064/spb.s21.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Зенит (256 kbps MP3)",
+    "title": "Радио Зенит (256 kbps MP3)",
+    "uri": "http://radiozenit.hostingradio.ru/radiozenit256.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Sputnik Санкт-Петербург (128 kbps MP3)",
+    "title": "Радио Sputnik Санкт-Петербург (128 kbps MP3)",
+    "uri": "http://orig.video.ria.ru:8000/voicespb"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Дача (128 kbps AAC)",
+    "title": "Радио Дача (128 kbps AAC)",
+    "uri": "http://microit.n340.com:9000/VgMv0WV17ZVx1uuo_12_dacha_128_reg_3375"
+  },
+  {
+    "service": "webradio",
+    "name": "Хит FM (128 kbps MP3)",
+    "title": "Хит FM (128 kbps MP3)",
+    "uri": "http://hitfm.hostingradio.ru/hitfm128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Звезда (128 kbps MP3)",
+    "title": "Радио Звезда (128 kbps MP3)",
+    "uri": "http://radio.mediacdn.ru/radio/zvezda/zvezda_128"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Петербург (128 kbps MP3)",
+    "title": "Радио Петербург (128 kbps MP3)",
+    "uri": "http://radio.5-tv.ru/radio.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Jazz (128 kbps MP3)",
+    "title": "Радио Jazz (128 kbps MP3)",
+    "uri": "http://jazz128.streamr.ru/"
+  },
+  {
+    "service": "webradio",
+    "name": "DFM (128 kbps MP3, общий эфир)",
+    "title": "DFM (128 kbps MP3, общий эфир)",
+    "uri": "https://dfm.hostingradio.ru/dfm128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Эльдорадио (128 kbps MP3)",
+    "title": "Эльдорадио (128 kbps MP3)",
+    "uri": "http://emgspb.hostingradio.ru/eldoradio128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Орфей (192 kbps MP3)",
+    "title": "Радио Орфей (192 kbps MP3)",
+    "uri": "http://orfeyfm.hostingradio.ru:8034/orfeyfm192.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Business FM (128 kbps MP3)",
+    "title": "Business FM (128 kbps MP3)",
+    "uri": "http://bfmreg.hostingradio.ru/spb.bfm128.mp3"
+  },
+  {
+    "service": "webradio",
+    "name": "Авторадио (128 kbps MP3)",
+    "title": "Авторадио (128 kbps MP3)",
+    "uri": "http://ic4.101.ru:8000/stream/air/aac/64/100"
+  },
+  {
+    "service": "webradio",
+    "name": "Royal Radio (256 kbps MP3)",
+    "title": "Royal Radio (256 kbps MP3)",
+    "uri": "https://royalradio.space/986FM"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Paradise — World/Etc Mix (FLAC)",
+    "title": "Radio Paradise — World/Etc Mix (FLAC)",
+    "uri": "https://stream.radioparadise.com/world-etc-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Paradise — Mellow Mix (FLAC)",
+    "title": "Radio Paradise — Mellow Mix (FLAC)",
+    "uri": "https://stream.radioparadise.com/mellow-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "SECTOR | Terra FLAC",
+    "uri": "http://89.223.45.5:8000/terra-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "SECTOR | Zed FLAC",
+    "uri": "http://89.223.45.5:8000/zed-flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Соловьёв LIVE FM",
+    "uri": "https://solovievfm.hostingradio.ru/solovievfm128.aacp"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Маяк",
+    "uri": "https://icecast-vgtrk.cdnvideo.ru/mayakfm_mp3_192kbps"
+  },
+  {
+    "service": "webradio",
+    "name": "Вести FM (192 kbps MP3, общий эфир)",
+    "title": "Вести FM (192 kbps MP3, общий эфир)",
+    "uri": "http://icecast-vgtrk.cdnvideo.ru/vestifm_mp3_192kbps"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио Комсомольская правда Санкт-Петербург (256 kbps MP3)",
+    "title": "Радио Комсомольская правда Санкт-Петербург (256 kbps MP3)",
+    "uri": "http://217.148.213.242:8000/256"
+  },
+  {
+    "service": "webradio",
+    "name": "Радио России Санкт-Петербург (64 kbps MP3)",
+    "title": "Радио России Санкт-Петербург (64 kbps MP3)",
+    "uri": "https://radio.rtr.spb.ru/live1"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Club 80 — Euro FLAC (евро-хиты 80–90-х, FLAC 96 kHz)",
+    "title": "Radio Club 80 — Euro FLAC (евро-хиты 80–90-х, FLAC 96 kHz)",
+    "uri": "https://stream.radioclub80.cl:8032/stream.euro80flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Club 80 — Retro FLAC 192 kHz (ретро 80-х, hi-res FLAC)",
+    "title": "Radio Club 80 — Retro FLAC 192 kHz (ретро 80-х, hi-res FLAC)",
+    "uri": "https://stream.radioclub80.cl:8022/retro80.flac24"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Club 80 — Best Classic Rock FLAC (классик-рок, CD-качество)",
+    "title": "Radio Club 80 — Best Classic Rock FLAC (классик-рок, CD-качество)",
+    "uri": "http://stream.radioclub80.cl:9040/live.flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Club 80 — Ballads FLAC (медленные баллады, FLAC)",
+    "title": "Radio Club 80 — Ballads FLAC (медленные баллады, FLAC)",
+    "uri": "https://stream.radioclub80.cl:8042/baladas80.flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Club 80 — Classic FLAC (классика 70–80-х, FLAC + метаданные)",
+    "title": "Radio Club 80 — Classic FLAC (классика 70–80-х, FLAC + метаданные)",
+    "uri": "https://stream.radioclub80.cl:8002/clasicos80.flac"
+  },
+  {
+    "service": "webradio",
+    "name": "Radio Club 80 — Trance FLAC (транс 80–90-х, FLAC + метаданные)",
+    "title": "Radio Club 80 — Trance FLAC (транс 80–90-х, FLAC + метаданные)",
+    "uri": "https://stream.radioclub80.cl:8052/trance80.flac"
+  }
+]

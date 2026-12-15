@@ -1,6 +1,6 @@
 {
   "name": "radio-for-me",
-  "version": "2.0.49",
+  "version": "2.0.50",
   "description": "Радио для меня / My Radio",
   "main": "index.js",
   "author": "user",
@@ -19,7 +19,9 @@
       "bookworm"
     ],
     "details": "Добавляет станции из m3u или JSON в МОИ РАДИО без командной строки / Adds stations from m3u or JSON to MY RADIO without the command line",
-    "changelog": "1.0.0 — первый релиз"
+    "changelog": "1.0.0 — первый релиз",
+    "manually_installed": true
   },
-  "releaseDate": "2026-12-08"
+  "releaseDate": "2026-12-15",
+  "changelog": "2.0.50 — промисы в onSave, версии синхронизированы, манифест архива не затирает манифест плагина, стартовый набор (все станции и логотипы) в пакете; 2.0.49 — установка штатным установщиком Volumio; 2.0.48 — пометки карантина не затираются при импорте; 2.0.47 — противоаварийный стоп проверки списка; 1.0.0 — первый релиз"
 }

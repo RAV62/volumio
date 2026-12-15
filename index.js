@@ -175,8 +175,8 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-	const PLUGIN_VERSION = 'v2.0.47'; // v2.0.47: фикс — выжившие записи при удалении дубликатов не регистрировались, список вычищался целиком; добавлен противоаварийный стоп
-const PLUGIN_RELEASE_DATE = '2026-12-09';
+	const PLUGIN_VERSION = 'v2.0.50'; // v2.0.47: фикс — выжившие записи при удалении дубликатов не регистрировались, список вычищался целиком; добавлен противоаварийный стоп
+const PLUGIN_RELEASE_DATE = '2026-12-15';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
 // имена станций и категории пользователя не затрагиваются.
@@ -1699,11 +1699,11 @@ RadioForMe.prototype.updRemote = function (cb) {
 			let repo = '', br = '';
 			if (!err) {
 				const parts = String(so || '').trim().split(/\r?\n/);
-				const m = String(parts[0] || '').match(/github\.com[:\/]([^\/]+)\/([^\/]+?)(\.git)?\/?$/i);
+				const m = String(parts[0] || '').match(/github\.com[:/]([^/]+)\/([^\/]+?)(\.git)?\/?$/i);
 				if (m) repo = m[1] + '/' + m[2];
 				br = (parts[1] || '').trim();
 			}
-			cb(repo ? 'https://raw.githubusercontent.com/' + repo + '/' : '', /^[A-Za-z0-9._\/-]+$/.test(br) ? br : '');
+			cb(repo ? 'https://raw.githubusercontent.com/' + repo + '/' : '', /^[A-Za-z0-9._/-]+$/.test(br) ? br : '');
 		});
 	} catch (e) {
 		cb('', '');
@@ -1841,11 +1841,11 @@ RadioForMe.prototype.updateNow = function () {
 						return;
 					}
 					// v2.0.7: .bak-копии файлов кода перед заменой (откат — командой cp)
-					['index.js', 'lang-en.js', 'package.json', 'README.md', '.gitignore'].forEach(function (f) {
+					['index.js', 'lang-en.js', 'package.json', 'README.md', '.gitignore', 'UIConfig.json', 'manifest.json', 'archive-manifest.json'].forEach(function (f) {
 						try { fs.copyFileSync(path.join(__dirname, f), path.join(__dirname, f + '.bak')); } catch (e) {}
 					});
 					const apply = function (br, cbA) {
-						run('git checkout origin/' + br + ' -- index.js lang-en.js package.json README.md .gitignore', function (errC) {
+						run('git checkout origin/' + br + ' -- index.js lang-en.js package.json README.md .gitignore UIConfig.json manifest.json archive-manifest.json', function (errC) {
 							if (errC) {
 								run('git checkout origin/' + br + ' -- index.js lang-en.js package.json', function (errC2) {
 									cbA(errC2);
@@ -2911,6 +2911,7 @@ function syncLabor(data) {
 
 RadioForMe.prototype.savePlaylist = function (data) {
 	const self = this;
+		const defer = libQ.defer();
 	try {
 		const content = String((data && data.playlist_content) || '').trim();
 		// v1.5: страховка — состояние до импорта. Файлы .pre-import
@@ -2924,12 +2925,14 @@ RadioForMe.prototype.savePlaylist = function (data) {
 
 		if (!content) {
 			self.commandRouter.pushToastMessage('error', tStr('Импорт радио'), tStr('Поле пустое — вставьте список'));
-			return;
+			defer.resolve();
+			return defer.promise;
 		}
 		const parsed = parseInput(content);
 		if (!parsed || !parsed.length) {
 			self.commandRouter.pushToastMessage('error', tStr('Импорт радио'), tStr('Не удалось распознать ни одной станции'));
-			return;
+			defer.resolve();
+			return defer.promise;
 		}
 		// v1.6: битые категории (символы 0x80–0x9F и 0xFFFD в живом тексте не
 		// встречаются) в базу не попадают. Известная метка — остаётся; иначе
@@ -2996,7 +2999,8 @@ RadioForMe.prototype.savePlaylist = function (data) {
 
 		if (!unique.length) {
 			self.commandRouter.pushToastMessage('error', tStr('Импорт радио'), tStr('Не удалось распознать ни одной станции'));
-			return;
+			defer.resolve();
+			return defer.promise;
 		}
 
 		let totalStreams = 0;
@@ -3043,7 +3047,8 @@ RadioForMe.prototype.savePlaylist = function (data) {
 					} catch (e) {}
 					self.commandRouter.pushToastMessage('error', tStr('Импорт радио'),
 						tStr('Ни одна станция не отвечает — похоже, проблема с интернетом. Импорт отменён'));
-					return;
+					defer.resolve();
+					return defer.promise;
 				}
 
 				// Ожившие записи из старого бэкапа возвращаем в прежнюю категорию
@@ -3171,6 +3176,9 @@ RadioForMe.prototype.savePlaylist = function (data) {
 	} catch (e) {
 		self.commandRouter.pushToastMessage('error', tStr('Импорт радио'), tStr('Ошибка: ') + e.message);
 	}
+		defer.resolve();
+		return defer.promise;
+
 };
 
 // Вспомогательная: группировка без изменения исходного массива
@@ -4207,6 +4215,7 @@ RadioForMe.prototype.copyPngFromDir = function (dir) {
 
 RadioForMe.prototype.restoreLibrary = function (payload) {
     const self = this;
+		const defer = libQ.defer();
     try {
         const sources = self.scanArchiveSources();
         let sel = '';
@@ -4231,7 +4240,8 @@ RadioForMe.prototype.restoreLibrary = function (payload) {
                 fs.appendFileSync(path.join(__dirname, 'restore-report.txt'),
                     '=== Восстановление ' + new Date().toISOString() + ' ===\nОтказ: ' + msg + '\n\n');
             } catch (eRep) {}
-            return;
+            defer.resolve();
+            return defer.promise;
         }
 
         // png из корня выбранного носителя (только USB-источники)
@@ -4269,6 +4279,9 @@ RadioForMe.prototype.restoreLibrary = function (payload) {
     } catch (e) {
         self.commandRouter.pushToastMessage('error', tStr('Восстановление'), tStr('Ошибка: ') + e.message);
     }
+		defer.resolve();
+		return defer.promise;
+
 };
 
 
@@ -4322,8 +4335,7 @@ RadioForMe.prototype.doRestore = function (zipPath, pngNote) {
 				imgs++;
 			} else if (['stations.json', 'spb.json', 'stations-data.json', 'config.json', 'export-my-radio.json', 'manifest.json'].indexOf(e.name) !== -1) {
 				// v2.0.48: config.json пишем в активный конфиг Volumio
-				// v2.0.49: манифест архива пишем как archive-manifest.json — не затираем манифест плагина Volumio
-				const dest = (e.name === 'config.json') ? self.activeConfigPath() : path.join(__dirname, (e.name === 'manifest.json') ? 'archive-manifest.json' : e.name);
+				const dest = (e.name === 'config.json') ? self.activeConfigPath() : (e.name === 'manifest.json') ? path.join(__dirname, 'archive-manifest.json') : path.join(__dirname, e.name);
 				try {
 					if (fs.existsSync(dest)) fs.writeFileSync(dest + '.bak', fs.readFileSync(dest));
 				} catch (e2) {}
