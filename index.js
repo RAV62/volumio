@@ -175,13 +175,16 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.62'; // v2.0.62: migrateSeed не перезаписывает список при сбое нативного API
+const PLUGIN_VERSION = 'v2.0.63'; // v2.0.63: зеркало данных использует активный config.json и получило кнопку восстановления
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
 // имена станций и категории пользователя не затрагиваются.
 // Правило языка: нет выбора — English; выбрал в настройках — тот и работает.
 let CURRENT_LANG = 'en';
+// v2.0.63: путь активного config.json, чтобы зеркало копировало именно его,
+// а не шаблон config.json из папки плагина.
+let ACTIVE_CONFIG_FILE = '';
 let R_EN = {};
 try { R_EN = require('./lang-en'); } catch (e) { R_EN = {}; }
 const R_EN_PREFIX = [['Ошибка: ', 'Error: '], ['Файл не читается: ', 'Cannot read the file: '], ['Язык сохранён: ', 'Language saved: '], ['Категории сохранены. К удалению помечено: ', 'Categories saved. Marked for deletion: '], ['О плагине — ', 'About the plugin — '],
@@ -345,7 +348,7 @@ function RadioForMe(context) {
 
 RadioForMe.prototype.onVolumioStart = function () {
 	try {
-		const f = this.commandRouter.pluginManager.getConfigurationFile(this.context, 'config.json');
+		const f = this.activeConfigPath();
 		this.config = JSON.parse(fs.readFileSync(f, 'utf8') || '{}');
 	} catch (e) {
 		this.config = {};
@@ -363,6 +366,7 @@ RadioForMe.prototype.onStart = function () {
 	this.installPlayInterceptor();
 	// v2.0.54: проверка патча интерфейса плейлистов (автовосстановление)
 	this.checkPatchOnStart();
+	try { this.activeConfigPath(); } catch (e) {}
 	mirrorRestoreMissing();
 	return this.migrateSeed();
 };
@@ -395,11 +399,12 @@ RadioForMe.prototype.readConfig = function () {
 
 // v2.0.48: путь АКТИВНОГО конфига Volumio (не шаблона в папке плагина)
 RadioForMe.prototype.activeConfigPath = function () {
+	let f = path.join(__dirname, 'config.json');
 	try {
-		return this.commandRouter.pluginManager.getConfigurationFile(this.context, 'config.json');
-	} catch (e) {
-		return path.join(__dirname, 'config.json');
-	}
+		f = this.commandRouter.pluginManager.getConfigurationFile(this.context, 'config.json');
+	} catch (e) {}
+	ACTIVE_CONFIG_FILE = f;
+	return f;
 };
 
 // v2.0.61: точечное обновление активного config.json. Раньше импорт/экспорт
@@ -1183,6 +1188,25 @@ RadioForMe.prototype.getUIConfig = function () {
 			],
 			onSave: { type: 'controller', endpoint: 'music_service/radio-for-me', method: 'saveLanguage' },
 			saveButton: { label: 'Сохранить', data: ['ui_lang'] }
+		});
+
+		// v2.0.63: секция «Зеркало данных» — ручное восстановление из /data/rfm-mirror
+		uiconf.sections.push({
+			id: 'radio_library_section_mirror',
+			element: 'section',
+			label: tStr('Зеркало данных'),
+			icon: 'fa fa-database',
+			description: tStr('Автоматическая копия данных плагина в /data/rfm-mirror. Кнопка возвращает из неё stations.json, stations-data.json, config.json, native-my-web-radio.json, spb.json и картинки; текущие файлы сохраняются с суффиксом .bak. После восстановления перезапустите Volumio.'),
+			content: [
+				{
+					id: 'mirror_restore_btn',
+					type: 'button',
+					element: 'button',
+					label: tStr('Восстановить данные из зеркала'),
+					value: tStr('Восстановить данные из зеркала'),
+					onClick: { type: 'controller', endpoint: 'music_service/radio-for-me', method: 'restoreMirror' }
+				}
+			]
 		});
 
 		// v1.7.0: «О плагине» — в самом конце списка секций, с версией и датой релиза
@@ -2781,6 +2805,21 @@ RadioForMe.prototype.restoreMirror = function () {
 				if (fs.existsSync(dst)) fs.writeFileSync(dst + '.bak', fs.readFileSync(dst));
 			} catch (e) {}
 			fs.copyFileSync(src, dst);
+			if (f === 'config.json') {
+				try {
+					this.config = JSON.parse(fs.readFileSync(dst, 'utf8') || '{}');
+					this.applyLanguage();
+				} catch (e) {}
+			}
+			if (f === 'native-my-web-radio.json') {
+				try {
+					if (fs.existsSync(FAVOURITES_FILE)) fs.writeFileSync(FAVOURITES_FILE + '.bak', fs.readFileSync(FAVOURITES_FILE));
+					fs.mkdirSync(path.dirname(FAVOURITES_FILE), { recursive: true });
+					const tmp = FAVOURITES_FILE + '.tmp';
+					fs.writeFileSync(tmp, fs.readFileSync(src));
+					fs.renameSync(tmp, FAVOURITES_FILE);
+				} catch (e) {}
+			}
 			n++;
 		}
 		const mImages = path.join(MIRROR_DIR, 'images');
@@ -3028,6 +3067,13 @@ const MIRROR_DIR = '/data/rfm-mirror';
 const MIRROR_FILES = ['stations.json', 'stations-data.json', 'config.json', 'native-my-web-radio.json', 'spb.json'];
 let _mirrorTimer = null;
 
+// config.json зеркалится из активного пути Volumio, остальные файлы — из
+// папки плагина. Шаблон config.json в папке плагина для зеркала не годится.
+function mirrorDataPath(f) {
+	if (f === 'config.json') return ACTIVE_CONFIG_FILE || path.join(__dirname, f);
+	return path.join(__dirname, f);
+}
+
 function scheduleMirror() {
 	if (_mirrorTimer) return;
 	_mirrorTimer = setTimeout(function () {
@@ -3042,20 +3088,11 @@ function mirrorWrite(p, data) {
 	scheduleMirror();
 }
 
-function mirrorCopyRecursive(srcDir, dstDir) {
-	if (!fs.existsSync(dstDir)) fs.mkdirSync(dstDir, { recursive: true });
-	for (const f of fs.readdirSync(srcDir)) {
-		const s = path.join(srcDir, f), d = path.join(dstDir, f);
-		if (fs.statSync(s).isDirectory()) mirrorCopyRecursive(s, d);
-		else fs.copyFileSync(s, d);
-	}
-}
-
 function runMirrorSync() {
 	try {
 		if (!fs.existsSync(MIRROR_DIR)) fs.mkdirSync(MIRROR_DIR, { recursive: true });
 		for (const f of MIRROR_FILES) {
-			const src = path.join(__dirname, f);
+			const src = mirrorDataPath(f);
 			if (!fs.existsSync(src)) continue;
 			try { fs.copyFileSync(src, path.join(MIRROR_DIR, f)); } catch (e) {}
 		}
@@ -3086,15 +3123,24 @@ function mirrorRestoreMissing() {
 		let restored = 0;
 		for (const f of MIRROR_FILES) {
 			const srcF = path.join(MIRROR_DIR, f);
-			const dstF = path.join(__dirname, f);
+			const dstF = mirrorDataPath(f);
 			if (fs.existsSync(srcF) && !fs.existsSync(dstF)) {
 				try { fs.copyFileSync(srcF, dstF); restored++; } catch (e) {}
 			}
 		}
 		const mImages = path.join(MIRROR_DIR, 'images');
 		const pImages = path.join(__dirname, 'images');
-		if (fs.existsSync(mImages) && !fs.existsSync(pImages)) {
-			try { mirrorCopyRecursive(mImages, pImages); restored++; } catch (e) {}
+		if (fs.existsSync(mImages)) {
+			try {
+				if (!fs.existsSync(pImages)) fs.mkdirSync(pImages, { recursive: true });
+				for (const f of fs.readdirSync(mImages)) {
+					const s = path.join(mImages, f), d = path.join(pImages, f);
+					if (!fs.statSync(s).isFile()) continue;
+					if (fs.existsSync(d)) continue;
+					fs.copyFileSync(s, d);
+					restored++;
+				}
+			} catch (e) {}
 		}
 		runMirrorSync(); // на каждом старте зеркало актуализируется
 		return restored;

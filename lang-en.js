@@ -312,4 +312,11 @@ module.exports = {
 'Патч восстановить не удалось — включите «Установить патч» в секции «Обновления»': 'Failed to restore the patch — enable "Install patch" in the Updates section',
 'Патч восстановлен. Volumio перезапустится через несколько секунд': 'Patch restored. Volumio will restart in a few seconds',
 'Ошибка операции с патчем': 'Patch operation error',
+// v2.0.63: зеркало данных
+'Зеркало данных': 'Data mirror',
+'Автоматическая копия данных плагина в /data/rfm-mirror. Кнопка возвращает из неё stations.json, stations-data.json, config.json, native-my-web-radio.json, spb.json и картинки; текущие файлы сохраняются с суффиксом .bak. После восстановления перезапустите Volumio.': 'Automatic copy of the plugin data in /data/rfm-mirror. The button restores stations.json, stations-data.json, config.json, native-my-web-radio.json, spb.json and images from it; current files are saved with a .bak suffix. Restart Volumio after restoring.',
+'Восстановить данные из зеркала': 'Restore data from mirror',
+'Восстановление из зеркала': 'Restore from mirror',
+'Зеркало пусто — данных для восстановления нет': 'The mirror is empty — no data to restore',
+'Восстановлено из зеркала: файлов ': 'Restored from mirror: files ',
 };

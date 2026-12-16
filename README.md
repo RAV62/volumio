@@ -3,7 +3,7 @@
 Плагин для Volumio 3: категории и логотипы поверх нативных «Мои веб-радио» /
 My Web Radio, импорт станций, автопроверка живости, экспорт и восстановление.
 
-Версия: v2.0.62 (2026-12-16). Язык интерфейса: русский / English.
+Версия: v2.0.63 (2026-12-16). Язык интерфейса: русский / English.
 
 ---
 
@@ -27,8 +27,8 @@ My Web Radio, импорт станций, автопроверка живост
   после обновления Volumio перезапускается автоматически (при неудаче —
   тост с подсказкой); данные плагина операция не трогает.
 - **Зеркало данных** — копия библиотеки, настроек и логотипов в
-  /data/rfm-mirror: обновляется сама после каждого изменения и возвращает
-  данные после сноса каталога установщиком; откат — кнопкой
+  /data/rfm-mirror: обновляется сама после каждого изменения; отсутствующие
+  файлы и логотипы возвращаются при старте, полное восстановление — кнопкой
   «Восстановить данные из зеркала».
 - **Два языка интерфейса** — выбор в настройках плагина (по умолчанию English).
 
@@ -263,9 +263,9 @@ directory`.** В корне клона больше одного `*.zip` — о�
   Volumio restarts automatically after the update (on failure a toast
   suggests a manual restart); plugin data is never touched by the operation.
 - **Data mirror** — a copy of the library, settings and logos in
-  /data/rfm-mirror: updated automatically after every change and restored
-  after the installer wipes the plugin folder; roll back with the
-  "Restore from mirror" button.
+  /data/rfm-mirror: updated automatically after every change; missing files
+  and logos are restored at startup, and the "Restore from mirror" button
+  restores the complete set.
 - **Two interface languages** — chosen in the plugin settings (English
   by default).
 
@@ -481,6 +481,11 @@ in two places.
 
 ## Version history (кратко)
 
+- **v2.0.63** — зеркало данных: `config.json` теперь берётся из активного
+  пути Volumio, а не из шаблона в папке плагина; в настройках добавлена
+  секция «Зеркало данных» с кнопкой «Восстановить данные из зеркала»;
+  восстановление обновляет `config.json`, активный список «Мои веб-радио»
+  и возвращает отсутствующие картинки
 - **v2.0.62** — `migrateSeed` больше не перезаписывает «Мои веб-радио»
   при временном сбое нативного API: добавлен строгий
   `getNativeStationsStrict`, а пустой список для пересева принимается
