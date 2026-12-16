@@ -6,6 +6,7 @@
 plugins/
 ├── radio-for-me/    — «Радио для меня» (музыкальный сервис)
 ├── sberzvuk/        — «Звук» (музыкальный сервис)
+├── bookworm-catalog/ — каталог официальных плагинов Bookworm (прототип)
 └── plugin-update/   — общий код обновления (GitHub raw + SHA + откат)
 scripts/
 └── sync-plugin-update.js
@@ -37,6 +38,20 @@ cd sberzvuk
 volumio plugin install
 ```
 
+### Каталог плагинов Bookworm (прототип)
+
+```bash
+cd /home/volumio
+PLUGIN=bookworm-catalog node -e "fetch('https://raw.githubusercontent.com/RAV62/volumio/main/scripts/install-release.js').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>eval(t))"
+cd bookworm-catalog
+volumio plugin install
+```
+
+После установки включите **«Каталог плагинов Bookworm»** в Installed Plugins,
+откройте его настройки и выберите плагин для установки. Каталог берёт список
+из официального `volumio/volumio-plugins-sources-bookworm`, поэтому работает
+без `plugins.volumio.workers.dev` и MyVolumio.
+
 `volumio plugin install` запускайте из папки плагина, без аргумента и без
 `sudo`. Установка использует только `node`, который уже есть в Volumio;
 `unzip`, `curl` и `python3` не требуются. Архив с суффиксом `-latest` всегда
@@ -45,7 +60,7 @@ volumio plugin install
 
 ### Для разработки
 
-Исходники обоих плагинов лежат в одном репозитории:
+Исходники всех плагинов лежат в одном репозитории:
 
 ```bash
 git clone https://github.com/RAV62/volumio.git
@@ -64,11 +79,12 @@ git sparse-checkout set plugins/radio-for-me
 
 ## Обновление
 
-Оба плагина используют общий модуль `plugins/plugin-update`. Обновление
-работает без `.git`: список файлов берётся из GitHub API, файлы — из raw,
-проверяются git-blob SHA-1, JS-синтаксис и JSON, при ошибке файлы
+Radio for Me и Звук используют общий модуль `plugins/plugin-update`.
+Обновление работает без `.git`: список файлов берётся из GitHub API, файлы —
+из raw, проверяются git-blob SHA-1, JS-синтаксис и JSON, при ошибке файлы
 откатываются. Для каждого плагина задана своя политика: пользовательские
-данные и логотипы не перезаписываются.
+данные и логотипы не перезаписываются. Каталог Bookworm — прототип и
+обновляется переустановкой из release ZIP.
 
 Общий модуль — исходник в `plugins/plugin-update`. В папки плагинов он
 копируется скриптом:
@@ -86,6 +102,7 @@ node scripts/sync-plugin-update.js --check
 node scripts/sync-plugin-update.js --check
 node --check plugins/radio-for-me/index.js
 node --check plugins/sberzvuk/index.js
+node --check plugins/bookworm-catalog/index.js
 node --check scripts/install-release.js
 node --test tests/*.test.js
 ```
@@ -93,7 +110,7 @@ node --test tests/*.test.js
 GitHub Actions запускает эти проверки при каждом push в `main` и при pull
 request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-update`,
 `update_guard`, ZIP-валидацию, проверку живости, атомарную запись и
-согласованность версий/копий модуля.
+согласованность версий/копий модуля, а также каталог плагинов Bookworm.
 
 ## Старые репозитории
 
@@ -106,7 +123,10 @@ request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-updat
 This is the RAV62 monorepo for Volumio plugins. Users install one plugin only,
 from the ZIP attached to GitHub Releases (`radio-for-me-latest` or
 `sberzvuk-latest`), then run `volumio plugin install` from the extracted
-folder. Cloning the monorepo is only needed for development. Both plugins use
-the shared `plugins/plugin-update` module, which fetches the GitHub tree and
-raw files, verifies SHA-1/syntax and rolls back on failure. The old
-repositories remain as archives with a bridge release that points here.
+folder. The `bookworm-catalog` prototype lists official Bookworm plugins from
+`volumio/volumio-plugins-sources-bookworm` and installs the selected plugin
+without the blocked plugin-store API. Cloning the monorepo is only needed for
+development. Radio for Me and Zvuk use the shared `plugins/plugin-update`
+module, which fetches the GitHub tree and raw files, verifies SHA-1/syntax and
+rolls back on failure. The old repositories remain as archives with a bridge
+release that points here.

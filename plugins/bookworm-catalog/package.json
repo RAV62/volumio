@@ -1,0 +1,30 @@
+{
+  "name": "bookworm-catalog",
+  "version": "0.1.0",
+  "description": "Каталог официальных плагинов Volumio Bookworm с установкой из GitHub",
+  "main": "index.js",
+  "category": "system_controller",
+  "author": "RAV62",
+  "license": "MIT",
+  "repository": "https://github.com/RAV62/volumio",
+  "dependencies": {},
+  "volumio_info": {
+    "prettyName": "Каталог плагинов Bookworm",
+    "icon": "fa-shopping-bag",
+    "plugin_type": "system_controller",
+    "boot_priority": 100,
+    "architectures": [
+      "armhf",
+      "amd64",
+      "arm64"
+    ],
+    "os": [
+      "bookworm"
+    ],
+    "details": "Показывает плагины из официального репозитория volumio/volumio-plugins-sources-bookworm и устанавливает выбранный плагин."
+  },
+  "engines": {
+    "node": ">=20",
+    "volumio": ">=4"
+  }
+}

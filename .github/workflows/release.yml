@@ -5,6 +5,7 @@ on:
     tags:
       - 'radio-for-me-v*'
       - 'sberzvuk-v*'
+      - 'bookworm-catalog-v*'
   workflow_dispatch:
     inputs:
       tag:
@@ -43,6 +44,11 @@ jobs:
               PLUGIN=sberzvuk
               VERSION="${TAG#sberzvuk-v}"
               TITLE="SberZvuk ${VERSION}"
+              ;;
+            bookworm-catalog-v*)
+              PLUGIN=bookworm-catalog
+              VERSION="${TAG#bookworm-catalog-v}"
+              TITLE="Bookworm Catalog ${VERSION}"
               ;;
             *)
               echo "Неизвестный тег: $TAG" >&2

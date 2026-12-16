@@ -19,7 +19,9 @@ test('JSON-файлы плагинов корректны', function () {
 		'plugins/radio-for-me/UIConfig.json',
 		'plugins/sberzvuk/package.json',
 		'plugins/sberzvuk/config.json',
-		'plugins/sberzvuk/UIConfig.json'
+		'plugins/sberzvuk/UIConfig.json',
+		'plugins/bookworm-catalog/package.json',
+		'plugins/bookworm-catalog/config.json'
 	].forEach(function (rel) {
 		assert.doesNotThrow(function () { readJson(rel); }, rel);
 	});
@@ -44,6 +46,14 @@ test('sberzvuk: версии package/README/CHANGELOG согласованы', f
 	assert.ok(changelog.indexOf('## ' + pkg.version) !== -1);
 	assert.equal(index.indexOf("id: 'cleanupFiles'"), -1);
 	assert.equal(index.indexOf('Zvuk.prototype.cleanupUnusedFiles'), -1);
+});
+
+test('bookworm-catalog: версии package/README/CHANGELOG согласованы', function () {
+	const pkg = readJson('plugins/bookworm-catalog/package.json');
+	const readme = fs.readFileSync(path.join(root, 'plugins/bookworm-catalog/README.md'), 'utf8');
+	const changelog = fs.readFileSync(path.join(root, 'plugins/bookworm-catalog/CHANGELOG.md'), 'utf8');
+	assert.ok(readme.indexOf('Версия: v' + pkg.version) !== -1);
+	assert.ok(changelog.indexOf('## ' + pkg.version) !== -1);
 });
 
 test('Копии plugin-update внутри плагинов синхронизированы', function () {
