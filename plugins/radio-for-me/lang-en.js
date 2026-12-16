@@ -285,6 +285,7 @@ module.exports = {
 ' — установленная новее, обновление не требуется': ' — the installed one is newer, no update needed',
 ' — обновление не требуется': ' — no update needed',
 'Обновлено до ': 'Updated to ',
+'. Volumio перезапустится автоматически через несколько секунд': '. Volumio will restart automatically in a few seconds',
 '. Перезапустите Volumio в секции «Обслуживание»': '. Restart Volumio in the Maintenance section',
 'Обновление не удалось: GitHub недоступен. Попробуйте позже или обновите через SSH (см. README)': 'Update failed: GitHub is unreachable. Try again later or update via SSH (see README)',
 'Обновление не удалось: файлы кода не заменились. Попробуйте обновить через SSH (см. README)': 'Update failed: code files were not replaced. Try updating via SSH (see README)',
