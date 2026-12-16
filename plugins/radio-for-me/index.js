@@ -176,7 +176,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.65'; // v2.0.65: обновление через общий plugin-update (монорепо RAV62/volumio)
+const PLUGIN_VERSION = 'v2.0.66'; // v2.0.66: атомарные записи данных и корректное завершение savePlaylist
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -3076,9 +3076,50 @@ function scheduleMirror() {
 	}, 2000);
 }
 
-// Обёртка записи: как fs.writeFileSync, плюс планирует зеркальный прогон
+let _atomicWriteSeq = 0;
+
+// Атомарная запись: пишем во временный файл рядом, сбрасываем на диск и
+// переименовываем. Обрыв питания/рестарт не оставит полузаписанный JSON.
+function atomicWriteFileSync(p, data) {
+	const dir = path.dirname(p);
+	try { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
+	const tmp = p + '.tmp-' + process.pid + '-' + (++_atomicWriteSeq);
+	let fd = null;
+	try {
+		const existed = fs.existsSync(p);
+		let oldMode = null;
+		let oldUid = null;
+		let oldGid = null;
+		if (existed) {
+			try {
+				const st = fs.statSync(p);
+				oldMode = st.mode & 0o777;
+				oldUid = st.uid;
+				oldGid = st.gid;
+			} catch (eSt) {}
+		}
+		fd = fs.openSync(tmp, 'w');
+		fs.writeFileSync(fd, data);
+		fs.fsyncSync(fd);
+		fs.closeSync(fd);
+		fd = null;
+		if (oldMode !== null) {
+			try { fs.chmodSync(tmp, oldMode); } catch (eMode) {}
+		}
+		if (oldUid !== null && oldGid !== null) {
+			try { fs.chownSync(tmp, oldUid, oldGid); } catch (eOwner) {}
+		}
+		fs.renameSync(tmp, p);
+	} catch (e) {
+		if (fd !== null) { try { fs.closeSync(fd); } catch (eClose) {} }
+		try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (eUnlink) {}
+		throw e;
+	}
+}
+
+// Обёртка записи: атомарная запись плюс планирование зеркального прогона
 function mirrorWrite(p, data) {
-	fs.writeFileSync(p, data);
+	atomicWriteFileSync(p, data);
 	scheduleMirror();
 }
 
@@ -3495,6 +3536,7 @@ RadioForMe.prototype.savePlaylist = function (data) {
 			},
 			function (alive, deadNames, switched, deadItems) {
 				clearInterval(checkHb);
+				try {
 				if (!alive.length) {
 					try {
 						const d2 = readDataFile();
@@ -3624,12 +3666,22 @@ RadioForMe.prototype.savePlaylist = function (data) {
 					writeDataFile(d2);
 				} catch (e) {}
 				self.commandRouter.pushToastMessage('success', tStr('Импорт завершён'), summary, null, 86400000);
+				defer.resolve();
+				} catch (eImport) {
+					try { clearInterval(checkHb); } catch (e1) {}
+					try { self.logger.error('[radio-for-me] savePlaylist: ' + (eImport && eImport.stack ? eImport.stack : eImport)); } catch (e2) {}
+					try {
+						self.commandRouter.pushToastMessage('error', tStr('Импорт радио'),
+							tStr('Ошибка: ') + (eImport && eImport.message ? eImport.message : eImport));
+					} catch (e3) {}
+					defer.resolve();
+				}
 			});
 	} catch (e) {
 		self.commandRouter.pushToastMessage('error', tStr('Импорт радио'), tStr('Ошибка: ') + e.message);
-	}
 		defer.resolve();
-		return defer.promise;
+	}
+	return defer.promise;
 
 };
 
