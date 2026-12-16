@@ -1,0 +1,141 @@
+{
+  "categories": [
+    {
+      "id": "news",
+      "label": "Новости"
+    },
+    {
+      "id": "cmx4ql0lloz",
+      "label": "Lossless"
+    },
+    {
+      "id": "cmx4rqhqsl2",
+      "label": "Эфирное"
+    },
+    {
+      "id": "quarantine",
+      "label": "ИЗОЛЯТОР"
+    }
+  ],
+  "stations": [
+    {
+      "name": "Тест-классика",
+      "uri": "http://89.223.45.5:8000/geny-flac",
+      "category": ""
+    },
+    {
+      "name": "Радио Петербург (128 kbps MP3)",
+      "uri": "http://radio.5-tv.ru/radio.mp3",
+      "category": ""
+    },
+    {
+      "name": "Radio Paradise — Global (FLAC)",
+      "uri": "http://stream.radioparadise.com/global-flac",
+      "category": ""
+    },
+    {
+      "name": "Radio Paradise — World/Etc Mix (FLAC)",
+      "uri": "https://stream.radioparadise.com/world-etc-flac",
+      "category": ""
+    },
+    {
+      "name": "Radio Paradise — Main Mix (FLAC)",
+      "uri": "https://stream.radioparadise.com/flac",
+      "category": ""
+    },
+    {
+      "name": "Radio Paradise — Mellow Mix (FLAC)",
+      "uri": "https://stream.radioparadise.com/mellow-flac",
+      "category": ""
+    },
+    {
+      "name": "Radio Paradise — Rock Mix (FLAC)",
+      "uri": "https://stream.radioparadise.com/rock-flac",
+      "category": ""
+    },
+    {
+      "name": "Love Radio (128 kbps MP3)",
+      "uri": "http://109.120.157.250:8000/love_vkontakte_ru_app2462",
+      "category": "quarantine"
+    }
+  ],
+  "map": {},
+  "logos": {
+    "cat_a3d21239235509417031660bb7bc9995": "RadioVania.png",
+    "cat_b8777e6651f15370be65b2093fb047be": "DorojnoeRadio.png",
+    "cat_8d06e89300f2042e7ba5ca898190d6c4": "GradPetrovRadio.png",
+    "cat_1d6852ed35982734cdc0c4373d2f5309": "RadioShanson.png",
+    "cat_75360340db2fbacd2a4538977092f113": "EuropaPlus.png",
+    "cat_1f358ba199c85105a53ed569de7b5104": "Rossia.png",
+    "cat_e507be695eb76283875a274f52bb58c1": "RadioMetro.png",
+    "cat_7ecc71644230a3e1af7d305efd210678": "RadioHermitage.png",
+    "cat_61c7293626ff80e5ee7c97652d1184a2": "NovoeRadio.png",
+    "cat_e56a5b61bc10ae91f04d43b27ec861f9": "DorojnoeRadio.png",
+    "cat_c9591387d70a890d9d5f05973694d07f": "RadioHermitage.png",
+    "cat_566a574283f1c2a9516bfd952471f250": "RadioZenit.png",
+    "cat_0f7d287128226feb5137f4f3ccd51b4a": "EuropaPlus.png",
+    "cat_12a7b29529610417a919d39bdef31396": "RadioShanson.png",
+    "cat_919dab9b5f496abb142695ff2a44cc9f": "RadioRetroFM.png",
+    "cat_bbf21cd5cf2197941bb67a4d83c60a8f": "VestiFM.png",
+    "cat_f14e226dfc5bc44eb62d914da8251060": "RadioSputnik.png",
+    "cat_35bb0ee819b77b1fc528699d9b916238": "KomsomolskayaPravda.png",
+    "cat_8020825f788a8fe60244e80ab42bfc13": "RadioHitFM.png",
+    "cat_85df6a8ce33a25757035373247428e28": "RadioMir.png",
+    "cat_a3bd0bf1a1e9622f4c2f54fd428104b9": "RadioZvezda.png",
+    "cat_b95ea70a9fee20187a9d77204d1b02c1": "Studio21.png",
+    "cat_402c69516e961cb4b009f497df409c92": "RadioJazz.png",
+    "cat_5c27f61dc728c19122c2a6c0b14dab33": "RadioDacha.png",
+    "cat_9e39255afe368ac252b77fcd98df3ba7": "RadioOrfey.png",
+    "cat_5cc227000c6b62ad1a8c4c1430c4fe53": "RoyalRadio.png",
+    "cat_e1192fb51252a421dfcfa15e41d6ce0d": "EldoRadio.png",
+    "cat_740039ec0de014e8be4a942ea83b4dfd": "RadioMaximum.png",
+    "cat_06969ebe403efb4907973738fd4ca3e6": "DFMRadio.png",
+    "cat_790bad5429a384c42f6f46eccda51dcf": "NasheRadio.png",
+    "cat_03fc78c30f2e7593a711219826f15a9b": "LoveRadio.png",
+    "cat_ede393541c3aaae963a9804ddeb0afcc": "RadioMonteCarlo.png",
+    "cat_285f526b0c974be071c8d9b421be8d24": "RecordRadio.png",
+    "cat_0ed3998d813d9648e48fb9ef92f65919": "BusinessFM.png",
+    "cat_1b1d78a65f03e2a1c30e2356f7e9bb28": "RadioPetertburg.png",
+    "cat_efc957de634857e72a82d2ee2b106c5c": "AvtoRadio.png",
+    "cat_90bd4921b88f2b509d11e77341ea7382": "PiterFM.png",
+    "cat_889ecf34b7451e52bdf7f725388edac6": "RusskoeRadio.png",
+    "cat_c23c9a04be197181e1861fbac0b37282": "SRSpace.png",
+    "cat_0fddb47518acb9183cd0fe4accf43896": "SRNota.png",
+    "cat_28742bfc6d84ee3df46950d61973246d": "SRJazz.png",
+    "cat_8c6793620b7a3b5019aa5624ee51f177": "SRIndigo.png",
+    "cat_86fcfc3818573e4b77e6472ced2e8ad0": "SRGeny.png",
+    "cat_591072c5b47c8201358f2bdab3d614ee": "SRProgressiv.png",
+    "cat_32ad435cae0c92aaef83aa8458ec086c": "SRNext.png",
+    "cat_682e07359791caaa21a70b6e03381501": "SRZed.png",
+    "cat_75323caae4436651de32b8dc6283d978": "SRTerra.png",
+    "cat_fcbda19a20dc5b3ce2aee28e2ebdfebf": "RPGlobal.png",
+    "cat_c887ac1dda96bb7d6b992ea354f3b119": "RPWorld.png",
+    "cat_d29e8d71f87cdcf47d4590dd27069751": "RPRock.png",
+    "cat_89ea9f91acf856c569be14076079a7c7": "RPMain.png",
+    "cat_f7f1588bd392116b39a1c4216e0971f5": "RPMellow.png",
+    "cat_b4b64318b562f7dfca109d00ecf9ba12": "NaimJazz.png",
+    "cat_e0f75a7bfed11cd7ea1381deb3295073": "NaimClassical.png",
+    "cat_f9f72cc05aee2978341d97fd931a19cd": "SverigesRadioP2.png",
+    "cat_d1cb2b740efbad59903ed50d27fec995": "RadioCalico.png",
+    "cat_e4d9951204a80d884c0672e3a9daa65d": "RadioSputnukNL.png",
+    "cat_170adccc15e48d3be080f65fd8c158ab": "IntenseRadio.png",
+    "cat_7c3c3db2b2423cdacbbb88a3216db639": "RC80Ballads.png",
+    "cat_d02c07abb0d3a7fb4d49f563855d51e7": "RC80Best.png",
+    "cat_917e8396f4e1c78efcacf3cafbb311be": "RC80Classic.png",
+    "cat_ab2b7b004b6a3370914764ca67e0fb21": "RC80Euro.png",
+    "cat_3ebf17846a58612d21e08fa09973005e": "RC80Retro.png",
+    "cat_92dcd15bcc38e15d9529781bcc842c79": "RC80Trance.png",
+    "cat_d0ae2833f5c61f6e5a82fbadd6edc152": "SolovievFM.png",
+    "cat_9170ed0b7b9c8432a4f332ceb690930c": "Mayak.png",
+    "cat_d863a7773b02144a41343e08dfe2d2af": "Frequence3.png",
+    "cat_c63b86ed82fa3d3f15f80d2e342cdf0b": "NaimRadio.png",
+    "cat_f1edd269f951f2d1ea4330f4c323eb9e": "PureClassic.png"
+  },
+  "catImages": {
+    "news": "News.png",
+    "cmx4rqhqsl2": "OnAir.png",
+    "cmx4ql0lloz": "HiRes.png",
+    "quarantine": "Isolator.png"
+  },
+  "pendingDelete": {}
+}

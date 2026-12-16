@@ -1,0 +1,122 @@
+{
+  "page": {
+    "label": "Мои радио"
+  },
+  "sections": [
+    {
+      "id": "section_import",
+      "element": "section",
+      "label": "Импорт плейлиста",
+      "icon": "fa fa-arrow-circle-down",
+      "onSave": {
+        "type": "controller",
+        "endpoint": "music_service/radio-for-me",
+        "method": "savePlaylist"
+      },
+      "saveButton": {
+        "label": "Сохранить и импортировать",
+        "data": [
+          "playlist_content",
+          "merge_mode"
+        ]
+      },
+      "content": [
+        {
+          "id": "playlist_content",
+          "type": "text",
+          "element": "input",
+          "label": "Список станций",
+          "description": "Вставьте список станций (JSON или содержимое m3u-файла). Для восстановления годится и содержимое сохранённого ранее export-my-radio.json. Запасные потоки: строки «резерв» с той же категорией и тем же именем плагин сгруппирует — при проверке выберет живой адрес",
+          "value": ""
+        },
+        {
+          "id": "merge_mode",
+          "element": "switch",
+          "label": "Добавить к существующему списку",
+          "description": "Выключено — список будет полностью заменён",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "section_check",
+      "element": "section",
+      "label": "Обслуживание списка",
+      "icon": "fa fa-refresh",
+      "content": [
+        {
+          "id": "check_button",
+          "element": "button",
+          "label": "Проверить загруженные станции",
+          "onClick": {
+            "type": "plugin",
+            "endpoint": "music_service/radio-for-me",
+            "method": "checkExisting"
+          }
+        },
+        {
+          "id": "dedup_button",
+          "element": "button",
+          "label": "Удалить дубликаты",
+          "onClick": {
+            "type": "plugin",
+            "endpoint": "music_service/radio-for-me",
+            "method": "removeDuplicates"
+          }
+        }
+      ]
+    },
+    {
+      "id": "section_export",
+      "element": "section",
+      "label": "Экспорт",
+      "icon": "fa fa-download",
+      "content": [
+        {
+          "id": "export_url",
+          "type": "text",
+          "element": "input",
+          "label": "Ссылка на список станций",
+          "description": "Скопируйте ссылку в браузер и сохраните файл (Ctrl+S). Удобно записать её в закладки один раз",
+          "value": ""
+        },
+        {
+          "id": "archive_url",
+          "type": "text",
+          "element": "input",
+          "label": "Ссылка на архив логотипов",
+          "description": "Скопируйте ссылку в браузер и сохраните ZIP-файл. Он обновляется при каждом экспорте",
+          "value": ""
+        },
+        {
+          "id": "export_button",
+          "element": "button",
+          "label": "Экспортировать список",
+          "onClick": {
+            "type": "plugin",
+            "endpoint": "music_service/radio-for-me",
+            "method": "exportList"
+          }
+        }
+      ]
+    },
+    {
+      "id": "section_restore",
+      "element": "section",
+      "label": "Восстановление",
+      "icon": "fa fa-upload",
+      "content": [
+        {
+          "id": "restore_button",
+          "element": "button",
+          "label": "Восстановить логотипы из архива на флешке",
+          "onClick": {
+            "type": "plugin",
+            "endpoint": "music_service/radio-for-me",
+            "method": "restoreLibrary"
+          }
+        }
+      ]
+    }
+  ]
+}

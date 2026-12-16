@@ -1,0 +1,11 @@
+# Архивы плагина и живые данные не коммитим: штатный установщик Volumio
+# переносит *.zip из корня, и второй ZIP ломает установку
+*.zip
+untranslated.txt
+restore-report.txt
+lang-debug.txt
+*.bak
+*.tmp
+node_modules/
+
+radio-for-me_*.txt

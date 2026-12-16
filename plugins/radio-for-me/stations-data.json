@@ -1,0 +1,490 @@
+{
+  "format": "radio-importer-data",
+  "version": 1,
+  "categories": [
+    {
+      "label": "ИЗОЛЯТОР",
+      "protected": true
+    },
+    {
+      "label": "Radio Club 80"
+    },
+    {
+      "label": "FLAC Radio"
+    },
+    {
+      "label": "РР—РћР›РЇРўРћР "
+    }
+  ],
+  "stations": [
+    {
+      "uri": "http://89.223.45.5:8000/geny-flac",
+      "name": "SECTOR | Geny FLAC",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRGeny.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://stream.radioparadise.com/global-flac",
+      "name": "Radio Paradise — Global (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RPGlobal.png",
+      "category": "",
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://stream.radioparadise.com/world-etc-flac",
+      "name": "Radio Paradise — World/Etc Mix (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RPWorld.png",
+      "category": "",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://jazz128.streamr.ru/",
+      "name": "Радио Jazz (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioJazz.png",
+      "category": "",
+      "alternates": [
+        "http://jazz.streamr.ru/jazz-128.mp3"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://89.223.45.5:8000/nota-flac",
+      "name": "SECTOR | Nota FLAC",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRNota.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://89.223.45.5:8000/jazz-flac",
+      "name": "SECTOR | Jazz FLAC",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRJazz.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://89.223.45.5:8000/zed-flac",
+      "name": "SECTOR | Zed FLAC",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRZed.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://89.223.45.5:8000/space-flac",
+      "name": "SECTOR | Space FLAC",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRSpace.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://89.223.45.5:8000/indigo-flac",
+      "name": "SECTOR | Indigo flac",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRIndigo.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://89.223.45.5:8000/next-flac",
+      "name": "SECTOR | Next FLAC",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRNext.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://89.223.45.5:8000/progressive-flac",
+      "name": "SECTOR | Progressive Flac",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRProgressiv.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://live1.sr.se/p2-flac",
+      "name": "Sveriges Radio P2 — классика (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SverigesRadioP2.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://mscp3.live-streams.nl:8250/class-flac.flac",
+      "name": "Naim Classical (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/NaimClassical.png",
+      "category": "FLAC Radio",
+      "alternates": [
+        "https://mscp3.live-streams.nl:8252/class-flac.flac"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://radiosputnik.nl:8443/flac",
+      "name": "Radio Sputnik — андеграунд-хаус (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioSputnukNL.png",
+      "category": "FLAC Radio",
+      "alternates": [
+        "http://stream.radiosputnik.nl/"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://89.223.45.5:8000/terra-flac",
+      "name": "SECTOR | Terra FLAC",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SRTerra.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://stream.radioparadise.com/flac",
+      "name": "Radio Paradise — Main Mix (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RPMain.png",
+      "category": "",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://78.140.208.20:8801/pfm_spb",
+      "name": "Питер FM (320 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/PiterFM.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://mscp3.live-streams.nl:8340/jazz-flac.flac",
+      "name": "Naim Jazz (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/NaimJazz.png",
+      "category": "FLAC Radio",
+      "alternates": [
+        "https://mscp3.live-streams.nl:8342/jazz-flac.flac"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://emgspb.hostingradio.ru/europaplusspb128.mp3",
+      "name": "Европа Плюс (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/EuropaPlus.png",
+      "alternates": [
+        "http://europaplus.hostingradio.ru:8014/europaplus320.mp3",
+        "http://europaplus.hostingradio.ru:8030/ep128"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://stream.radioparadise.com/mellow-flac",
+      "name": "Radio Paradise — Mellow Mix (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RPMellow.png",
+      "category": "",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://secure.live-streams.nl/flac.flac",
+      "name": "Intense Radio — электро (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/IntenseRadio.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://chanson.hostingradio.ru:8041/chanson128.mp3",
+      "name": "Радио Шансон (128 kbps MP3, общий эфир)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioShanson.png",
+      "alternates": [
+        "https://chanson.hostingradio.ru:8041/chanson256.mp3"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://hd.stream.frequence3.net/frequence3.flac",
+      "name": "Frequence 3 — поп-рок (FLAC, Франция)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/Frequence3.png",
+      "alternates": [
+        "http://rod.frequence3.net/frequence3.flac",
+        "http://ice2.ikoula.net-radio.fr/frequence3.flac",
+        "https://frequence3.net-radio.fr/frequence3.flac"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://montecarloreg.hostingradio.ru/spb.montecarlo160.aacp",
+      "name": "Радио Монте-Карло (160 kbps AAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioMonteCarlo.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://maximum.hostingradio.ru/maximum128.mp3",
+      "name": "Радио Максимум (128 kbps MP3, общий эфир)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioMaximum.png",
+      "alternates": [
+        "http://maximum.hostingradio.ru/maximum96.aacp"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://nashe1.hostingradio.ru/nashespb128.mp3",
+      "name": "Наше радио (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/NasheRadio.png",
+      "alternates": [
+        "http://nashe.streamr.ru/nashe-128.mp3"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://rusradioreg.hostingradio.ru/spb.rusradio128.mp3",
+      "name": "Русское Радио (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RusskoeRadio.png",
+      "alternates": [
+        "http://rusradio.hostingradio.ru/ru.rusradio128.mp3"
+      ],
+      "deadStreams": {
+        "http://rusradio.hostingradio.ru/ru.rusradio128.mp3": "2026-12-08"
+      }
+    },
+    {
+      "uri": "http://emgregion.hostingradio.ru:8064/spb.dorognoe.mp3",
+      "name": "Дорожное радио (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/DorojnoeRadio.png",
+      "alternates": [
+        "http://dorognoe.hostingradio.ru:8000/radio"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://stream.radioparadise.com/rock-flac",
+      "name": "Radio Paradise — Rock Mix (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RPRock.png",
+      "category": "",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://emgspb.hostingradio.ru/retrofmspb128.mp3",
+      "name": "Ретро FM (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioRetroFM.png",
+      "alternates": [
+        "http://retroserver.streamr.ru:8043/retro256.mp3",
+        "http://emgregion.hostingradio.ru:8064/spb.retrofm.mp3"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://radiorecord.hostingradio.ru/rr_spb",
+      "name": "Радио Рекорд (320 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RecordRadio.png",
+      "alternates": [
+        "http://air.radiorecord.ru:8101/rr_320",
+        "http://air2.radiorecord.ru:805/rr_320",
+        "http://air2.radiorecord.ru:805/rr_128"
+      ],
+      "deadStreams": {
+        "http://air.radiorecord.ru:8101/rr_320": "2026-12-08",
+        "http://air2.radiorecord.ru:805/rr_320": "2026-12-08",
+        "http://air2.radiorecord.ru:805/rr_128": "2026-12-08"
+      }
+    },
+    {
+      "uri": "http://hermitage.hostingradio.ru/hermitage128.mp3",
+      "name": "Радио Эрмитаж (256 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioHermitage.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://78.140.208.20:8801/rv_spb",
+      "name": "Радио Ваня (320 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioVania.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://emgregion.hostingradio.ru:8064/spb.novoe.mp3",
+      "name": "Новое Радио (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/NovoeRadio.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://195.128.157.86:8000/Mir_SPB_Studio",
+      "name": "Радио МИР Санкт-Петербург (256 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioMir.png",
+      "alternates": [],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://stream.grad-petrov.ru:8093/mp3",
+      "name": "Радио Град Петров (96 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/GradPetrovRadio.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://radiozenit.hostingradio.ru/radiozenit256.mp3",
+      "name": "Радио Зенит (256 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioZenit.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://orig.video.ria.ru:8000/voicespb",
+      "name": "Радио Sputnik Санкт-Петербург (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioSputnik.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://emgregion.hostingradio.ru:8064/spb.s21.mp3",
+      "name": "Studio 21 (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/Studio21.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://hitfm.hostingradio.ru/hitfm128.mp3",
+      "name": "Хит FM (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioHitFM.png",
+      "alternates": [
+        "http://icecast.radiohitfm.cdnvideo.ru/hit.mp3"
+      ],
+      "deadStreams": {
+        "http://icecast.radiohitfm.cdnvideo.ru/hit.mp3": "2026-12-08"
+      }
+    },
+    {
+      "uri": "https://dfm.hostingradio.ru/dfm128.mp3",
+      "name": "DFM (128 kbps MP3, общий эфир)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/DFMRadio.png",
+      "alternates": [
+        "http://109.120.141.181:8000/dfm_vk_com_app2462"
+      ],
+      "deadStreams": {
+        "http://109.120.141.181:8000/dfm_vk_com_app2462": "2026-12-08"
+      }
+    },
+    {
+      "uri": "http://radio.5-tv.ru/radio.mp3",
+      "name": "Радио Петербург (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioPetertburg.png",
+      "category": "",
+      "strikes": 1,
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://microit.n340.com:9000/VgMv0WV17ZVx1uuo_12_love_128_reg_45",
+      "name": "Love Radio (128 kbps AAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/LoveRadio.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://microit.n340.com:9000/VgMv0WV17ZVx1uuo_12_dacha_128_reg_3375",
+      "name": "Радио Дача (128 kbps AAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioDacha.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://emgspb.hostingradio.ru/eldoradio128.mp3",
+      "name": "Эльдорадио (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/EldoRadio.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://orfeyfm.hostingradio.ru:8034/orfeyfm192.mp3",
+      "name": "Радио Орфей (192 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioOrfey.png",
+      "alternates": [
+        "http://icecast.orpheus.cdnvideo.ru/orpheus_192"
+      ],
+      "deadStreams": {
+        "http://icecast.orpheus.cdnvideo.ru/orpheus_192": "2026-12-08"
+      }
+    },
+    {
+      "uri": "http://radio.mediacdn.ru/radio/zvezda/zvezda_128",
+      "name": "Радио Звезда (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioZvezda.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://bfmreg.hostingradio.ru/spb.bfm128.mp3",
+      "name": "Business FM (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/BusinessFM.png",
+      "alternates": [
+        "http://bfm.hostingradio.ru:8004/fm"
+      ],
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://royalradio.space/986FM",
+      "name": "Royal Radio (256 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RoyalRadio.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://ic4.101.ru:8000/stream/air/aac/64/100",
+      "name": "Авторадио (128 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/AvtoRadio.png",
+      "alternates": [],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://mscp3.live-streams.nl:8360/flac.flac",
+      "name": "Naim Radio",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/NaimRadio.png",
+      "category": "FLAC Radio",
+      "offList": true
+    },
+    {
+      "uri": "https://radio3.radio-calico.com:8443/calico",
+      "name": "Radio Calico FLAC (рок и поп, FLAC ~1800 kbps)",
+      "category": "FLAC Radio",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioCalico.png",
+      "offList": true
+    },
+    {
+      "uri": "https://stream.radio-calico.com/calico",
+      "name": "Radio Calico — рок и поп (FLAC)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/RadioCalico.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://dancewave.online/dance.flac.ogg",
+      "name": "Dance Wave FLAC (танцевальная электроника, FLAC ~1000 kbps)",
+      "category": "FLAC Radio",
+      "offList": true
+    },
+    {
+      "uri": "http://retro.dancewave.online/retrodance.flac.ogg",
+      "name": "Dance Wave Retro FLAC (евродэнс и ретро, FLAC)",
+      "category": "FLAC Radio",
+      "offList": true
+    },
+    {
+      "uri": "https://stream.punkrockers-radio.de:8443/prr.flac",
+      "name": "Punkrockers Radio FLAC (панк-рок, FLAC)",
+      "category": "FLAC Radio",
+      "offList": true
+    },
+    {
+      "uri": "https://blueswave.radio:8100/FlacBlues",
+      "name": "BluesWave Radio FLAC (блюз и рок, FLAC ~2000 kbps)",
+      "category": "FLAC Radio",
+      "offList": true
+    },
+    {
+      "uri": "https://solovievfm.hostingradio.ru/solovievfm128.aacp",
+      "name": "Соловьёв LIVE FM",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/SolovievFM.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://icecast-vgtrk.cdnvideo.ru/mayakfm_mp3_192kbps",
+      "name": "Радио Маяк",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/Mayak.png",
+      "alternates": [
+        "http://livestream.rfn.ru:8080/mayakfm"
+      ],
+      "deadStreams": {
+        "http://livestream.rfn.ru:8080/mayakfm": "2026-12-08"
+      }
+    },
+    {
+      "uri": "http://icecast-vgtrk.cdnvideo.ru/vestifm_mp3_192kbps",
+      "name": "Вести FM (192 kbps MP3, общий эфир)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/VestiFM.png",
+      "alternates": [],
+      "deadStreams": {}
+    },
+    {
+      "uri": "http://217.148.213.242:8000/256",
+      "name": "Радио Комсомольская правда Санкт-Петербург (256 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/KomsomolskayaPravda.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://radio.rtr.spb.ru/live1",
+      "name": "Радио России Санкт-Петербург (64 kbps MP3)",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/Rossia.png",
+      "deadStreams": {}
+    },
+    {
+      "uri": "https://mscp4.live-streams.nl:8142/lounge.ogg",
+      "name": "PureClassix Radio",
+      "logo": "/albumart?sourceicon=music_service/radio-for-me/images/PureClassic.png"
+    }
+  ],
+  "lastImport": "Резервов задействовано: 2. Добавлено станций: 11. Всего в списке: 64. В ИЗОЛЯТОР переведено: 2 — Radio Club 80 — Movie Sound FLAC (саундтреки, FLAC); Радио Петербург (128 kbps MP3) (06.12.2026, 16:44:17)",
+  "lastCheck": "Живых: 58 из 58. Всего в ИЗОЛЯТОРЕ: 0. (16.12.2026, 13:18:43)"
+}
