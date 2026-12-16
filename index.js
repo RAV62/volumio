@@ -175,7 +175,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.63'; // v2.0.63: зеркало данных использует активный config.json и получило кнопку восстановления
+const PLUGIN_VERSION = 'v2.0.64'; // v2.0.64: патч интерфейса автоматически ставится/снимается с перезапуском
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -738,21 +738,131 @@ RadioForMe.prototype.saveRestartCheck = function (payload) {
 };
 
 // v2.0.54: патч интерфейса плейлистов — статус, установка, снятие, автовосстановление
+const PATCH_SCRIPT_URL = 'https://raw.githubusercontent.com/RAV62/volumio-radio-for-me/main/patches/patch_editfix.py';
+const PATCH_PM = '/volumio/app/playlistManager.js';
+const PATCH_I18N_DIRS = [
+	'/volumio/app/i18n',
+	'/volumio/http/www4/app/i18n',
+	'/volumio/http/www3/app/i18n'
+];
+const PATCH_MANAGED_FILES = [PATCH_PM];
+for (const d of PATCH_I18N_DIRS) {
+	PATCH_MANAGED_FILES.push(d + '/strings_ru.json');
+	PATCH_MANAGED_FILES.push(d + '/strings_en.json');
+}
+const PATCH_MANAGED_DIRS = ['/volumio/app'].concat(PATCH_I18N_DIRS);
+
 RadioForMe.prototype.patchMarkerPresent = function () {
 	try {
-		return fs.readFileSync('/volumio/app/i18n/strings_ru.json', 'utf8').indexOf('EDITFIX_UPDATED_TITLE') !== -1;
+		const pm = fs.readFileSync(PATCH_PM, 'utf8');
+		if (pm.indexOf('v-editfix') === -1) return false;
+		let found = 0;
+		for (const d of PATCH_I18N_DIRS) {
+			for (const name of ['strings_ru.json', 'strings_en.json']) {
+				const p = path.join(d, name);
+				if (!fs.existsSync(p)) continue;
+				const txt = fs.readFileSync(p, 'utf8');
+				if (txt.indexOf('EDITFIX_UPDATED_TITLE') === -1) return false;
+				found++;
+			}
+		}
+		return found > 0;
 	} catch (e) { return false; }
 };
 
+// Скрипт патча лежит в поставке; если его нет/он повреждён — скачиваем из GitHub.
+RadioForMe.prototype.ensurePatchScript = function (cb) {
+	const script = path.join(__dirname, 'patches', 'patch_editfix.py');
+	let valid = false;
+	try {
+		const txt = fs.readFileSync(script, 'utf8');
+		valid = txt.length > 500 && txt.indexOf('def install') !== -1;
+	} catch (e) {}
+	if (valid) { cb(null); return; }
+	this.fetchText(PATCH_SCRIPT_URL, function (err, txt) {
+		if (err || !txt || String(txt).length < 500 || String(txt).indexOf('def install') === -1) {
+			cb(err || new Error('patch script download failed'));
+			return;
+		}
+		try {
+			fs.mkdirSync(path.dirname(script), { recursive: true });
+			fs.writeFileSync(script, String(txt));
+			cb(null);
+		} catch (e) { cb(e); }
+	});
+};
+
+RadioForMe.prototype.scheduleVolumioRestart = function (delayMs) {
+	setTimeout(function () {
+		try { require('child_process').exec('sudo systemctl restart volumio'); } catch (e) {}
+	}, typeof delayMs === 'number' ? delayMs : 5000);
+};
+
+// Патчу нужны права root на словари Volumio. В Volumio пользователь volumio
+// не имеет NOPASSWD для python3, но имеет для /bin/chmod. Поэтому на время
+// запуска скрипта временно открываем запись на целевые файлы/каталоги, а затем
+// возвращаем прежние права. Скрипт при этом запускается от volumio.
 RadioForMe.prototype.runPatchScript = function (args, cb) {
+	const self = this;
 	const cp = require('child_process');
 	const script = path.join(__dirname, 'patches', 'patch_editfix.py');
-	if (!fs.existsSync(script)) { cb(new Error('patch script missing'), ''); return; }
-	try {
-		cp.exec('sudo python3 "' + script + '" ' + args + ' 2>&1', { cwd: __dirname, timeout: 60000 }, function (err, so) {
-			cb(err, String(so || ''));
-		});
-	} catch (e) { cb(e, ''); }
+	const argv = String(args || '').trim() === '--remove' ? ['--remove'] : [];
+	self.ensurePatchScript(function (eScript) {
+		if (eScript) {
+			try { self.logger.error('[radio-for-me] patch script: ' + (eScript.message || eScript)); } catch (eL) {}
+			cb(eScript, '');
+			return;
+		}
+		const chmodTargets = [];
+		const restore = [];
+		const consider = function (p, isDir) {
+			try {
+				if (!fs.existsSync(p)) return;
+				const st = fs.statSync(p);
+				if (isDir && !st.isDirectory()) return;
+				if (!isDir && !st.isFile()) return;
+				try { fs.accessSync(p, fs.constants.W_OK); return; } catch (eA) {}
+				restore.push({ path: p, mode: st.mode & 0o777 });
+				chmodTargets.push(p);
+			} catch (e) {}
+		};
+		PATCH_MANAGED_DIRS.forEach(function (p) { consider(p, true); });
+		PATCH_MANAGED_FILES.forEach(function (p) { consider(p, false); });
+
+		const restoreModes = function (done) {
+			if (!restore.length) { done(''); return; }
+			const warnings = [];
+			let i = 0;
+			const next = function () {
+				if (i >= restore.length) { done(warnings.join('; ')); return; }
+				const r = restore[i++];
+				cp.execFile('sudo', ['-n', '/bin/chmod', r.mode.toString(8), r.path], { timeout: 15000 }, function (eR) {
+					if (eR) warnings.push(r.path + ': ' + (eR.message || eR));
+					next();
+				});
+			};
+			next();
+		};
+		const runPython = function () {
+			cp.execFile('python3', [script].concat(argv), { cwd: __dirname, timeout: 60000, maxBuffer: 2 * 1024 * 1024 }, function (errP, so, se) {
+				const out = String(so || '') + String(se || '');
+				restoreModes(function (restoreWarn) {
+					if (restoreWarn) {
+						try { self.logger.warn('[radio-for-me] patch: restore permissions: ' + restoreWarn); } catch (eW) {}
+					}
+					cb(errP, out + (restoreWarn ? '\nWARN restore permissions: ' + restoreWarn : ''));
+				});
+			});
+		};
+		if (chmodTargets.length) {
+			cp.execFile('sudo', ['-n', '/bin/chmod', 'o+w'].concat(chmodTargets), { timeout: 15000 }, function (errC) {
+				if (errC) { cb(errC, ''); return; }
+				runPython();
+			});
+		} else {
+			runPython();
+		}
+	});
 };
 
 RadioForMe.prototype.savePatchFlag = function (val) {
@@ -803,7 +913,8 @@ RadioForMe.prototype.saveEditfixSwitch = function (payload) {
 					return;
 				}
 				self.savePatchFlag(true);
-				self.toast('success', 'Патч установлен. Перезапустите Volumio в секции «Обслуживание»');
+				self.toast('success', 'Патч установлен. Volumio перезапустится через несколько секунд');
+				self.scheduleVolumioRestart(5000);
 				defer.resolve({});
 			});
 			return defer.promise;
@@ -825,7 +936,8 @@ RadioForMe.prototype.saveEditfixSwitch = function (payload) {
 				return;
 			}
 			self.savePatchFlag(false);
-			self.toast('success', 'Патч удалён. Перезапустите Volumio в секции «Обслуживание»');
+			self.toast('success', 'Патч удалён. Volumio перезапустится через несколько секунд');
+			self.scheduleVolumioRestart(5000);
 			defer.resolve({});
 		});
 		return defer.promise;
@@ -856,9 +968,7 @@ RadioForMe.prototype.checkPatchOnStart = function () {
 			return;
 		}
 		self.toast('success', 'Патч восстановлен. Volumio перезапустится через несколько секунд');
-		setTimeout(function () {
-			try { require('child_process').exec('sudo systemctl restart volumio'); } catch (eR) {}
-		}, 5000);
+		self.scheduleVolumioRestart(5000);
 	});
 };
 
@@ -1280,7 +1390,7 @@ RadioForMe.prototype.getUIConfig = function () {
 				{ id: 'upd_local_ver', type: 'text', element: 'text', label: tStr('Установлена'), description: PLUGIN_VERSION + tStr(' от ') + relDate },
 				{ id: 'upd_github_ver', type: 'text', element: 'text', label: tStr('На GitHub'), description: upNote },
 				{ id: 'editfix_status', type: 'text', element: 'text', label: tStr('Патч интерфейса плейлистов'), description: patchInstalled ? tStr('патч установлен') : tStr('патч не установлен') },
-				{ id: 'editfix_switch', type: 'switch', element: 'switch', label: tStr('Установить патч'), description: tStr('Патч правит системные файлы Volumio: тосты при редактировании веб-радио и заголовок формы. После обновления Volumio патч слетает — при включённом выключателе плагин восстановит его сам при старте (с перезапуском). Выключение снимает патч. После установки или снятия перезапустите Volumio в секции «Обслуживание».'), value: cfgRead.editfix_enable === true },
+			{ id: 'editfix_switch', type: 'switch', element: 'switch', label: tStr('Установить патч'), description: tStr('Патч правит системные файлы Volumio: тосты при редактировании веб-радио и заголовок формы. После обновления Volumio патч слетает — при включённом выключателе плагин восстановит его сам при старте (с перезапуском). Выключение снимает патч. После установки или снятия Volumio перезапустится автоматически.'), value: cfgRead.editfix_enable === true },
 				{ id: 'upd_check_btn', type: 'button', element: 'button', label: tStr('Проверить обновления'), value: tStr('Проверить обновления'), onClick: { type: 'controller', endpoint: 'music_service/radio-for-me', method: 'checkUpdates' } },
 				{ id: 'upd_install_btn', type: 'button', element: 'button', label: tStr('Обновить'), value: tStr('Обновить'), onClick: { type: 'controller', endpoint: 'music_service/radio-for-me', method: 'updateNow' } }
 			],

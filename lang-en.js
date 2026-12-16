@@ -319,4 +319,7 @@ module.exports = {
 'Восстановление из зеркала': 'Restore from mirror',
 'Зеркало пусто — данных для восстановления нет': 'The mirror is empty — no data to restore',
 'Восстановлено из зеркала: файлов ': 'Restored from mirror: files ',
+'Патч правит системные файлы Volumio: тосты при редактировании веб-радио и заголовок формы. После обновления Volumio патч слетает — при включённом выключателе плагин восстановит его сам при старте (с перезапуском). Выключение снимает патч. После установки или снятия Volumio перезапустится автоматически.': 'The patch edits Volumio system files: web-radio editing toasts and the form title. After a Volumio update the patch is lost — with the switch on, the plugin restores it automatically at startup (with a restart). Switching off removes the patch. Volumio restarts automatically after installing or removing it.',
+'Патч установлен. Volumio перезапустится через несколько секунд': 'Patch installed. Volumio will restart in a few seconds',
+'Патч удалён. Volumio перезапустится через несколько секунд': 'Patch removed. Volumio will restart in a few seconds',
 };

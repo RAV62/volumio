@@ -3,7 +3,7 @@
 Плагин для Volumio 3: категории и логотипы поверх нативных «Мои веб-радио» /
 My Web Radio, импорт станций, автопроверка живости, экспорт и восстановление.
 
-Версия: v2.0.63 (2026-12-16). Язык интерфейса: русский / English.
+Версия: v2.0.64 (2026-12-16). Язык интерфейса: русский / English.
 
 ---
 
@@ -26,6 +26,10 @@ My Web Radio, импорт станций, автопроверка живост
   версии с датой релиза на GitHub и обновление файлов кода кнопкой;
   после обновления Volumio перезапускается автоматически (при неудаче —
   тост с подсказкой); данные плагина операция не трогает.
+- **Патч интерфейса плейлистов** — выключатель в настройках: скрипт
+  скачивается, если его нет, патч ставится или снимается автоматически,
+  Volumio перезапускается; после обновления Volumio патч восстанавливается
+  сам, при неудаче выводится предупреждение.
 - **Зеркало данных** — копия библиотеки, настроек и логотипов в
   /data/rfm-mirror: обновляется сама после каждого изменения; отсутствующие
   файлы и логотипы возвращаются при старте, полное восстановление — кнопкой
@@ -262,6 +266,10 @@ directory`.** В корне клона больше одного `*.zip` — о�
   with the GitHub release date, and code-file updates by a button;
   Volumio restarts automatically after the update (on failure a toast
   suggests a manual restart); plugin data is never touched by the operation.
+- **Playlist UI patch** — a switch in the settings: the script is downloaded
+  if missing, the patch is installed or removed automatically and Volumio
+  restarts; after a Volumio update the patch restores itself, with a warning
+  if it cannot.
 - **Data mirror** — a copy of the library, settings and logos in
   /data/rfm-mirror: updated automatically after every change; missing files
   and logos are restored at startup, and the "Restore from mirror" button
@@ -481,6 +489,12 @@ in two places.
 
 ## Version history (кратко)
 
+- **v2.0.64** — патч интерфейса плейлистов: выключатель сам скачивает
+  скрипт, если его нет, ставит/снимает патч (без `sudo python3` — через
+  временное открытие прав и `sudo chmod`), автоматически перезапускает
+  Volumio; статус проверяет `playlistManager` и все существующие словари.
+  После обновления Volumio патч восстанавливается автоматически; при
+  неудаче выводится предупреждение
 - **v2.0.63** — зеркало данных: `config.json` теперь берётся из активного
   пути Volumio, а не из шаблона в папке плагина; в настройках добавлена
   секция «Зеркало данных» с кнопкой «Восстановить данные из зеркала»;
