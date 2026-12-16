@@ -3,7 +3,7 @@
 Плагин для Volumio 3: категории и логотипы поверх нативных «Мои веб-радио» /
 My Web Radio, импорт станций, автопроверка живости, экспорт и восстановление.
 
-Версия: v2.0.54 (2026-12-15). Язык интерфейса: русский / English.
+Версия: v2.0.55 (2026-12-16). Язык интерфейса: русский / English.
 
 ---
 
@@ -54,85 +54,135 @@ My Web Radio, импорт станций, автопроверка живост
 
 ### Установка из GitHub
 
-Нужен SSH-доступ к устройству (по умолчанию логин и пароль — volumio).
-С версии 2.0.49 возможны два пути установки.
+Плагин не проверен Volumio, поэтому установщик предупредит об этом — это нормально.
 
-**Путь 1 — штатный установщик (рекомендуется).** Всё делает один скрипт
-`install.sh` из репозитория: освежает зеркало данных в /data/rfm-mirror,
-берёт код из GitHub (или из папки, где запущен), собирает пакет, ставит
-штатным установщиком, возвращает данные и логотипы, перезапускает Volumio:
+**1. Включить SSH.** Откройте `http://volumio.local/dev` и нажмите **Enable SSH**.
+
+**2. Подключиться к устройству.**
 
     ssh volumio@volumio.local
-    git clone https://github.com/RAV62/volumio-radio-for-me.git /home/volumio/rfm-src
-    bash /home/volumio/rfm-src/install.sh
+    # пароль по умолчанию: volumio
 
-С 2.0.51 установщик сносит каталог плагина без потерь: зеркало
-автоматически возвращает библиотеку, настройки и логотипы при следующем
-старте — бэкап-танцы не нужны.
+**3. Проверить git.**
 
-**Путь 2 — ручное клонирование (старый путь, работает как раньше).**
+    git --version
 
-**1. Свежая установка:**
+Если команда не найдена:
 
-    ssh volumio@volumio.local
+    sudo apt-get update && sudo apt-get install -y git
 
-    sudo systemctl stop volumio
-    sudo mkdir -p /data/plugins/music_service   # на чистой системе каталога ещё нет
-    cd /data/plugins/music_service
-    sudo git clone https://github.com/RAV62/volumio-radio-for-me.git radio-for-me
-    sudo chown -R volumio:volumio radio-for-me
-    sudo systemctl start volumio
+**4. Склонировать репозиторий (без sudo).**
 
-Через 40–60 секунд источник «Мои радио» появится в обзоре; настройки —
-Настройки → Плагины → Radio for Me.
+Клонируем от пользователя `volumio`: установщик Volumio упаковывает плагин и
+запускает `install.sh` от root. Если каталог клона принадлежит root, установка
+может остановиться на правах.
 
-**2. Обновление до новой версии (данные не трогаются):**
+    cd /home/volumio
+    git clone https://github.com/RAV62/volumio-radio-for-me.git
+    cd /home/volumio/volumio-radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
+    sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
 
-основной путь — в интерфейсе: Настройки плагина → секция «Обновления» →
-«Проверить обновления» (покажет версию и дату релиза на GitHub) → «Обновить».
-После обновления Volumio перезапустится автоматически (при неудаче — тост
-с подсказкой перезапустить вручную). Заменяются только файлы кода
-(`index.js`, `lang-en.js`, `package.json`, `README.md`, `.gitignore`,
-`UIConfig.json`, `manifest.json`, `archive-manifest.json`), перед заменой
-прежние сохраняются в .bak-копиях; станции, категории, логотипы и настройки
-остаются на месте.
+В клоне уже лежит полный стартовый набор: `stations.json` (69 станций и
+категории), `stations-data.json`, `native-my-web-radio.json`, `spb.json` и
+все файлы `images/`, включая все 67 логотипов, привязанных к станциям.
+Отдельно запускать `install.sh` не нужно.
 
-Запасной путь — через SSH (если GitHub недоступен из плагина):
+**5. Установить плагин штатной командой.**
 
-    ssh volumio@volumio.local
+**Важно:** запускайте команду изнутри папки плагина, без аргументов и **без
+sudo**. С путём в аргументе (`volumio plugin install /path/to/folder`) установщик
+ответит «No package found». Сам установщик использует sudo там, где это нужно.
 
-    cd /data/plugins/music_service/radio-for-me
-    sudo git stash -u          # спрятать живые данные, если гит просит
-    sudo git pull
-    sudo git checkout stash@{0} -- stations.json stations-data.json config.json images 2>/dev/null || true
-    sudo git stash drop 2>/dev/null || true
-    sudo chown -R volumio:volumio .   # вернуть папку пользователю volumio: sudo git делает её root'овской,
-                                      # и без этого кнопка «Обновить» упадёт с «GitHub недоступен»
-    sudo systemctl restart volumio
+    cd /home/volumio/volumio-radio-for-me
+    volumio plugin install
 
-После пуша новой версии в репозиторий убедитесь, что в `package.json`
-заполнены `version` и `releaseDate` — их читает кнопка «Проверить обновления».
+На вопрос `Do you want to install this plugin anyway?` ответьте `Yes`.
+Установщик скопирует плагин и запустит `install.sh` от root; скрипт проверит
+наличие `kew` в Volumio и вернёт владельца файлов пользователю `volumio`
+(`/data/plugins/music_service/radio-for-me`, активный `config.json` и
+`/data/rfm-mirror`, если они уже есть). Зависимости через npm этому плагину
+не нужны.
 
-**3. Установка с переносом своих данных** (если библиотека уже была собрана):
-сначала выполните шаг 1, затем — до запуска Volumio — верните свои данные
-из бэкапа:
+> Если плагин уже установлен, команда окончится ошибкой «Plugin radio-for-me
+> already exists». Для установленного плагина используйте раздел «Обновление
+> плагина» ниже.
 
-    cd /data/plugins/music_service/radio-for-me
-    sudo cp /путь/к/бэкапу/stations.json      .
-    sudo cp /путь/к/бэкапу/stations-data.json .
-    sudo cp /путь/к/бэкапу/native-my-web-radio.json .
-    sudo cp /путь/к/бэкапу/spb.json           .
-    sudo cp /путь/к/бэкапу/config.json        .
-    sudo rm -rf images
-    sudo cp -r /путь/к/бэкапу/images          .
-    sudo chown -R volumio:volumio .
-    sudo systemctl start volumio
+**6. Перезапустить Volumio и включить плагин.**
 
-**4. Проверка после установки:**
+    volumio vrestart
 
-    cd /data/plugins/music_service/radio-for-me
+Затем в веб-интерфейсе: **Настройки → Плагины → Установленные плагины** —
+включите **Radio for Me**. Через 40–60 секунд источник «Мои радио» появится
+в обзоре, а настройки — в карточке плагина. При первом старте плагин поднимет
+список «Мои веб-радио» из `native-my-web-radio.json`; имена, категории и
+логотипы из стартового набора уже на месте.
+
+**7. Проверить установку.**
+
+    cd /home/volumio/volumio-radio-for-me
     node --check index.js && echo OK
-    grep -o "v2\.[0-9.]*" index.js | head -1   # версия кода
+    grep -o "v2\.[0-9.]*" index.js | head -1
+    ls -ld /data/plugins/music_service/radio-for-me
+    ls /data/plugins/music_service/radio-for-me/images | wc -l
+
+Последняя команда должна показать число файлов в `images/` (в текущем
+стартовом наборе — 73, включая служебные картинки).
+
+### Обновление плагина
+
+Перед обновлением сохраните рабочие данные: стандартный установщик может
+заменить файлы плагина стартовым набором из репозитория.
+
+    DATA=/data/plugins/music_service/radio-for-me
+    sudo tar -czf /home/volumio/radio-for-me-data-$(date +%F).tar.gz \
+      -C "$DATA" stations.json stations-data.json native-my-web-radio.json images
+    sudo cp /data/configuration/music_service/radio-for-me/config.json \
+      /home/volumio/radio-for-me-config-$(date +%F).json
+
+Обновление клона и установленного плагина:
+
+    cd /home/volumio/volumio-radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
+    git fetch --tags
+    git pull --ff-only
+    volumio plugin update
+    volumio vrestart
+
+`git` и `volumio plugin update` запускайте **без sudo**; `sudo` нужен только
+для исправления владельца каталогов. Кнопка обновления в настройках плагина
+требует git-репозиторий внутри папки установленного плагина; при штатной
+установке из клона надёжный путь — `volumio plugin update` из этой инструкции.
+
+### Если установка не проходит
+
+**Папка уже существует.** Клонировать повторно не нужно, обновите существующий
+клон по шагам выше.
+
+**Ошибка прав или установка застряла.** Если раньше команды запускались через
+`sudo`, клон и сборочные файлы могли стать root-овскими. Исправьте владельца
+и удалите только сборочные артефакты:
+
+    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
+    sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
+    sudo rm -rf /tmp/plugins /data/temp/downloaded_plugin
+    sudo rm -f /tmp/installog
+    sudo chown -R volumio:volumio /data/plugins/music_service/radio-for-me
+
+Затем повторите установку штатно, без sudo:
+
+    cd /home/volumio/volumio-radio-for-me
+    volumio plugin install
+
+Если в `/data/plugins/music_service/radio-for-me` остался каталог от
+**неудачной** установки, а плагин не зарегистрирован, его можно удалить после
+резервной копии:
+
+    sudo rm -rf /data/plugins/music_service/radio-for-me
+
+Не удаляйте `/data/configuration/music_service/radio-for-me` и
+`/data/rfm-mirror` — там настройки и данные. Если плагин уже установлен,
+используйте штатное удаление в веб-интерфейсе.
 
 ### Состав репозитория
 
@@ -213,87 +263,134 @@ missing files are restored automatically at the next start.
 
 ### Installation from GitHub
 
-SSH access to the device is required (default login and password: volumio).
-Since 2.0.49 there are two installation paths.
+The plugin is not verified by Volumio, so the installer will warn you — this is normal.
 
-**Path 1 — the official installer (recommended).** One script from the
-repository does it all: refreshes the data mirror in /data/rfm-mirror,
-takes the code from GitHub (or from the folder it runs from), builds the
-package, installs it with the official installer, restores data and logos,
-restarts Volumio:
+**1. Enable SSH.** Open `http://volumio.local/dev` and click **Enable SSH**.
+
+**2. Connect to the device.**
 
     ssh volumio@volumio.local
-    git clone https://github.com/RAV62/volumio-radio-for-me.git /home/volumio/rfm-src
-    bash /home/volumio/rfm-src/install.sh
+    # default password: volumio
 
-Since 2.0.51 the installer wipes the plugin folder without losses: the
-mirror automatically returns the library, settings and logos at the next
-start — no backup dances needed.
+**3. Check git.**
 
-**Path 2 — manual clone (the old path, works as before).**
+    git --version
 
-**1. Fresh installation:**
+If the command is missing:
 
-    ssh volumio@volumio.local
+    sudo apt-get update && sudo apt-get install -y git
 
-    sudo systemctl stop volumio
-    sudo mkdir -p /data/plugins/music_service   # на чистой системе каталога ещё нет
-    cd /data/plugins/music_service
-    sudo git clone https://github.com/RAV62/volumio-radio-for-me.git radio-for-me
-    sudo chown -R volumio:volumio radio-for-me
-    sudo systemctl start volumio
+**4. Clone the repository (without sudo).**
 
-After 40–60 seconds the My Radio source appears in Browse; the settings are
-in Settings → Plugins → Radio for Me.
+Clone as `volumio`: the Volumio installer packages the plugin and runs
+`install.sh` as root. If the clone is root-owned, installation may fail on
+permissions.
 
-**2. Updating to a new version (your data is not touched):**
+    cd /home/volumio
+    git clone https://github.com/RAV62/volumio-radio-for-me.git
+    cd /home/volumio/volumio-radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
+    sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
 
-the primary way is in the UI: plugin settings → the "Updates" section →
-"Check for updates" (shows the version and release date on GitHub) →
-"Update". Volumio restarts automatically after the update (on failure a
-toast suggests a manual restart). Only code files are replaced
-(`index.js`, `lang-en.js`, `package.json`, `README.md`, `.gitignore`,
-`UIConfig.json`, `manifest.json`, `archive-manifest.json`); the previous
-files are saved as .bak copies first; stations, categories, logos and
-settings stay in place.
+The clone already contains the full starter set: `stations.json` (69 stations
+and categories), `stations-data.json`, `native-my-web-radio.json`, `spb.json`
+and every file in `images/`, including all 67 logos bound to stations. Do not
+run `install.sh` separately.
 
-The fallback way is via SSH (if GitHub is unreachable from the plugin):
+**5. Install with the stock command.**
 
-    ssh volumio@volumio.local
+**Important:** run the command from inside the plugin folder, without arguments
+and **without sudo**. With a path argument (`volumio plugin install
+/path/to/folder`) the installer answers "No package found". The installer itself
+uses sudo where needed.
 
-    cd /data/plugins/music_service/radio-for-me
-    sudo git stash -u          # hide live data if git insists
-    sudo git pull
-    sudo git checkout stash@{0} -- stations.json stations-data.json config.json images 2>/dev/null || true
-    sudo git stash drop 2>/dev/null || true
-    sudo chown -R volumio:volumio .   # give the folder back to the volumio user: sudo git makes it root-owned,
-                                      # without this the "Update" button fails with "GitHub unreachable"
-    sudo systemctl restart volumio
+    cd /home/volumio/volumio-radio-for-me
+    volumio plugin install
 
-After pushing a new version to the repository, make sure `package.json`
-has `version` and `releaseDate` filled in — the "Check for updates"
-button reads both.
+Answer `Yes` to `Do you want to install this plugin anyway?`.
+The installer copies the plugin and runs `install.sh` as root; the script checks
+for `kew` in Volumio and gives ownership back to `volumio`
+(`/data/plugins/music_service/radio-for-me`, the active `config.json` and
+`/data/rfm-mirror` if they already exist). This plugin needs no npm dependencies.
 
-**3. Installation with your own data carried over** (if the library was
-already built): do step 1 first, then — before starting Volumio — put your
-data back from a backup:
+> If the plugin is already installed, the command ends with "Plugin radio-for-me
+> already exists". For an installed plugin use the "Updating the plugin" section
+> below.
 
-    cd /data/plugins/music_service/radio-for-me
-    sudo cp /path/to/backup/stations.json      .
-    sudo cp /path/to/backup/stations-data.json .
-    sudo cp /path/to/backup/native-my-web-radio.json .
-    sudo cp /path/to/backup/spb.json           .
-    sudo cp /path/to/backup/config.json        .
-    sudo rm -rf images
-    sudo cp -r /path/to/backup/images          .
-    sudo chown -R volumio:volumio .
-    sudo systemctl start volumio
+**6. Restart Volumio and enable the plugin.**
 
-**4. Check after installation:**
+    volumio vrestart
 
-    cd /data/plugins/music_service/radio-for-me
+Then in the web UI: **Settings → Plugins → Installed Plugins** — enable
+**Radio for Me**. After 40–60 seconds the "My Radio" source appears in Browse
+and the settings appear in the plugin card. On first start the plugin seeds the
+"My Web Radio" list from `native-my-web-radio.json`; the names, categories and
+logos from the starter set are already in place.
+
+**7. Verify the installation.**
+
+    cd /home/volumio/volumio-radio-for-me
     node --check index.js && echo OK
-    grep -o "v2\.[0-9.]*" index.js | head -1   # code version
+    grep -o "v2\.[0-9.]*" index.js | head -1
+    ls -ld /data/plugins/music_service/radio-for-me
+    ls /data/plugins/music_service/radio-for-me/images | wc -l
+
+The last command shows the number of files in `images/` (73 in the current
+starter set, including service images).
+
+### Updating the plugin
+
+Before updating, back up live data: the stock installer may replace plugin files
+with the repository starter set.
+
+    DATA=/data/plugins/music_service/radio-for-me
+    sudo tar -czf /home/volumio/radio-for-me-data-$(date +%F).tar.gz \
+      -C "$DATA" stations.json stations-data.json native-my-web-radio.json images
+    sudo cp /data/configuration/music_service/radio-for-me/config.json \
+      /home/volumio/radio-for-me-config-$(date +%F).json
+
+Update the clone and the installed plugin:
+
+    cd /home/volumio/volumio-radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
+    git fetch --tags
+    git pull --ff-only
+    volumio plugin update
+    volumio vrestart
+
+Run `git` and `volumio plugin update` **without sudo**; `sudo` is only needed to
+fix directory ownership. The update button in plugin settings requires a git
+repository inside the installed plugin folder; with the stock installation from
+a clone, `volumio plugin update` is the reliable path described here.
+
+### If installation fails
+
+**The folder already exists.** Do not clone again; update the existing clone as
+described above.
+
+**Permission error or installation hangs.** If previous commands were run with
+`sudo`, the clone and build artifacts may be root-owned. Fix ownership and remove
+only build artifacts:
+
+    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
+    sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
+    sudo rm -rf /tmp/plugins /data/temp/downloaded_plugin
+    sudo rm -f /tmp/installog
+    sudo chown -R volumio:volumio /data/plugins/music_service/radio-for-me
+
+Then repeat the installation without sudo:
+
+    cd /home/volumio/volumio-radio-for-me
+    volumio plugin install
+
+If `/data/plugins/music_service/radio-for-me` is left over from a **failed**
+installation and the plugin is not registered, it can be removed after a backup:
+
+    sudo rm -rf /data/plugins/music_service/radio-for-me
+
+Do not delete `/data/configuration/music_service/radio-for-me` or
+`/data/rfm-mirror` — they contain settings and data. If the plugin is already
+installed, use the stock uninstall in the web UI.
 
 ### Repository contents
 
@@ -329,6 +426,12 @@ in two places.
 
 ## Version history (кратко)
 
+- **v2.0.55** — штатная установка из git через `volumio plugin install`:
+  понятный порядок для пользователя, права на клон и установленный плагин,
+  `install.sh` только проверяет зависимости и возвращает владельца
+  `volumio`, добавлен `uninstall.sh`; версии `index.js`, `package.json` и
+  `manifest.json` синхронизированы, стартовый набор станций и все логотипы
+  остаются в репозитории
 - **v2.0.54** — выключатель «Установить патч» в секции «Обновления»:
   установка и снятие патча интерфейса кнопкой (с тостами),
   автовосстановление после обновления Volumio; патч-скрипт rev 2.4 —

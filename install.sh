@@ -1,64 +1,45 @@
 #!/bin/bash
-# Установка плагина radio-for-me из GitHub на Volumio.
-# Запуск: bash install.sh  (или bash rfm-src/install.sh после git clone)
+# radio-for-me: post-install script for the stock Volumio plugin installer.
+# It is executed by `volumio plugin install`, not by the user directly.
 set -u
-PLUGIN_DIR="/data/plugins/music_service/radio-for-me"
-REPO_URL="https://github.com/RAV62/volumio-radio-for-me"
-BACKUP="/home/volumio/rfm-data-backup"
-ZIPFILE="/home/volumio/radio-for-me.zip"
 
-echo "==> radio-for-me installer"
+PLUGIN_DIR="$(cd "$(dirname "$0")" && pwd)"
+CONFIG_DIR="/data/configuration/music_service/radio-for-me"
+MIRROR_DIR="/data/rfm-mirror"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-if [ -f "$SCRIPT_DIR/index.js" ] && [ -f "$SCRIPT_DIR/make_zip.py" ]; then
-  WORK="$SCRIPT_DIR"
-  echo "    исходники: текущая папка ($WORK)"
-else
-  WORK="/home/volumio/rfm-install"
-  rm -rf "$WORK"; mkdir -p "$WORK"
-  if command -v git >/dev/null 2>&1 && git clone --depth 1 "$REPO_URL" "$WORK" 2>/dev/null; then
-    echo "    исходники: git clone"
-  else
-    echo "    git недоступен — скачиваю tarball"
-    rm -rf "$WORK"; mkdir -p "$WORK"
-    if ! curl -fsSL "$REPO_URL/archive/main.tar.gz" -o /tmp/rfm.tar.gz \
-       && ! wget -qO /tmp/rfm.tar.gz "$REPO_URL/archive/main.tar.gz"; then
-      echo "ОШИБКА: не удалось скачать репозиторий"; exit 1
+# The installer runs this script through sudo. Even if a later step fails,
+# give the files back to volumio; otherwise the next install/update or the
+# plugin itself can hit root-owned files.
+fix_ownership() {
+  if id volumio >/dev/null 2>&1; then
+    chown -R volumio:volumio "$PLUGIN_DIR" 2>/dev/null || true
+    chmod -R u+rwX "$PLUGIN_DIR" 2>/dev/null || true
+
+    if [ -d "$CONFIG_DIR" ]; then
+      chown -R volumio:volumio "$CONFIG_DIR" 2>/dev/null || true
+      chmod -R u+rwX "$CONFIG_DIR" 2>/dev/null || true
     fi
-    tar -xzf /tmp/rfm.tar.gz -C "$WORK" --strip-components=1
+
+    if [ -d "$MIRROR_DIR" ]; then
+      chown -R volumio:volumio "$MIRROR_DIR" 2>/dev/null || true
+      chmod -R u+rwX "$MIRROR_DIR" 2>/dev/null || true
+    fi
   fi
+}
+if id volumio >/dev/null 2>&1; then
+  trap fix_ownership EXIT
 fi
 
-if [ -d "$PLUGIN_DIR" ]; then
-  mkdir -p "$BACKUP"
-  cp "$PLUGIN_DIR"/*.json "$BACKUP"/ 2>/dev/null
-  chown -R volumio:volumio "$BACKUP" 2>/dev/null || true
-  echo "    данные сохранены в $BACKUP"
-else
-  echo "    предыдущая установка не найдена — чистая установка"
+echo "radio-for-me: проверяем зависимости..."
+# The plugin imports kew from Volumio core. There are no npm packages to build.
+if [ ! -d /volumio/node_modules/kew ]; then
+  echo "radio-for-me: не найден /volumio/node_modules/kew — установка остановлена" >&2
+  exit 1
 fi
+echo "radio-for-me: зависимости Volumio на месте"
 
-( cd "$WORK" && python3 make_zip.py "$ZIPFILE" ) || { echo "ОШИБКА: не удалось собрать пакет"; exit 1; }
+fix_ownership
 
-if volumio plugin install "$ZIPFILE" 2>/dev/null; then
-  echo "    установлено штатным установщиком"
-else
-  echo "    локальный путь не принят — раздаю по HTTP"
-  ( cd /home/volumio && python3 -m http.server 3000 >/dev/null 2>&1 & echo $! > /tmp/rfm-http.pid )
-  sleep 1
-  volumio plugin install http://localhost:3000/radio-for-me.zip
-  kill "$(cat /tmp/rfm-http.pid)" 2>/dev/null || true
-fi
-
-if [ -d "$BACKUP" ] && ls "$BACKUP"/*.json >/dev/null 2>&1; then
-  mkdir -p "$PLUGIN_DIR"
-  cp "$BACKUP"/*.json "$PLUGIN_DIR"/ 2>/dev/null
-  chown volumio:volumio "$PLUGIN_DIR"/*.json 2>/dev/null || true
-  chmod u+rwX,go+rX "$PLUGIN_DIR"/*.json 2>/dev/null || true
-  echo "    данные возвращены (копия осталась в $BACKUP)"
-fi
-
-if [ "$WORK" != "$SCRIPT_DIR" ]; then rm -rf "$WORK"; fi
-rm -f "$ZIPFILE" /tmp/rfm.tar.gz /tmp/rfm-http.pid
-systemctl restart volumio 2>/dev/null || sudo systemctl restart volumio
-echo "==> Готово."
+echo "radio-for-me: install.sh завершён"
+echo "plugininstallend"
+exit 0

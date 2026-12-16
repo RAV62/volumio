@@ -1,9 +1,9 @@
 {
   "plugin_type": "music_service",
   "name": "radio-for-me",
-  "version": "2.0.50",
+  "version": "2.0.55",
   "description": "Радио для меня / My Radio",
   "main": "index.js",
-  "author": "user",
+  "author": "RAV62",
   "license": "GPL-3.0"
 }
