@@ -122,25 +122,27 @@ git --version
 sudo apt-get update && sudo apt-get install -y git
 ```
 
-### 4. Склонировать репозиторий (без sudo)
+### 4. Скачать установочный архив (без sudo)
 
-Клонируем от пользователя `volumio`: установщик Volumio упаковывает плагин и может
-запускать `npm install` прямо в этой папке. Если каталог принадлежит root,
-установка остановится на правах.
+Клонировать монорепозиторий для установки не нужно — скачайте только этот
+плагин из GitHub Releases:
 
 ```bash
 cd /home/volumio
-git clone https://github.com/RAV62/volumio.git
-cd /home/volumio/volumio/plugins/sberzvuk
-sudo chown -R volumio:volumio /home/volumio/volumio/plugins/sberzvuk
-sudo chmod -R u+rwX /home/volumio/volumio/plugins/sberzvuk
+curl -fL -o sberzvuk.zip \
+  https://github.com/RAV62/volumio/releases/download/sberzvuk-latest/sberzvuk.zip
+unzip -q -o sberzvuk.zip
+cd sberzvuk
 ```
 
-Если репозиторий уже склонирован ранее (например, для `radio-for-me`), вместо `git clone` обновите его:
+Если `curl` или `unzip` недоступны, скачайте ZIP в браузере со страницы
+Releases. Исходники для разработки лежат в `https://github.com/RAV62/volumio`
+(`plugins/sberzvuk`); для обычной установки клон не нужен.
+
+Если вы работаете с исходниками, обновите клон:
 
 ```bash
-cd /home/volumio/volumio/plugins/sberzvuk
-sudo chown -R volumio:volumio /home/volumio/volumio/plugins/sberzvuk
+cd /home/volumio/volumio
 git fetch --tags
 git pull --ff-only
 ```
@@ -152,7 +154,7 @@ git pull --ff-only
 «No package found». Сам установщик использует sudo там, где это нужно.
 
 ```bash
-cd /home/volumio/volumio/plugins/sberzvuk
+cd /home/volumio/sberzvuk
 volumio plugin install
 ```
 
@@ -251,13 +253,16 @@ sudo rm -rf /data/plugins/music_service/zvuk
 
 Плагин уже установлен? Команда `plugin install` в этом случае завершится ошибкой
 **«Plugin zvuk already exists»** — так и должно быть, это защита от повторной установки.
-Для обновления используется другая команда:
+Установленный плагин обновляется кнопкой **«Обновить и перезапустить»** в
+настройках; клон репозитория для этого не нужен.
+
+Если вы работаете с исходниками, обновите клон монорепозитория:
 
 ```bash
-cd /home/volumio/volumio/plugins/sberzvuk
-sudo chown -R volumio:volumio /home/volumio/volumio/plugins/sberzvuk
+cd /home/volumio/volumio
 git fetch --tags
 git pull --ff-only
+cd plugins/sberzvuk
 volumio plugin update
 volumio vrestart
 ```

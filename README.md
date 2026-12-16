@@ -13,41 +13,58 @@ scripts/
 
 ## Установка
 
-Volumio устанавливает плагин из его папки. Клонируйте монорепозиторий и
-переходите в нужную папку:
+Готовые установочные архивы публикуются в GitHub Releases. Скачайте только
+нужный плагин; клонировать монорепозиторий для установки не нужно.
 
-```bash
-cd /home/volumio
-git clone https://github.com/RAV62/volumio.git
-```
-
-Один клон на все плагины. Если `/home/volumio/volumio` уже существует,
-повторно клонировать его не нужно — обновите существующий клон:
-
-```bash
-cd /home/volumio/volumio
-git fetch --tags
-git pull --ff-only
-```
+Встроенный обновлятор работает без `.git`, поэтому после установки исходники
+плагина на устройстве не нужны.
 
 ### Radio for Me
 
 ```bash
-cd /home/volumio/volumio/plugins/radio-for-me
-sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
+cd /home/volumio
+curl -fL -o radio-for-me.zip \
+  https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip
+unzip -q -o radio-for-me.zip
+cd radio-for-me
 volumio plugin install
 ```
 
 ### Звук (SberZvuk)
 
 ```bash
-cd /home/volumio/volumio/plugins/sberzvuk
-sudo chown -R volumio:volumio /home/volumio/volumio/plugins/sberzvuk
+cd /home/volumio
+curl -fL -o sberzvuk.zip \
+  https://github.com/RAV62/volumio/releases/download/sberzvuk-latest/sberzvuk.zip
+unzip -q -o sberzvuk.zip
+cd sberzvuk
 volumio plugin install
 ```
 
 `volumio plugin install` запускайте из папки плагина, без аргумента и без
-`sudo`. Подробности и обновление — в README соответствующего плагина.
+`sudo`. Если `curl` или `unzip` недоступны, скачайте архив в браузере со
+страницы Releases. Архив с суффиксом `-latest` всегда содержит последнюю
+версию; рядом есть версионные релизы. Подробности и обновление — в README
+соответствующего плагина.
+
+### Для разработки
+
+Исходники обоих плагинов лежат в одном репозитории:
+
+```bash
+git clone https://github.com/RAV62/volumio.git
+```
+
+Если нужен только один плагин:
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/RAV62/volumio.git
+cd volumio
+git sparse-checkout set plugins/radio-for-me
+```
+
+`plugins/plugin-update` — канонический исходник общего обновлятора; копии
+внутри плагинов синхронизируются скриптом.
 
 ## Обновление
 
@@ -89,9 +106,10 @@ request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-updat
 
 ## English
 
-This is the RAV62 monorepo for Volumio plugins. Each plugin lives in its own
-subdirectory under `plugins/`; install it by cloning this repository and
-running `volumio plugin install` from the plugin folder. Both plugins use the
-shared `plugins/plugin-update` module, which fetches the GitHub tree and raw
-files, verifies SHA-1/syntax and rolls back on failure. The old repositories
-remain as archives with a bridge release that points to this repository.
+This is the RAV62 monorepo for Volumio plugins. Users install one plugin only,
+from the ZIP attached to GitHub Releases (`radio-for-me-latest` or
+`sberzvuk-latest`), then run `volumio plugin install` from the extracted
+folder. Cloning the monorepo is only needed for development. Both plugins use
+the shared `plugins/plugin-update` module, which fetches the GitHub tree and
+raw files, verifies SHA-1/syntax and rolls back on failure. The old
+repositories remain as archives with a bridge release that points here.

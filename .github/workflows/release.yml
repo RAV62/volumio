@@ -1,0 +1,109 @@
+name: Release plugin
+
+on:
+  push:
+    tags:
+      - 'radio-for-me-v*'
+      - 'sberzvuk-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag: radio-for-me-vX.Y.Z or sberzvuk-vX.Y.Z'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Разобрать тег
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          case "$TAG" in
+            radio-for-me-v*)
+              PLUGIN=radio-for-me
+              VERSION="${TAG#radio-for-me-v}"
+              TITLE="Radio for Me ${VERSION}"
+              ;;
+            sberzvuk-v*)
+              PLUGIN=sberzvuk
+              VERSION="${TAG#sberzvuk-v}"
+              TITLE="SberZvuk ${VERSION}"
+              ;;
+            *)
+              echo "Неизвестный тег: $TAG" >&2
+              exit 1
+              ;;
+          esac
+          PKG_VERSION="$(node -p "require('./plugins/${PLUGIN}/package.json').version")"
+          if [ "$PKG_VERSION" != "$VERSION" ]; then
+            echo "Тег $TAG не совпадает с package.json: $PKG_VERSION" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "plugin=$PLUGIN" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "zip=${PLUGIN}-${VERSION}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Проверить синхронность и тесты
+        run: |
+          node scripts/sync-plugin-update.js --check
+          node --test tests/*.test.js
+
+      - name: Собрать ZIP
+        shell: bash
+        run: |
+          PLUGIN="${{ steps.meta.outputs.plugin }}"
+          ZIP="${{ steps.meta.outputs.zip }}"
+          cd plugins
+          zip -r "../${ZIP}" "${PLUGIN}" \
+            -x "${PLUGIN}/node_modules/*" \
+               "${PLUGIN}/.git/*" \
+               "${PLUGIN}/*.zip" \
+               "${PLUGIN}/screenshots/*"
+
+      - name: Опубликовать версионный релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          ZIP="${{ steps.meta.outputs.zip }}"
+          TITLE="${{ steps.meta.outputs.title }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" \
+              --title "$TITLE" \
+              --notes "Установочный архив ${TITLE}. Скачайте ZIP, распакуйте и выполните \`volumio plugin install\` из папки плагина."
+          fi
+
+      - name: Обновить Rolling latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PLUGIN="${{ steps.meta.outputs.plugin }}"
+          ZIP="${{ steps.meta.outputs.zip }}"
+          LATEST_TAG="${PLUGIN}-latest"
+          cp "$ZIP" "${PLUGIN}.zip"
+          if gh release view "$LATEST_TAG" >/dev/null 2>&1; then
+            gh release upload "$LATEST_TAG" "${PLUGIN}.zip" --clobber
+          else
+            gh release create "$LATEST_TAG" "${PLUGIN}.zip" \
+              --title "${PLUGIN} latest" \
+              --notes "Последняя версия ${PLUGIN}. Скачайте ZIP, распакуйте и выполните \`volumio plugin install\` из папки плагина."
+          fi
