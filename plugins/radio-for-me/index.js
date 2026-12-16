@@ -168,6 +168,7 @@ const path = require('path');
 const crypto = require('crypto');
 const libQ = require('/volumio/node_modules/kew');
 const zlib = require('zlib');
+const PluginUpdater = require('./plugin-update');
 
 const ROOT = 'my-stations';
 const STATIONS_FILE = path.join(__dirname, 'stations.json');
@@ -175,7 +176,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.64'; // v2.0.64: патч интерфейса автоматически ставится/снимается с перезапуском
+const PLUGIN_VERSION = 'v2.0.65'; // v2.0.65: обновление через общий plugin-update (монорепо RAV62/volumio)
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -341,6 +342,29 @@ function RadioForMe(context) {
 	this.commandRouter = context.coreCommand;
 	this.logger = context.logger;
 	this.config = {};
+	this._updater = PluginUpdater.createUpdater({
+		repo: 'RAV62/volumio',
+		repoPath: 'plugins/radio-for-me',
+		branch: 'main',
+		root: __dirname,
+		logger: this.logger,
+		userAgent: 'VolumioRadio/2.0',
+		skipFiles: [
+			'config.json',
+			'stations.json',
+			'stations-data.json',
+			'native-my-web-radio.json',
+			'spb.json',
+			'export-my-radio.json',
+			'archive-manifest.json',
+			'.gitignore',
+			'.gitattributes'
+		],
+		skipPrefixes: ['images/'],
+		runInstall: false,
+		restart: true,
+		restartDelay: 5000
+	});
 	try {
 		fs.mkdirSync(IMAGES_DIR, { recursive: true });
 	} catch (e) {}
@@ -738,7 +762,7 @@ RadioForMe.prototype.saveRestartCheck = function (payload) {
 };
 
 // v2.0.54: патч интерфейса плейлистов — статус, установка, снятие, автовосстановление
-const PATCH_SCRIPT_URL = 'https://raw.githubusercontent.com/RAV62/volumio-radio-for-me/main/patches/patch_editfix.py';
+const PATCH_SCRIPT_URL = 'https://raw.githubusercontent.com/RAV62/volumio/main/plugins/radio-for-me/patches/patch_editfix.py';
 const PATCH_PM = '/volumio/app/playlistManager.js';
 const PATCH_I18N_DIRS = [
 	'/volumio/app/i18n',
@@ -2029,9 +2053,9 @@ RadioForMe.prototype.sweepOrphans = function (stations, force) {
 
 // v2.0.40: остатки автонастройки v1.7.x (CHK_DEFAULTS, readCheckCfg) вычищены
 
-// v2.0.6: секция «Обновления» — проверка и установка обновления с GitHub
-// Скачиваем package.json репозитория (raw) и сравниваем версии; обновление —
-// git checkout только файлов кода, данные плагина не затрагиваются
+// v2.0.6: секция «Обновления» — проверка и установка обновления с GitHub.
+// v2.0.65: обновление идёт через общий модуль plugin-update (raw GitHub + SHA),
+// данные плагина не затрагиваются.
 RadioForMe.prototype.fetchText = function (u, cb, depth) {
 	const self = this;
 	let settled = false;
@@ -2057,41 +2081,6 @@ RadioForMe.prototype.fetchText = function (u, cb, depth) {
 	}
 };
 
-// Ссылка на raw-файлы репозитория и имя ветки — из локального git (клона);
-// если папка не git — оба значения пустые, работают типовые ветки master/main
-RadioForMe.prototype.updRemote = function (cb) {
-	try {
-		require('child_process').exec('git remote get-url origin && git rev-parse --abbrev-ref HEAD', { cwd: __dirname, timeout: 8000 }, function (err, so) {
-			let repo = '', br = '';
-			if (!err) {
-				const parts = String(so || '').trim().split(/\r?\n/);
-				const m = String(parts[0] || '').match(/github\.com[:/]([^/]+)\/([^\/]+?)(\.git)?\/?$/i);
-				if (m) repo = m[1] + '/' + m[2];
-				br = (parts[1] || '').trim();
-			}
-			cb(repo ? 'https://raw.githubusercontent.com/' + repo + '/' : '', /^[A-Za-z0-9._/-]+$/.test(br) ? br : '');
-		});
-	} catch (e) {
-		cb('', '');
-	}
-};
-
-// Сравнение версий (любое число сегментов): 1 — a новее, -1 — b новее, 0 — равны
-// v2.0.11: раньше сравнивались только первые три сегмента (2.0.10.1 == 2.0.10)
-function vcmp(a, b) {
-	const par = function (v) {
-		return String(v || '').trim().replace(/^v/i, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
-	};
-	const x = par(a), y = par(b);
-	const len = Math.max(x.length, y.length);
-	for (let i = 0; i < len; i++) {
-		const xi = x[i] || 0, yi = y[i] || 0;
-		if (xi > yi) return 1;
-		if (xi < yi) return -1;
-	}
-	return 0;
-}
-
 RadioForMe.prototype.saveUpdInfo = function (info) {
 	try {
 		const f = this.commandRouter.pluginManager.getConfigurationFile(this.context, 'config.json');
@@ -2102,151 +2091,46 @@ RadioForMe.prototype.saveUpdInfo = function (info) {
 	} catch (e) {}
 };
 
-// Проверка обновлений: версия и дата релиза — из package.json репозитория
+// Проверка обновлений: версия и дата релиза — из package.json монорепозитория
 RadioForMe.prototype.checkUpdates = function () {
 	const self = this;
-	const rawBase = 'https://raw.githubusercontent.com/RAV62/volumio-radio-for-me/';
-	self.updRemote(function (base, branch) {
-		const urls = [];
-		const bases = base ? [base, rawBase] : [rawBase];
-		const brs = branch ? [branch, 'master', 'main'] : ['master', 'main'];
-		bases.forEach(function (bb) {
-			brs.forEach(function (bb2) {
-				const u = bb + bb2 + '/package.json';
-				if (urls.indexOf(u) === -1) urls.push(u);
-			});
-		});
-		let idx = 0;
-		const attempt = function () {
-			if (idx >= urls.length) {
-				self.logger.warn('[radio-for-me] проверка обновлений не удалась: GitHub недоступен или плагин не из git');
-				self.toast('info', tStr('Обновления проверить не удалось: GitHub недоступен или плагин установлен не из git'));
-				return;
-			}
-			const u = urls[idx];
-			idx++;
-			self.fetchText(u, function (err, txt) {
-				if (err) return attempt();
-				let pkg = null;
-				try { pkg = JSON.parse(txt); } catch (eP) {}
-				if (!pkg || !pkg.version) return attempt();
-				const gv = 'v' + String(pkg.version).replace(/^v/i, '');
-				const gd = pkg.releaseDate ? tStr(' от ') + String(pkg.releaseDate).split('-').reverse().join('.') : '';
-				const cmp = vcmp(gv, PLUGIN_VERSION);
-				if (cmp > 0) {
-					self.toast('info', tStr('Доступно обновление: локально ') + PLUGIN_VERSION + tStr(' — на GitHub ') + gv + gd + tStr('. Нажмите «Обновить» в секции «Обновления»'));
-				} else if (cmp === 0) {
-					self.toast('success', tStr('Обновлений нет: локально ') + PLUGIN_VERSION + tStr(' — на GitHub ') + gv + gd);
-				} else {
-					self.toast('info', tStr('На GitHub ') + gv + gd + tStr(', а локально ') + PLUGIN_VERSION + tStr(' — установленная новее, обновление не требуется'));
-				}
-				self.saveUpdInfo({ version: gv, date: pkg.releaseDate || '', ts: Date.now() });
-			});
-		};
-		attempt();
+	self._updater.checkForUpdate(function (err, info) {
+		if (err) {
+			self.logger.warn('[radio-for-me] проверка обновлений не удалась: ' + (err.message || err));
+			self.toast('info', tStr('Обновления проверить не удалось: GitHub недоступен'));
+			return;
+		}
+		const gv = 'v' + String(info.remoteVersion || '0.0.0').replace(/^v/i, '');
+		const gd = info.releaseDate ? tStr(' от ') + String(info.releaseDate).split('-').reverse().join('.') : '';
+		const cmp = PluginUpdater.compareVersions(gv, PLUGIN_VERSION);
+		if (cmp > 0) {
+			self.toast('info', tStr('Доступно обновление: локально ') + PLUGIN_VERSION + tStr(' — на GitHub ') + gv + gd + tStr('. Нажмите «Обновить» в секции «Обновления»'));
+		} else if (cmp === 0) {
+			self.toast('success', tStr('Обновлений нет: локально ') + PLUGIN_VERSION + tStr(' — на GitHub ') + gv + gd);
+		} else {
+			self.toast('info', tStr('На GitHub ') + gv + gd + tStr(', а локально ') + PLUGIN_VERSION + tStr(' — установленная новее, обновление не требуется'));
+		}
+		self.saveUpdInfo({ version: gv, date: info.releaseDate || '', ts: Date.now() });
 	});
 };
 
-// Обновление: сверяем версию в репозитории, затем git fetch + checkout только
-// файлов кода. stations.json, stations-data.json, config.json, снимок списка
-// и images/ физически не участвуют — конфликтов с данными не бывает
+// Обновление из GitHub без .git: дерево файлов из API, raw-скачивание,
+// SHA-1, проверка JS/JSON и откат — общий модуль plugins/plugin-update.
 RadioForMe.prototype.updateNow = function () {
 	const self = this;
-	const cp = require('child_process');
-	const rawBase = 'https://raw.githubusercontent.com/RAV62/volumio-radio-for-me/';
-	const run = function (cmd, cb) {
-		try {
-			cp.exec(cmd, { cwd: __dirname, timeout: 60000 }, function (err, so, se) {
-				cb(err, String(so || ''), String(se || ''));
-			});
-		} catch (e) { cb(e, '', ''); }
-	};
-	self.updRemote(function (base, branch) {
-		const urls = [];
-		const bases = base ? [base, rawBase] : [rawBase];
-		const brs = branch ? [branch, 'master', 'main'] : ['master', 'main'];
-		bases.forEach(function (bb) {
-			brs.forEach(function (bb2) {
-				const u = bb + bb2 + '/package.json';
-				if (urls.indexOf(u) === -1) urls.push(u);
-			});
-		});
-		let idx = 0;
-		function finishUpd(errA) {
-			if (errA) {
-				self.toast('error', tStr('Обновление не удалось: файлы кода не заменились. Попробуйте обновить через SSH (см. README)'));
-				return;
-			}
-			let nv = '';
-			try { nv = 'v' + String(JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version).replace(/^v/i, ''); } catch (e) {}
-			// v2.0.53: тост до рестарта — после него процесс умрёт и UI его не увидит;
-			// памятка о *.bak уходит в журнал, чтобы не перегружать тост
-			if (nv) self.toast('success', tStr('Обновлено до ') + nv + tStr('. Volumio перезапустится автоматически через несколько секунд'));
-			else self.toast('success', tStr('Файлы кода обновлены. Volumio перезапустится автоматически через несколько секунд'));
-			self.logger.info('[radio-for-me] обновление с GitHub применено: ' + nv + ' (примечание: прежние файлы кода сохранены в *.bak)');
-			// v2.0.53: рестарт по окончании обновления — тот же путь, что и
-			// «Обслуживание → Перезапуск» (sudo systemctl restart volumio);
-			// только при реальном обновлении, при отказе — подсказка вручную
-			setTimeout(function () {
-				require('child_process').exec('sudo systemctl restart volumio', function (eR) {
-					if (eR) {
-						self.logger.error('[radio-for-me] автоперезапуск после обновления не удался: ' + (eR && eR.message ? eR.message : eR));
-						self.toast('error', tStr('Обновление применено, но перезапустить Volumio автоматически не удалось. Перезапустите вручную в секции «Обслуживание»'));
-					}
-				});
-			}, 3000);
+	self._updater.update(function (err, result) {
+		if (err) {
+			self.logger.error('[radio-for-me] обновление не удалось: ' + (err.message || err));
+			self.toast('error', tStr('Обновление не удалось: файлы кода не заменились. Попробуйте обновить через SSH (см. README)'));
+			return;
 		}
-		const attempt = function () {
-			if (idx >= urls.length) {
-				self.toast('error', tStr('Обновление не удалось: GitHub недоступен. Попробуйте позже или обновите через SSH (см. README)'));
-				return;
-			}
-			const u = urls[idx];
-			idx++;
-			self.fetchText(u, function (err, txt) {
-				if (err) return attempt();
-				let pkg = null;
-				try { pkg = JSON.parse(txt); } catch (eP) {}
-				if (!pkg || !pkg.version) return attempt();
-				const gv = 'v' + String(pkg.version).replace(/^v/i, '');
-				const gd = pkg.releaseDate ? tStr(' от ') + String(pkg.releaseDate).split('-').reverse().join('.') : '';
-				if (vcmp(gv, PLUGIN_VERSION) <= 0) {
-					self.toast('info', tStr('На GitHub ') + gv + gd + tStr(', а локально ') + PLUGIN_VERSION + tStr(' — обновление не требуется'));
-					return;
-				}
-				run('git fetch origin', function (errF) {
-					if (errF) {
-						self.toast('error', tStr('Обновление не удалось: GitHub недоступен. Попробуйте позже или обновите через SSH (см. README)'));
-						return;
-					}
-					// v2.0.7: .bak-копии файлов кода перед заменой (откат — командой cp)
-					['index.js', 'lang-en.js', 'package.json', 'README.md', '.gitignore', 'UIConfig.json', 'manifest.json', 'archive-manifest.json', 'patches/patch_editfix.py'].forEach(function (f) {
-						try { fs.copyFileSync(path.join(__dirname, f), path.join(__dirname, f + '.bak')); } catch (e) {}
-					});
-					const apply = function (br, cbA) {
-						run('git checkout origin/' + br + ' -- index.js lang-en.js package.json README.md .gitignore UIConfig.json manifest.json archive-manifest.json patches/patch_editfix.py', function (errC) {
-							if (errC) {
-								run('git checkout origin/' + br + ' -- index.js lang-en.js package.json', function (errC2) {
-									cbA(errC2);
-								});
-								return;
-							}
-							cbA(null);
-						});
-					};
-					if (branch) return apply(branch, finishUpd);
-					run('git rev-parse --abbrev-ref origin/HEAD', function (errH, soH) {
-						const rb = String(soH || '').trim().replace(/^origin\//, '');
-						if (errH || !rb) {
-							self.toast('error', tStr('Обновление не удалось: не удалось определить ветку репозитория. Обновите через SSH (см. README)'));
-							return;
-						}
-						apply(rb, finishUpd);
-					});
-				});
-			});
-		};
-		attempt();
+		if (!result.updated) {
+			self.toast('success', tStr('Все файлы актуальны: установлена ') + PLUGIN_VERSION);
+			return;
+		}
+		const nv = 'v' + String(result.version || '0.0.0').replace(/^v/i, '');
+		self.toast('success', tStr('Обновлено до ') + nv + tStr('. Volumio перезапустится автоматически через несколько секунд'));
+		self.logger.info('[radio-for-me] обновление с GitHub применено: ' + nv + ' (файлов: ' + result.written + ')');
 	});
 };
 

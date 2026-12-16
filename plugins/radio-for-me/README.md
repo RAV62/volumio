@@ -3,7 +3,7 @@
 Плагин для Volumio 3: категории и логотипы поверх нативных «Мои веб-радио» /
 My Web Radio, импорт станций, автопроверка живости, экспорт и восстановление.
 
-Версия: v2.0.64 (2026-12-16). Язык интерфейса: русский / English.
+Версия: v2.0.65 (2026-12-16). Язык интерфейса: русский / English.
 
 ---
 
@@ -82,10 +82,10 @@ My Web Radio, импорт станций, автопроверка живост
 может остановиться на правах.
 
     cd /home/volumio
-    git clone https://github.com/RAV62/volumio-radio-for-me.git
-    cd /home/volumio/volumio-radio-for-me
-    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
-    sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
+    git clone https://github.com/RAV62/volumio.git
+    cd /home/volumio/volumio/plugins/radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
+    sudo chmod -R u+rwX /home/volumio/volumio/plugins/radio-for-me
 
 В клоне уже лежит рабочий стартовый набор с Raspberry Pi: `stations.json`
 (категории «Новости», «Lossless», «Эфирное», «ИЗОЛЯТОР» и 69 привязок
@@ -99,7 +99,7 @@ My Web Radio, импорт станций, автопроверка живост
 sudo**. С путём в аргументе (`volumio plugin install /path/to/folder`) установщик
 ответит «No package found». Сам установщик использует sudo там, где это нужно.
 
-    cd /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
     volumio plugin install
 
 На вопрос `Do you want to install this plugin anyway?` ответьте `Yes`.
@@ -125,7 +125,7 @@ sudo**. С путём в аргументе (`volumio plugin install /path/to/fo
 
 **7. Проверить установку.**
 
-    cd /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
     node --check index.js && echo OK
     grep -o "v2\.[0-9.]*" index.js | head -1
     ls -ld /data/plugins/music_service/radio-for-me
@@ -147,8 +147,8 @@ sudo**. С путём в аргументе (`volumio plugin install /path/to/fo
 
 Обновление клона и установленного плагина:
 
-    cd /home/volumio/volumio-radio-for-me
-    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
     git fetch --tags
     git pull --ff-only
     volumio plugin update
@@ -168,15 +168,15 @@ sudo**. С путём в аргументе (`volumio plugin install /path/to/fo
 `sudo`, клон и сборочные файлы могли стать root-овскими. Исправьте владельца
 и удалите только сборочные артефакты:
 
-    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
-    sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
+    sudo chmod -R u+rwX /home/volumio/volumio/plugins/radio-for-me
     sudo rm -rf /tmp/plugins /data/temp/downloaded_plugin
     sudo rm -f /tmp/installog
     sudo chown -R volumio:volumio /data/plugins/music_service/radio-for-me
 
 Затем повторите установку штатно, без sudo:
 
-    cd /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
     volumio plugin install
 
 **Ошибка `/bin/mv: target '/tmp/plugins/radio-for-me.zip': No such file or
@@ -186,7 +186,7 @@ directory`.** В корне клона больше одного `*.zip` — о�
 втором архиве. Начиная с v2.0.57 архив не хранится в git; удалите временные
 файлы и повторите установку:
 
-    cd /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
     git fetch --tags
     git pull --ff-only
     rm -f *.zip
@@ -323,10 +323,10 @@ Clone as `volumio`: the Volumio installer packages the plugin and runs
 permissions.
 
     cd /home/volumio
-    git clone https://github.com/RAV62/volumio-radio-for-me.git
-    cd /home/volumio/volumio-radio-for-me
-    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
-    sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
+    git clone https://github.com/RAV62/volumio.git
+    cd /home/volumio/volumio/plugins/radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
+    sudo chmod -R u+rwX /home/volumio/volumio/plugins/radio-for-me
 
 The clone already contains the working starter set from the Raspberry Pi:
 `stations.json` (categories "Новости", "Lossless", "Эфирное", "ИЗОЛЯТОР" and
@@ -341,7 +341,7 @@ and **without sudo**. With a path argument (`volumio plugin install
 /path/to/folder`) the installer answers "No package found". The installer itself
 uses sudo where needed.
 
-    cd /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
     volumio plugin install
 
 Answer `Yes` to `Do you want to install this plugin anyway?`.
@@ -366,7 +366,7 @@ logos from the starter set are already in place.
 
 **7. Verify the installation.**
 
-    cd /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
     node --check index.js && echo OK
     grep -o "v2\.[0-9.]*" index.js | head -1
     ls -ld /data/plugins/music_service/radio-for-me
@@ -388,8 +388,8 @@ with the repository starter set.
 
 Update the clone and the installed plugin:
 
-    cd /home/volumio/volumio-radio-for-me
-    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
     git fetch --tags
     git pull --ff-only
     volumio plugin update
@@ -409,15 +409,15 @@ described above.
 `sudo`, the clone and build artifacts may be root-owned. Fix ownership and remove
 only build artifacts:
 
-    sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
-    sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
+    sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
+    sudo chmod -R u+rwX /home/volumio/volumio/plugins/radio-for-me
     sudo rm -rf /tmp/plugins /data/temp/downloaded_plugin
     sudo rm -f /tmp/installog
     sudo chown -R volumio:volumio /data/plugins/music_service/radio-for-me
 
 Then repeat the installation without sudo:
 
-    cd /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
     volumio plugin install
 
 **Error `/bin/mv: target '/tmp/plugins/radio-for-me.zip': No such file or
@@ -427,7 +427,7 @@ install. The stock installer moves all top-level ZIPs with one command and
 fails when a second archive is present. Since v2.0.57 the backup archive is not
 stored in git; remove temporary files and retry:
 
-    cd /home/volumio/volumio-radio-for-me
+    cd /home/volumio/volumio/plugins/radio-for-me
     git fetch --tags
     git pull --ff-only
     rm -f *.zip
@@ -489,6 +489,7 @@ in two places.
 
 ## Version history (кратко)
 
+- **v2.0.65** — обновление через общий модуль `plugin-update` (монорепо `RAV62/volumio`): дерево GitHub и raw без `.git`, SHA-1, проверка JS/JSON, `.bak` и откат; данные и логотипы не перезаписываются; ссылки и install-команды переведены на `plugins/radio-for-me`
 - **v2.0.64** — патч интерфейса плейлистов: выключатель сам скачивает
   скрипт, если его нет, ставит/снимает патч (без `sudo python3` — через
   временное открытие прав и `sudo chmod`), автоматически перезапускает

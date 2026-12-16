@@ -289,6 +289,8 @@ module.exports = {
 'Обновление не удалось: GitHub недоступен. Попробуйте позже или обновите через SSH (см. README)': 'Update failed: GitHub is unreachable. Try again later or update via SSH (see README)',
 'Обновление не удалось: файлы кода не заменились. Попробуйте обновить через SSH (см. README)': 'Update failed: code files were not replaced. Try updating via SSH (see README)',
 'Обновления проверить не удалось: GitHub недоступен или плагин установлен не из git': 'Could not check for updates: GitHub is unreachable or the plugin was not installed from git',
+'Обновления проверить не удалось: GitHub недоступен': 'Could not check for updates: GitHub is unreachable',
+'Все файлы актуальны: установлена ': 'All files are up to date: installed ',
 'Дата релиза': 'Release date',
 'На GitHub ': 'On GitHub ',
 'Обновление из GitHub заменяет только файлы кода: станции, категории, логотипы и настройки не затрагиваются. «Проверить обновления» показывает обе версии — локальную и на GitHub с датой релиза, «Обновить» — сохраняет прежние файлы кода в .bak-копии и заменяет файлы кода; затем перезапустите Volumio в секции «Обслуживание».' : 'The GitHub update replaces only code files: stations, categories, logos and settings are not touched. "Check for updates" shows both versions — local and GitHub with the release date; "Update" saves the previous code files as .bak copies and replaces the code files; then restart Volumio in the Maintenance section.',
