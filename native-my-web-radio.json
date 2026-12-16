@@ -111,7 +111,7 @@
     "service": "webradio",
     "name": "Frequence 3 — поп-рок (FLAC, Франция)",
     "title": "Frequence 3 — поп-рок (FLAC, Франция)",
-    "uri": "https://frequence3.net-radio.fr/frequence3.flac"
+    "uri": "http://hd.stream.frequence3.net/frequence3.flac"
   },
   {
     "service": "webradio",
@@ -333,38 +333,12 @@
   },
   {
     "service": "webradio",
-    "name": "Radio Club 80 — Euro FLAC (евро-хиты 80–90-х, FLAC 96 kHz)",
-    "title": "Radio Club 80 — Euro FLAC (евро-хиты 80–90-х, FLAC 96 kHz)",
-    "uri": "https://stream.radioclub80.cl:8032/stream.euro80flac"
+    "name": "Naim Radio",
+    "uri": "http://mscp3.live-streams.nl:8360/flac.flac"
   },
   {
     "service": "webradio",
-    "name": "Radio Club 80 — Retro FLAC 192 kHz (ретро 80-х, hi-res FLAC)",
-    "title": "Radio Club 80 — Retro FLAC 192 kHz (ретро 80-х, hi-res FLAC)",
-    "uri": "https://stream.radioclub80.cl:8022/retro80.flac24"
-  },
-  {
-    "service": "webradio",
-    "name": "Radio Club 80 — Best Classic Rock FLAC (классик-рок, CD-качество)",
-    "title": "Radio Club 80 — Best Classic Rock FLAC (классик-рок, CD-качество)",
-    "uri": "http://stream.radioclub80.cl:9040/live.flac"
-  },
-  {
-    "service": "webradio",
-    "name": "Radio Club 80 — Ballads FLAC (медленные баллады, FLAC)",
-    "title": "Radio Club 80 — Ballads FLAC (медленные баллады, FLAC)",
-    "uri": "https://stream.radioclub80.cl:8042/baladas80.flac"
-  },
-  {
-    "service": "webradio",
-    "name": "Radio Club 80 — Classic FLAC (классика 70–80-х, FLAC + метаданные)",
-    "title": "Radio Club 80 — Classic FLAC (классика 70–80-х, FLAC + метаданные)",
-    "uri": "https://stream.radioclub80.cl:8002/clasicos80.flac"
-  },
-  {
-    "service": "webradio",
-    "name": "Radio Club 80 — Trance FLAC (транс 80–90-х, FLAC + метаданные)",
-    "title": "Radio Club 80 — Trance FLAC (транс 80–90-х, FLAC + метаданные)",
-    "uri": "https://stream.radioclub80.cl:8052/trance80.flac"
+    "name": "PureClassix Radio",
+    "uri": "https://mscp4.live-streams.nl:8142/lounge.ogg"
   }
 ]

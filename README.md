@@ -3,7 +3,7 @@
 Плагин для Volumio 3: категории и логотипы поверх нативных «Мои веб-радио» /
 My Web Radio, импорт станций, автопроверка живости, экспорт и восстановление.
 
-Версия: v2.0.58 (2026-12-16). Язык интерфейса: русский / English.
+Версия: v2.0.59 (2026-12-16). Язык интерфейса: русский / English.
 
 ---
 
@@ -83,10 +83,11 @@ My Web Radio, импорт станций, автопроверка живост
     sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
     sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
 
-В клоне уже лежит полный стартовый набор: `stations.json` (69 станций и
-категории), `stations-data.json`, `native-my-web-radio.json`, `spb.json` и
-все файлы `images/`, включая все 67 логотипов, привязанных к станциям.
-Отдельно запускать `install.sh` не нужно.
+В клоне уже лежит рабочий стартовый набор с Raspberry Pi: `stations.json`
+(категории «Новости», «Lossless», «Эфирное», «ИЗОЛЯТОР» и 69 привязок
+логотипов), `stations-data.json` (63 записи), `native-my-web-radio.json`
+(58 активных станций), `spb.json` и все 75 файлов `images/`. Все
+привязанные логотипы присутствуют. Отдельно запускать `install.sh` не нужно.
 
 **5. Установить плагин штатной командой.**
 
@@ -127,7 +128,7 @@ sudo**. С путём в аргументе (`volumio plugin install /path/to/fo
     ls /data/plugins/music_service/radio-for-me/images | wc -l
 
 Последняя команда должна показать число файлов в `images/` (в текущем
-стартовом наборе — 73, включая служебные картинки).
+стартовом наборе — 75, включая служебные картинки).
 
 ### Обновление плагина
 
@@ -209,11 +210,12 @@ directory`.** В корне клона больше одного `*.zip` — о�
 
 ### Состав репозитория
 
-В репозитории — код и полный стартовый набор: `stations.json` (69 станций
-и категории), `stations-data.json`, `native-my-web-radio.json`, `spb.json`
-и все файлы `images/` (73 изображения). Начиная с 2.0.50 данные —
-официальный стартовый набор: отслеживаются гитом и подхватываются при первой
-установке сами.
+В репозитории — код и рабочий стартовый набор: `stations.json`
+(категории «Новости», «Lossless», «Эфирное», «ИЗОЛЯТОР» и привязки
+логотипов), `stations-data.json` (63 записи), `native-my-web-radio.json`
+(58 активных станций), `spb.json` и все 75 файлов `images/`. Начиная с 2.0.50
+данные — официальный стартовый набор: отслеживаются гитом и подхватываются
+при первой установке сами.
 
 `radio-images-backup.zip` в git не хранится: штатный установщик Volumio
 упаковывает все файлы плагина, а затем переносит `*.zip` из корня в
@@ -318,10 +320,11 @@ permissions.
     sudo chown -R volumio:volumio /home/volumio/volumio-radio-for-me
     sudo chmod -R u+rwX /home/volumio/volumio-radio-for-me
 
-The clone already contains the full starter set: `stations.json` (69 stations
-and categories), `stations-data.json`, `native-my-web-radio.json`, `spb.json`
-and every file in `images/`, including all 67 logos bound to stations. Do not
-run `install.sh` separately.
+The clone already contains the working starter set from the Raspberry Pi:
+`stations.json` (categories "Новости", "Lossless", "Эфирное", "ИЗОЛЯТОР" and
+69 logo bindings), `stations-data.json` (63 records), `native-my-web-radio.json`
+(58 active stations), `spb.json` and all 75 files in `images/`. All bound logos
+are present. Do not run `install.sh` separately.
 
 **5. Install with the stock command.**
 
@@ -361,7 +364,7 @@ logos from the starter set are already in place.
     ls -ld /data/plugins/music_service/radio-for-me
     ls /data/plugins/music_service/radio-for-me/images | wc -l
 
-The last command shows the number of files in `images/` (73 in the current
+The last command shows the number of files in `images/` (75 in the current
 starter set, including service images).
 
 ### Updating the plugin
@@ -443,11 +446,12 @@ installed, use the stock uninstall in the web UI.
 
 ### Repository contents
 
-The repository holds the code and the full seed set: `stations.json` (69
-stations and categories), `stations-data.json`, `native-my-web-radio.json`,
-`spb.json` and every file in `images/` (73 images). Since 2.0.50 the data is an
-official seed set: it is tracked by git and picked up automatically at the
-first install.
+The repository holds the code and the working seed set: `stations.json`
+(categories "Новости", "Lossless", "Эфирное", "ИЗОЛЯТОР" and logo bindings),
+`stations-data.json` (63 records), `native-my-web-radio.json` (58 active
+stations), `spb.json` and every file in `images/` (75 images). Since 2.0.50
+the data is an official seed set: it is tracked by git and picked up
+automatically at the first install.
 
 `radio-images-backup.zip` is not stored in git: the stock Volumio installer
 packages every plugin file and then moves `*.zip` from the plugin root to
@@ -477,6 +481,11 @@ in two places.
 
 ## Version history (кратко)
 
+- **v2.0.59** — стартовый набор синхронизирован с рабочей Raspberry Pi:
+  58 активных станций, 63 записи `stations-data.json`, категории «Новости»,
+  «Lossless», «Эфирное», «ИЗОЛЯТОР», все 75 файлов `images/` и все
+  привязанные логотипы. Миграция категорий из 2.0.58 для стартового набора
+  отменена — возвращена рабочая схема устройства
 - **v2.0.58** — миграция категорий стартового набора: `config.json` теперь
   использует актуальные ID категорий, старые `Lossless`/`Эфирное`/`Новости`
   больше не оставляют станции вне видимых папок; `FLAC Radio` заменил
