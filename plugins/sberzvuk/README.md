@@ -352,9 +352,9 @@ sudo find /data/plugins/music_service/zvuk -name '*.bak' -delete
   они не пересобирались заново;
 - `radio_catalog.json` — кэш списка радиостанций.
 
-Если планируете обновляться командой `volumio plugin update`, исходный клон
-`/home/volumio/volumio/plugins/sberzvuk` лучше оставить; при обновлении кнопкой в настройках он
-не нужен.
+Если планируете обновляться командой `volumio plugin update`, клон
+монорепозитория `/home/volumio/volumio` лучше оставить; при обновлении кнопкой
+в настройках он не нужен.
 
 ## Репозиторий
 

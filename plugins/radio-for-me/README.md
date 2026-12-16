@@ -155,9 +155,10 @@ sudo**. С путём в аргументе (`volumio plugin install /path/to/fo
     volumio vrestart
 
 `git` и `volumio plugin update` запускайте **без sudo**; `sudo` нужен только
-для исправления владельца каталогов. Кнопка обновления в настройках плагина
-требует git-репозиторий внутри папки установленного плагина; при штатной
-установке из клона надёжный путь — `volumio plugin update` из этой инструкции.
+для исправления владельца каталогов. Кнопка «Обновить» в настройках плагина
+теперь работает и без `.git`: список файлов и SHA-1 берутся из GitHub, данные
+и логотипы она не перезаписывает. Обновление из клона командой
+`volumio plugin update` по-прежнему доступно.
 
 ### Если установка не проходит
 
@@ -396,9 +397,9 @@ Update the clone and the installed plugin:
     volumio vrestart
 
 Run `git` and `volumio plugin update` **without sudo**; `sudo` is only needed to
-fix directory ownership. The update button in plugin settings requires a git
-repository inside the installed plugin folder; with the stock installation from
-a clone, `volumio plugin update` is the reliable path described here.
+fix directory ownership. The "Update" button now works without `.git`: the file
+list and SHA-1 come from GitHub, and user data/logos are not overwritten.
+Updating a clone with `volumio plugin update` remains available.
 
 ### If installation fails
 
