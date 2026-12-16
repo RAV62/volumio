@@ -175,7 +175,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.61'; // v2.0.61: ручной ИЗОЛЯТОР возвращает прежнюю категорию; config.json не затирается импортом/экспортом
+const PLUGIN_VERSION = 'v2.0.62'; // v2.0.62: migrateSeed не перезаписывает список при сбое нативного API
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -2690,21 +2690,46 @@ RadioForMe.prototype.handleBrowseUri = function (curUri) {
 };
 
 // Единый источник правды — нативное хранилище «Мои веб-радио»
-RadioForMe.prototype.getNativeStations = function () {
+// Строгий вариант: ошибка нативного API не превращается в пустой список.
+// Нужен там, где пустой ответ означает разрешение перезаписать список
+// (migrateSeed), чтобы временный сбой не затёр «Мои веб-радио».
+RadioForMe.prototype.getNativeStationsStrict = function () {
 	const self = this;
 	const defer = libQ.defer();
 	try {
-		self.commandRouter.playListManager.getMyWebRadioContent().then(function (data) {
-			// v2.0.4: узнаём имена нативного списка — они не должны попадать в журнал
+		const p = self.commandRouter.playListManager.getMyWebRadioContent();
+		if (!p || typeof p.then !== 'function') {
+			defer.reject(new Error('getMyWebRadioContent did not return a promise'));
+			return defer.promise;
+		}
+		p.then(function (data) {
+			if (!Array.isArray(data)) {
+				defer.reject(new Error('getMyWebRadioContent returned a non-array'));
+				return;
+			}
 			try { tStr.learnKnownNames(data); } catch (e) {}
-			defer.resolve(Array.isArray(data) ? data : []);
+			defer.resolve(data);
 		}).fail(function (e) {
 			self.logger.error('[radio-for-me] getMyWebRadioContent: ' + e);
-			defer.resolve([]);
+			defer.reject(e);
 		});
 	} catch (e) {
-		defer.resolve([]);
+		try { self.logger.error('[radio-for-me] getMyWebRadioContent: ' + e.message); } catch (e2) {}
+		defer.reject(e);
 	}
+	return defer.promise;
+};
+
+// Обычный вариант для интерфейса: при сбое API показываем пустой список,
+// но migrateSeed использует строгий вариант и не перезаписывает данные.
+RadioForMe.prototype.getNativeStations = function () {
+	const self = this;
+	const defer = libQ.defer();
+	self.getNativeStationsStrict().then(function (data) {
+		defer.resolve(data);
+	}).fail(function () {
+		defer.resolve([]);
+	});
 	return defer.promise;
 };
 
@@ -2800,7 +2825,7 @@ RadioForMe.prototype.saveNativeSnapshot = function () {
 // из папки плагина (все станции разом), затем прежний посев из stations.json
 RadioForMe.prototype.migrateSeed = function () {
 	const self = this;
-	return this.getNativeStations().then(function (native) {
+	return this.getNativeStationsStrict().then(function (native) {
 		if (native.length) { self.saveNativeSnapshot(); return libQ.resolve(); }
 		// снимок нативного списка из папки плагина
 		try {
@@ -2827,7 +2852,8 @@ RadioForMe.prototype.migrateSeed = function () {
 		});
 		self.logger.info('[radio-for-me] перенесено в «Мои веб-радио»: ' + seed.length);
 		return chain.then(function () { self.saveNativeSnapshot(); });
-	}).fail(function () {
+	}).fail(function (e) {
+		try { self.logger.warn('[radio-for-me] migrateSeed: нативный список недоступен — пересев отменён (' + (e && e.message ? e.message : e) + ')'); } catch (e2) {}
 		return libQ.resolve();
 	});
 };
