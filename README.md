@@ -23,9 +23,12 @@ scripts/
 
 ```bash
 cd /home/volumio
-curl -fL -o radio-for-me.zip \
-  https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip
-unzip -q -o radio-for-me.zip
+python3 - <<'PY'
+import urllib.request, zipfile
+url = "https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip"
+urllib.request.urlretrieve(url, "radio-for-me.zip")
+zipfile.ZipFile("radio-for-me.zip").extractall(".")
+PY
 cd radio-for-me
 volumio plugin install
 ```
@@ -34,17 +37,20 @@ volumio plugin install
 
 ```bash
 cd /home/volumio
-curl -fL -o sberzvuk.zip \
-  https://github.com/RAV62/volumio/releases/download/sberzvuk-latest/sberzvuk.zip
-unzip -q -o sberzvuk.zip
+python3 - <<'PY'
+import urllib.request, zipfile
+url = "https://github.com/RAV62/volumio/releases/download/sberzvuk-latest/sberzvuk.zip"
+urllib.request.urlretrieve(url, "sberzvuk.zip")
+zipfile.ZipFile("sberzvuk.zip").extractall(".")
+PY
 cd sberzvuk
 volumio plugin install
 ```
 
 `volumio plugin install` запускайте из папки плагина, без аргумента и без
-`sudo`. Если `curl` или `unzip` недоступны, скачайте архив в браузере со
-страницы Releases. Архив с суффиксом `-latest` всегда содержит последнюю
-версию; рядом есть версионные релизы. Подробности и обновление — в README
+`sudo`. Скрипт использует только `python3`, который есть в Volumio; `unzip`
+не требуется. Архив с суффиксом `-latest` всегда содержит последнюю версию;
+рядом есть версионные релизы. Подробности и обновление — в README
 соответствующего плагина.
 
 ### Для разработки

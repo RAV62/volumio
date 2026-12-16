@@ -81,13 +81,16 @@ My Web Radio, импорт станций, автопроверка живост
 плагин из GitHub Releases:
 
     cd /home/volumio
-    curl -fL -o radio-for-me.zip \
-      https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip
-    unzip -q -o radio-for-me.zip
+    python3 - <<'PY'
+    import urllib.request, zipfile
+    url = "https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip"
+    urllib.request.urlretrieve(url, "radio-for-me.zip")
+    zipfile.ZipFile("radio-for-me.zip").extractall(".")
+    PY
     cd radio-for-me
 
-Если `curl` или `unzip` недоступны, скачайте ZIP в браузере со страницы
-Releases. В архиве уже лежит рабочий стартовый набор с Raspberry Pi: `stations.json`
+Скрипт использует только `python3`, который есть в Volumio; `unzip` не
+требуется. В архиве уже лежит рабочий стартовый набор с Raspberry Pi: `stations.json`
 (категории «Новости», «Lossless», «Эфирное», «ИЗОЛЯТОР» и 69 привязок
 логотипов), `stations-data.json` (63 записи), `native-my-web-radio.json`
 (58 активных станций), `spb.json` и все 75 файлов `images/`. Все
@@ -327,13 +330,16 @@ There is no need to clone the monorepo for installation — download only this
 plugin from GitHub Releases:
 
     cd /home/volumio
-    curl -fL -o radio-for-me.zip \
-      https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip
-    unzip -q -o radio-for-me.zip
+    python3 - <<'PY'
+    import urllib.request, zipfile
+    url = "https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip"
+    urllib.request.urlretrieve(url, "radio-for-me.zip")
+    zipfile.ZipFile("radio-for-me.zip").extractall(".")
+    PY
     cd radio-for-me
 
-If `curl` or `unzip` is unavailable, download the ZIP in a browser from the
-Releases page. The archive already contains the working starter set from the
+The script uses only `python3`, which is present in Volumio; `unzip` is not
+required. The archive already contains the working starter set from the
 Raspberry Pi:
 `stations.json` (categories "Новости", "Lossless", "Эфирное", "ИЗОЛЯТОР" and
 69 logo bindings), `stations-data.json` (63 records), `native-my-web-radio.json`
