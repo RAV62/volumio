@@ -176,7 +176,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.67'; // v2.0.67: перевод тоста обновления
+const PLUGIN_VERSION = 'v2.0.68'; // v2.0.68: проверка живости и защита ZIP-восстановления
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -4552,7 +4552,7 @@ function readZipManifestFile(fullPath) {
     let fd = null;
     try {
         const size = fs.statSync(fullPath).size;
-        if (size < 200) return null;
+        if (size < 200 || size > MAX_ZIP_FILE_BYTES) return null;
         fd = fs.openSync(fullPath, 'r');
         const tailLen = Math.min(size, 65557);
         const tail = Buffer.alloc(tailLen);
@@ -4578,6 +4578,9 @@ function readZipManifestFile(fullPath) {
             const lho = cd.readUInt32LE(pos + 42);
             const name = cd.toString('utf8', pos + 46, pos + 46 + nameLen);
             if (name === 'manifest.json') {
+                const crc = cd.readUInt32LE(pos + 16);
+                const uncompSize = cd.readUInt32LE(pos + 24);
+                if (compSize > MAX_ZIP_MANIFEST_BYTES || uncompSize > MAX_ZIP_MANIFEST_BYTES) return null;
                 const lh = Buffer.alloc(30);
                 fs.readSync(fd, lh, 0, 30, lho);
                 if (lh.readUInt32LE(0) !== 0x04034b50) return null;
@@ -4586,8 +4589,11 @@ function readZipManifestFile(fullPath) {
                 if (compSize > 0) fs.readSync(fd, data, 0, compSize, dataOff);
                 let raw = data;
                 if (method === 8) {
-                    try { raw = zlib.inflateRawSync(data); } catch (eI) { return null; }
+                    try {
+                        raw = zlib.inflateRawSync(data, { maxOutputLength: MAX_ZIP_MANIFEST_BYTES });
+                    } catch (eI) { return null; }
                 } else if (method !== 0) return null;
+                if (raw.length !== uncompSize || crc32(raw) !== (crc >>> 0)) return null;
                 try {
                     const man = JSON.parse(raw.toString('utf8'));
                     if (man && man.format === 'radio-for-me-archive') {
@@ -4806,6 +4812,14 @@ RadioForMe.prototype.restoreLibrary = function (payload) {
 RadioForMe.prototype.doRestore = function (zipPath, pngNote) {
 	const self = this;
 	try {
+		let zst = null;
+		try { zst = fs.statSync(zipPath); } catch (eStat) {}
+		if (zst && zst.size > MAX_ZIP_FILE_BYTES) {
+			self.commandRouter.pushToastMessage('error', tStr('Восстановление'),
+				tStr('Архив слишком большой — восстановление отменено') +
+				tStr(' (максимум ') + Math.round(MAX_ZIP_FILE_BYTES / 1024 / 1024) + tStr(' МБ)'), null, 86400000);
+			return;
+		}
 		const buf = fs.readFileSync(zipPath);
 		const entries = readZipEntries(buf);
 		if (!entries || !entries.length) {
@@ -4985,6 +4999,12 @@ function createImagesArchive(cfgPath) {
 
 // Минимальный корректный ZIP (метод store, без сжатия): локальные заголовки,
 // центральный каталог и EOCD. PNG и так сжаты, повторное сжатие ничего не даст.
+const MAX_ZIP_FILE_BYTES = 64 * 1024 * 1024;
+const MAX_ZIP_ENTRIES = 4096;
+const MAX_ZIP_ENTRY_UNCOMPRESSED = 16 * 1024 * 1024;
+const MAX_ZIP_TOTAL_UNCOMPRESSED = 64 * 1024 * 1024;
+const MAX_ZIP_MANIFEST_BYTES = 1024 * 1024;
+
 let crcTable = null;
 
 function crc32(buf) {
@@ -5064,6 +5084,7 @@ function makeZip(files) {
 // Читатель нашего ZIP: находит EOCD с конца файла, идёт по центральному
 // каталогу и вынимает данные каждой записи (метод store — без распаковки).
 function readZipEntries(buf) {
+	if (!buf || buf.length < 22 || buf.length > MAX_ZIP_FILE_BYTES) return null;
 	let eocd = -1;
 	const from = Math.max(0, buf.length - 65557);
 	for (let i = buf.length - 22; i >= from; i--) {
@@ -5072,41 +5093,59 @@ function readZipEntries(buf) {
 	if (eocd === -1) return null;
 
 	const count = buf.readUInt16LE(eocd + 10);
-	if (count < 1) return null;
+	if (count < 1 || count > MAX_ZIP_ENTRIES) return null;
 
 	let p = buf.readUInt32LE(eocd + 16);
 	const entries = [];
+	let totalUncompressed = 0;
 	for (let i = 0; i < count; i++) {
 		if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) return null;
+		const flags = buf.readUInt16LE(p + 8);
 		const method = buf.readUInt16LE(p + 10);
+		const crc = buf.readUInt32LE(p + 16);
 		const compSize = buf.readUInt32LE(p + 20);
+		const uncompSize = buf.readUInt32LE(p + 24);
 		const nameLen = buf.readUInt16LE(p + 28);
 		const extraLen = buf.readUInt16LE(p + 30);
 		const commentLen = buf.readUInt16LE(p + 32);
 		const localOff = buf.readUInt32LE(p + 42);
+		const recEnd = p + 46 + nameLen + extraLen + commentLen;
+		if (recEnd > buf.length || nameLen === 0) return null;
+		if (flags & 1) return null; // шифрованные записи не поддерживаем
+		if (uncompSize > MAX_ZIP_ENTRY_UNCOMPRESSED ||
+			totalUncompressed + uncompSize > MAX_ZIP_TOTAL_UNCOMPRESSED) return null;
 		const name = buf.slice(p + 46, p + 46 + nameLen).toString('utf8');
 
 		let data = Buffer.alloc(0);
-		if (localOff + 30 <= buf.length) {
+		let extracted = false;
+		if (method === 0 || method === 8) {
+			if (localOff + 30 > buf.length) return null;
+			if (buf.readUInt32LE(localOff) !== 0x04034b50) return null;
 			const lMethod = buf.readUInt16LE(localOff + 8);
+			if (lMethod !== method) return null;
 			const lNameLen = buf.readUInt16LE(localOff + 26);
 			const lExtraLen = buf.readUInt16LE(localOff + 28);
 			const dataStart = localOff + 30 + lNameLen + lExtraLen;
-			if (dataStart + compSize <= buf.length) {
-				const raw = buf.slice(dataStart, dataStart + compSize);
-				if (lMethod === 0) {
-					data = raw;
-				} else if (lMethod === 8) {
-					// v1.7.7: deflate — ZIP, пересобранный на компьютере, тоже читается
-					try {
-						data = require('zlib').inflateRawSync(raw);
-					} catch (eInfl) { data = Buffer.alloc(0); }
-				}
+			if (dataStart + compSize > buf.length) return null;
+			const raw = buf.slice(dataStart, dataStart + compSize);
+			if (method === 0) {
+				if (compSize !== uncompSize) return null;
+				data = raw;
+			} else {
+				// deflate: ограничиваем распакованный размер, чтобы ZIP-бомба
+				// не съела память до проверки длины
+				try {
+					data = zlib.inflateRawSync(raw, { maxOutputLength: MAX_ZIP_ENTRY_UNCOMPRESSED });
+				} catch (eInfl) { return null; }
 			}
+			if (data.length !== uncompSize) return null;
+			if (crc32(data) !== (crc >>> 0)) return null;
+			totalUncompressed += data.length;
+			extracted = true;
 		}
 		// удачно вынутые данные помечаем как store — doRestore их примет
-		entries.push({ name: name, method: (data.length ? 0 : method), data: data });
-		p += 46 + nameLen + extraLen + commentLen;
+		entries.push({ name: name, method: extracted ? 0 : method, data: data });
+		p = recEnd;
 	}
 	return entries;
 }
@@ -5295,22 +5334,59 @@ function checkStream(uri, cb) {
 
 function follow(uri, depth, cb, ua) {
 	let settled = false;
+	let sniffTimer = null;
 	function finish(ok) {
 		if (settled) return;
 		settled = true;
+		if (sniffTimer) { clearTimeout(sniffTimer); sniffTimer = null; }
 		cb(ok);
+	}
+	function looksLikeHtml(buf) {
+		const s = buf.toString('utf8', 0, Math.min(buf.length, 512)).toLowerCase();
+		return s.indexOf('<html') !== -1 || s.indexOf('<!doctype') !== -1 ||
+			s.indexOf('<head') !== -1 || s.indexOf('<body') !== -1 || s.indexOf('<script') !== -1;
 	}
 	try {
 		const mod = /^https:/i.test(uri) ? https : http;
 		const req = mod.get(uri, { timeout: 8000, headers: { 'User-Agent': ua || 'VolumioRadio/1.0', 'Icy-MetaData': '1' } }, function (res) {
+			res.on('error', function () { finish(false); });
 			const code = res.statusCode || 0;
 			const loc = res.headers.location;
 			if ((code === 301 || code === 302 || code === 307 || code === 308) && loc && depth < 3) {
 				res.resume();
 				return follow(url.resolve(uri, loc), depth + 1, cb, ua);
 			}
-			res.destroy();
-			finish(code === 200 || code === 302);
+			const ct = String(res.headers['content-type'] || '').toLowerCase();
+			const htmlType = /\btext\/html\b|\bapplication\/xhtml\+xml\b/.test(ct);
+			const audioType = /^(audio|video)\//.test(ct) ||
+				/application\/ogg|application\/octet-stream|binary\/octet-stream|mpegurl|audio\/x-scpls/.test(ct);
+			const okCode = code === 200 || code === 206;
+			if (!okCode || htmlType) { finish(false); res.destroy(); return; }
+			if (audioType) { finish(true); res.destroy(); return; }
+
+			// Текстовый или неизвестный Content-Type: смотрим первые байты,
+			// чтобы отсечь HTML-заглушку/CAPTIVE-портал. Если за 3 секунды
+			// данных нет — поток не считается живым.
+			let sniff = Buffer.alloc(0);
+			let sniffDone = false;
+			const sniffFinish = function (ok) {
+				if (sniffDone) return;
+				sniffDone = true;
+				if (sniffTimer) { clearTimeout(sniffTimer); sniffTimer = null; }
+				finish(ok);
+				res.destroy();
+			};
+			sniffTimer = setTimeout(function () { sniffFinish(false); }, 3000);
+			res.on('data', function (c) {
+				if (sniffDone) return;
+				sniff = Buffer.concat([sniff, c]).slice(0, 512);
+				if (looksLikeHtml(sniff)) { sniffFinish(false); return; }
+				if (sniff.length >= 64) sniffFinish(true);
+			});
+			res.on('end', function () {
+				if (sniffDone) return;
+				sniffFinish(sniff.length > 0 && !looksLikeHtml(sniff));
+			});
 		});
 		req.on('timeout', function () { req.destroy(); finish(false); });
 		req.on('error', function () { finish(false); });
