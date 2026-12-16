@@ -21,6 +21,15 @@ cd /home/volumio
 git clone https://github.com/RAV62/volumio.git
 ```
 
+Один клон на все плагины. Если `/home/volumio/volumio` уже существует,
+повторно клонировать его не нужно — обновите существующий клон:
+
+```bash
+cd /home/volumio/volumio
+git fetch --tags
+git pull --ff-only
+```
+
 ### Radio for Me
 
 ```bash

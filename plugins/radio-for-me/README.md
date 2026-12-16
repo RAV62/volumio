@@ -87,6 +87,16 @@ My Web Radio, импорт станций, автопроверка живост
     sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
     sudo chmod -R u+rwX /home/volumio/volumio/plugins/radio-for-me
 
+Если монорепозиторий уже склонирован (например, вы ранее ставили SberZvuk),
+повторно `git clone` не нужен — он ответит `destination path 'volumio' already
+exists`. Обновите существующий клон:
+
+    cd /home/volumio/volumio
+    sudo chown -R volumio:volumio /home/volumio/volumio
+    git fetch --tags
+    git pull --ff-only
+    cd /home/volumio/volumio/plugins/radio-for-me
+
 В клоне уже лежит рабочий стартовый набор с Raspberry Pi: `stations.json`
 (категории «Новости», «Lossless», «Эфирное», «ИЗОЛЯТОР» и 69 привязок
 логотипов), `stations-data.json` (63 записи), `native-my-web-radio.json`
@@ -328,6 +338,16 @@ permissions.
     cd /home/volumio/volumio/plugins/radio-for-me
     sudo chown -R volumio:volumio /home/volumio/volumio/plugins/radio-for-me
     sudo chmod -R u+rwX /home/volumio/volumio/plugins/radio-for-me
+
+If the monorepo is already cloned (for example, SberZvuk was installed earlier),
+do not clone it again — Git will answer `destination path 'volumio' already
+exists`. Update the existing clone instead:
+
+    cd /home/volumio/volumio
+    sudo chown -R volumio:volumio /home/volumio/volumio
+    git fetch --tags
+    git pull --ff-only
+    cd /home/volumio/volumio/plugins/radio-for-me
 
 The clone already contains the working starter set from the Raspberry Pi:
 `stations.json` (categories "Новости", "Lossless", "Эфирное", "ИЗОЛЯТОР" and

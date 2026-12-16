@@ -136,7 +136,7 @@ sudo chown -R volumio:volumio /home/volumio/volumio/plugins/sberzvuk
 sudo chmod -R u+rwX /home/volumio/volumio/plugins/sberzvuk
 ```
 
-Если репозиторий уже склонирован ранее, вместо `git clone` обновите его:
+Если репозиторий уже склонирован ранее (например, для `radio-for-me`), вместо `git clone` обновите его:
 
 ```bash
 cd /home/volumio/volumio/plugins/sberzvuk
