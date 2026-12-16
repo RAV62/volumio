@@ -39,8 +39,10 @@ test('sberzvuk: версии package/README/CHANGELOG согласованы', f
 	const pkg = readJson('plugins/sberzvuk/package.json');
 	const readme = fs.readFileSync(path.join(root, 'plugins/sberzvuk/README.md'), 'utf8');
 	const changelog = fs.readFileSync(path.join(root, 'plugins/sberzvuk/CHANGELOG.md'), 'utf8');
+	const index = fs.readFileSync(path.join(root, 'plugins/sberzvuk/index.js'), 'utf8');
 	assert.ok(readme.indexOf('Стабильная версия: v' + pkg.version) !== -1);
 	assert.ok(changelog.indexOf('## ' + pkg.version) !== -1);
+	assert.ok(index.indexOf('Zvuk.prototype.cleanupUnusedFiles = function') !== -1);
 });
 
 test('Копии plugin-update внутри плагинов синхронизированы', function () {
