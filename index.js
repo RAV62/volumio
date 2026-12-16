@@ -175,7 +175,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.60'; // v2.0.60: Радио Петербург переведено из ИЗОЛЯТОРА в Новости; стартовый набор с малины
+const PLUGIN_VERSION = 'v2.0.61'; // v2.0.61: ручной ИЗОЛЯТОР возвращает прежнюю категорию; config.json не затирается импортом/экспортом
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -399,6 +399,79 @@ RadioForMe.prototype.activeConfigPath = function () {
 		return this.commandRouter.pluginManager.getConfigurationFile(this.context, 'config.json');
 	} catch (e) {
 		return path.join(__dirname, 'config.json');
+	}
+};
+
+// v2.0.61: точечное обновление активного config.json. Раньше импорт/экспорт
+// писали сюда весь self.config, загруженный на старте, и затирали категории,
+// язык и прочие настройки, изменённые после запуска плагина.
+RadioForMe.prototype.mergeConfigValues = function (values) {
+	try {
+		const f = this.activeConfigPath();
+		let cfg = {};
+		try { cfg = JSON.parse(fs.readFileSync(f, 'utf8') || '{}'); } catch (e) {}
+		if (values && typeof values === 'object') {
+			Object.keys(values).forEach(function (k) { cfg[k] = values[k]; });
+		}
+		mirrorWrite(f, JSON.stringify(cfg, null, 2) + '\n');
+		this.config = cfg;
+		return true;
+	} catch (e) {
+		try { this.logger.error('[radio-for-me] mergeConfigValues: ' + e.message); } catch (e2) {}
+		return false;
+	}
+};
+
+// Ключ для запоминания категории, из которой станцию вручную перевели
+// в ИЗОЛЯТОР. Проверка/воспроизведение вернут станцию обратно.
+RadioForMe.prototype.prevCategoryKey = function (uri) {
+	return 'prevcat_' + crypto.createHash('md5').update(String(uri)).digest('hex');
+};
+
+// Снять config-категорию quarantine у ожившей станции. prevcat_* хранит
+// прежнюю категорию (ID), выставленную до ручного перевода в ИЗОЛЯТОР.
+RadioForMe.prototype.reviveConfigCategories = function (uris) {
+	try {
+		const f = this.activeConfigPath();
+		let cfg = {};
+		try { cfg = JSON.parse(fs.readFileSync(f, 'utf8') || '{}'); } catch (e) { return 0; }
+		const data = this.loadData();
+		const cats = Array.isArray(data.categories) ? data.categories : [];
+		const catIdOf = function (v) {
+			const s = String(v || '').trim();
+			if (!s) return '';
+			for (const c of cats) {
+				if (!c) continue;
+				if (String(c.id) === s) return s;
+				if (String(c.label) === s) return String(c.id);
+			}
+			return '';
+		};
+		let changed = 0;
+		const seen = {};
+		(Array.isArray(uris) ? uris : []).forEach(function (raw) {
+			const u = String(raw || '').trim();
+			if (!u) return;
+			if (seen[u]) return;
+			seen[u] = true;
+			const k = this.encodeId(u);
+			const v = String(cfg[k] || '');
+			if (v !== 'quarantine' && v !== QUARANTINE_CAT_ID && v !== QUARANTINE_CAT) return;
+			const pk = this.prevCategoryKey(u);
+			const prev = catIdOf(cfg[pk]);
+			delete cfg[k];
+			delete cfg[pk];
+			if (prev && prev !== 'quarantine' && prev !== QUARANTINE_CAT_ID) cfg[k] = prev;
+			changed++;
+		}, this);
+		if (changed) {
+			mirrorWrite(f, JSON.stringify(cfg, null, 2) + '\n');
+			this.config = cfg;
+		}
+		return changed;
+	} catch (e) {
+		try { this.logger.error('[radio-for-me] reviveConfigCategories: ' + e.message); } catch (e2) {}
+		return 0;
 	}
 };
 
@@ -1374,6 +1447,7 @@ RadioForMe.prototype.categoryComboSave = function (payload) {
 						let cfgChanged = false;
 						Object.keys(cfg).forEach(function (k) {
 							if (cfg[k] === cat.id) { cfg[k] = 'unsorted'; cfgChanged = true; }
+							if (String(k).indexOf('prevcat_') === 0 && (cfg[k] === cat.id || cfg[k] === cat.label)) { delete cfg[k]; cfgChanged = true; }
 						});
 						if (cfgChanged) mirrorWrite(f, JSON.stringify(cfg, null, 2));
 						if (sd.map) {
@@ -1473,14 +1547,36 @@ RadioForMe.prototype.saveCategories = function (data) {
 		});
 		const confirmOn = (data && data.rl_del_confirm !== undefined) ? !!self.plainValue(data.rl_del_confirm) : false;
 		const nowTs = Date.now();
+		const categoryId = function (v) {
+			const s = String(v || '').trim();
+			if (!s) return '';
+			for (const c of (sd.categories || [])) {
+				if (!c) continue;
+				if (String(c.id) === s) return s;
+				if (String(c.label) === s) return String(c.id);
+			}
+			return '';
+		};
 		Object.keys(data).forEach(function (k) {
 			if (String(k).indexOf('cat_') !== 0) return;
 			const enc = String(k); // v1.6.5: полный ключ «cat_<hash>» — совпадает с encodeId(uri)
 			const val = String(self.plainValue(data[k]) || '').trim();
+			const prevKey = 'prevcat_' + enc.slice(4);
 			if (val === '__delete__') {
 				if (typeof sd.pendingDelete[enc] !== 'number') sd.pendingDelete[enc] = nowTs;
 				marked++;
 				return;
+			}
+			if (val === 'quarantine' || val === QUARANTINE_CAT_ID || val === QUARANTINE_CAT) {
+				const oldVal = String(cfg[enc] || '').trim();
+				const oldIsQuarantine = (oldVal === 'quarantine' || oldVal === QUARANTINE_CAT_ID || oldVal === QUARANTINE_CAT);
+				if (!oldIsQuarantine) {
+					const prev = categoryId(oldVal);
+					if (prev && prev !== QUARANTINE_CAT_ID) cfg[prevKey] = prev;
+					else delete cfg[prevKey];
+				}
+			} else {
+				delete cfg[prevKey];
 			}
 			if (sd.pendingDelete[enc]) { delete sd.pendingDelete[enc]; unmarked++; }
 			cfg[k] = self.plainValue(data[k]);
@@ -1548,6 +1644,7 @@ RadioForMe.prototype.purgeStationData = function (uris) {
 		Object.keys(set).forEach(function (u) {
 			const k = self.encodeId(u);
 			if (cfg[k] !== undefined) { delete cfg[k]; cfgChanged = true; }
+			if (cfg[self.prevCategoryKey(u)] !== undefined) { delete cfg[self.prevCategoryKey(u)]; cfgChanged = true; }
 		});
 		if (cfgChanged) mirrorWrite(f, JSON.stringify(cfg, null, 2));
 	} catch (e) {
@@ -2092,6 +2189,10 @@ RadioForMe.prototype.onPlaySuccess = function (uri) {
 				syncLabor(data);
 				if (revived) self.toast('success', 'Станция заиграла — выведена из ИЗОЛЯТОРА в прежнюю категорию');
 			}
+			try {
+				const cfgRevived = self.reviveConfigCategories([uri, rec.uri].concat(Array.isArray(rec.alternates) ? rec.alternates : []));
+				if (cfgRevived) self.logger.info('[radio-for-me] снят ручной ИЗОЛЯТОР в config после запуска станции: ' + cfgRevived);
+			} catch (eCfg) {}
 		} catch (e) {}
 	});
 };
@@ -3425,11 +3526,7 @@ RadioForMe.prototype.savePlaylist = function (data) {
 				const synced = syncLabor(data);
 				if (synced) self.logger.info('[radio-for-me] библиотека синхронизирована: изменений ' + synced);
 
-				self.config.playlist_content = content;
-				self.config.merge_mode = merge;
-				try {
-					mirrorWrite(self.activeConfigPath(), JSON.stringify(self.config, null, 2) + '\n');
-				} catch (e) {}
+				self.mergeConfigValues({ playlist_content: content, merge_mode: merge });
 
 				let summary;
 				if (dupCount) summary = tStr('Дубликатов в списке пропущено: ') + dupCount + '. ';
@@ -3525,14 +3622,16 @@ RadioForMe.prototype.checkExisting = function () {
 					logo: rec.logo,
 					category: rec.category || '',
 					catlogo: rec.catlogo,
-					_entry: src
+					_entry: src,
+					_sourceUri: u
 				};
 			}
 			return {
 				name: src.name || src.title || u,
 				uri: u,
 				category: rec ? (rec.category || '') : '',
-				_entry: src
+				_entry: src,
+				_sourceUri: u
 			};
 		};
 
@@ -3635,11 +3734,17 @@ RadioForMe.prototype.checkExisting = function () {
 
 				// Живые: обновление данных; вернувшиеся из ИЗОЛЯТОРА — в прежнюю категорию
 				let revived = 0;
+				const reviveUris = [];
 				for (const it of alive) {
 					const rec = ensureStationRec(data, it.primary || it.uri, it.name);
 					rec.uri = it.primary || it.uri;
 					if (it.name) rec.name = it.name;
 					if (Array.isArray(it.alternates) && it.alternates.length) rec.alternates = it.alternates;
+					if (it._sourceUri) reviveUris.push(it._sourceUri);
+					if (it.uri) reviveUris.push(it.uri);
+					if (it.primary) reviveUris.push(it.primary);
+					if (rec.uri) reviveUris.push(rec.uri);
+					if (Array.isArray(rec.alternates)) reviveUris.push.apply(reviveUris, rec.alternates);
 					if (restoreRecCategory(rec, data)) {
 						it.category = rec.category;
 						revived++;
@@ -3653,6 +3758,12 @@ RadioForMe.prototype.checkExisting = function () {
 
 				const synced = syncLabor(data);
 				if (synced) self.logger.info('[radio-for-me] библиотека синхронизирована: изменений ' + synced);
+				// Ручной ИЗОЛЯТОР живёт в config.json: снимаем его у живых станций
+				// и возвращаем прежнюю категорию, сохранённую при назначении.
+				try {
+					const cfgRevived = self.reviveConfigCategories(reviveUris);
+					if (cfgRevived) self.logger.info('[radio-for-me] снят ручной ИЗОЛЯТОР в config: ' + cfgRevived);
+				} catch (eCfgR) {}
 
 				enrichFromLibrary(alive);
 				saveExtended(alive);
@@ -4262,11 +4373,7 @@ RadioForMe.prototype.exportList = function () {
 			self.logger.error('[radio-for-me] exportM3u: ' + eM3u.message);
 		}
 
-		self.config.export_url = EXPORT_URL;
-		self.config.archive_url = ARCHIVE_URL;
-		try {
-			mirrorWrite(self.activeConfigPath(), JSON.stringify(self.config, null, 2) + '\n');
-		} catch (e) {}
+		self.mergeConfigValues({ export_url: EXPORT_URL, archive_url: ARCHIVE_URL });
 
 		// Архив логотипов: важная часть, но не повод ронять экспорт списка
 		let archiveNote = '';
