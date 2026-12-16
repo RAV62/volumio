@@ -176,7 +176,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.68'; // v2.0.68: проверка живости и защита ZIP-восстановления
+const PLUGIN_VERSION = 'v2.0.69'; // v2.0.69: чистые функции экспортированы для CI-тестов
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
@@ -5669,3 +5669,17 @@ function parseExtinf(line) {
 	while ((m = attrRe.exec(head)) !== null) attrs[m[1].toLowerCase()] = m[2];
 	return { attrs: attrs, name: name };
 }
+
+// Чистые функции для автотестов CI. На работу плагина не влияет.
+RadioForMe._test = {
+	follow: follow,
+	readZipEntries: readZipEntries,
+	readZipManifestFile: readZipManifestFile,
+	makeZip: makeZip,
+	crc32: crc32,
+	atomicWriteFileSync: atomicWriteFileSync,
+	MAX_ZIP_FILE_BYTES: MAX_ZIP_FILE_BYTES,
+	MAX_ZIP_ENTRIES: MAX_ZIP_ENTRIES,
+	MAX_ZIP_ENTRY_UNCOMPRESSED: MAX_ZIP_ENTRY_UNCOMPRESSED,
+	MAX_ZIP_TOTAL_UNCOMPRESSED: MAX_ZIP_TOTAL_UNCOMPRESSED
+};

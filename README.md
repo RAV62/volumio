@@ -56,6 +56,22 @@ node scripts/sync-plugin-update.js
 node scripts/sync-plugin-update.js --check
 ```
 
+## Проверки
+
+Локально и в CI:
+
+```bash
+node scripts/sync-plugin-update.js --check
+node --check plugins/radio-for-me/index.js
+node --check plugins/sberzvuk/index.js
+node --test tests/*.test.js
+```
+
+GitHub Actions запускает эти проверки при каждом push в `main` и при pull
+request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-update`,
+`update_guard`, ZIP-валидацию, проверку живости, атомарную запись и
+согласованность версий/копий модуля.
+
 ## Старые репозитории
 
 Репозитории `RAV62/volumio-radio-for-me` и `RAV62/SberZvuk` оставлены как

@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Проверить синхронность plugin-update
+        run: node scripts/sync-plugin-update.js --check
+
+      - name: Проверить синтаксис JS
+        run: |
+          node --check plugins/plugin-update/index.js
+          node --check plugins/plugin-update/update_guard.js
+          node --check plugins/radio-for-me/index.js
+          node --check plugins/sberzvuk/index.js
+          node --check scripts/sync-plugin-update.js
+
+      - name: Запустить тесты
+        run: node --test tests/*.test.js
