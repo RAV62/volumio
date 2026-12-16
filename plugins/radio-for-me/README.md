@@ -81,16 +81,11 @@ My Web Radio, импорт станций, автопроверка живост
 плагин из GitHub Releases:
 
     cd /home/volumio
-    python3 - <<'PY'
-    import urllib.request, zipfile
-    url = "https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip"
-    urllib.request.urlretrieve(url, "radio-for-me.zip")
-    zipfile.ZipFile("radio-for-me.zip").extractall(".")
-    PY
+    PLUGIN=radio-for-me node -e "fetch('https://raw.githubusercontent.com/RAV62/volumio/main/scripts/install-release.js').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>eval(t))"
     cd radio-for-me
 
-Скрипт использует только `python3`, который есть в Volumio; `unzip` не
-требуется. В архиве уже лежит рабочий стартовый набор с Raspberry Pi: `stations.json`
+Установка использует только `node`, который уже есть в Volumio; `unzip`,
+`curl` и `python3` не требуются. В архиве уже лежит рабочий стартовый набор с Raspberry Pi: `stations.json`
 (категории «Новости», «Lossless», «Эфирное», «ИЗОЛЯТОР» и 69 привязок
 логотипов), `stations-data.json` (63 записи), `native-my-web-radio.json`
 (58 активных станций), `spb.json` и все 75 файлов `images/`. Все
@@ -330,17 +325,12 @@ There is no need to clone the monorepo for installation — download only this
 plugin from GitHub Releases:
 
     cd /home/volumio
-    python3 - <<'PY'
-    import urllib.request, zipfile
-    url = "https://github.com/RAV62/volumio/releases/download/radio-for-me-latest/radio-for-me.zip"
-    urllib.request.urlretrieve(url, "radio-for-me.zip")
-    zipfile.ZipFile("radio-for-me.zip").extractall(".")
-    PY
+    PLUGIN=radio-for-me node -e "fetch('https://raw.githubusercontent.com/RAV62/volumio/main/scripts/install-release.js').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>eval(t))"
     cd radio-for-me
 
-The script uses only `python3`, which is present in Volumio; `unzip` is not
-required. The archive already contains the working starter set from the
-Raspberry Pi:
+Installation uses only `node`, which is already present in Volumio; `unzip`,
+`curl` and `python3` are not required. The archive already contains the
+working starter set from the Raspberry Pi:
 `stations.json` (categories "Новости", "Lossless", "Эфирное", "ИЗОЛЯТОР" and
 69 logo bindings), `stations-data.json` (63 records), `native-my-web-radio.json`
 (58 active stations), `spb.json` and all 75 files in `images/`. All bound logos

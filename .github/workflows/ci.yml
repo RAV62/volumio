@@ -26,6 +26,7 @@ jobs:
           node --check plugins/radio-for-me/index.js
           node --check plugins/sberzvuk/index.js
           node --check scripts/sync-plugin-update.js
+          node --check scripts/install-release.js
 
       - name: Запустить тесты
         run: node --test tests/*.test.js

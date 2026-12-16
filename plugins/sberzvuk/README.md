@@ -129,17 +129,12 @@ sudo apt-get update && sudo apt-get install -y git
 
 ```bash
 cd /home/volumio
-python3 - <<'PY'
-import urllib.request, zipfile
-url = "https://github.com/RAV62/volumio/releases/download/sberzvuk-latest/sberzvuk.zip"
-urllib.request.urlretrieve(url, "sberzvuk.zip")
-zipfile.ZipFile("sberzvuk.zip").extractall(".")
-PY
+PLUGIN=sberzvuk node -e "fetch('https://raw.githubusercontent.com/RAV62/volumio/main/scripts/install-release.js').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>eval(t))"
 cd sberzvuk
 ```
 
-Скрипт использует только `python3`, который есть в Volumio; `unzip` не
-требуется. Исходники для разработки лежат в `https://github.com/RAV62/volumio`
+Установка использует только `node`, который уже есть в Volumio; `unzip`,
+`curl` и `python3` не требуются. Исходники для разработки лежат в `https://github.com/RAV62/volumio`
 (`plugins/sberzvuk`); для обычной установки клон не нужен.
 
 Если вы работаете с исходниками, обновите клон:
