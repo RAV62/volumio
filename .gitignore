@@ -1,5 +1,6 @@
-# Живые данные плагина — в гит не попадают: их несут ZIP-архивы и tar-бэкапы
-radio-images-backup.zip
+# Архивы плагина и живые данные не коммитим: штатный установщик Volumio
+# переносит *.zip из корня, и второй ZIP ломает установку
+*.zip
 untranslated.txt
 restore-report.txt
 lang-debug.txt

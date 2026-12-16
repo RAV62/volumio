@@ -175,7 +175,7 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.56'; // v2.0.56: поддержка arm64 в метаданных пакета; v2.0.55 — установка из git штатным установщиком Volumio
+const PLUGIN_VERSION = 'v2.0.57'; // v2.0.57: архив radio-images-backup.zip убран из git — второй ZIP ломал volumio plugin install
 const PLUGIN_RELEASE_DATE = '2026-12-16';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,

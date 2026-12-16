@@ -3,7 +3,7 @@
 Плагин для Volumio 3: категории и логотипы поверх нативных «Мои веб-радио» /
 My Web Radio, импорт станций, автопроверка живости, экспорт и восстановление.
 
-Версия: v2.0.56 (2026-12-16). Язык интерфейса: русский / English.
+Версия: v2.0.57 (2026-12-16). Язык интерфейса: русский / English.
 
 ---
 
@@ -174,6 +174,29 @@ sudo**. С путём в аргументе (`volumio plugin install /path/to/fo
     cd /home/volumio/volumio-radio-for-me
     volumio plugin install
 
+**Ошибка `/bin/mv: target '/tmp/plugins/radio-for-me.zip': No such file or
+directory`.** В корне клона больше одного `*.zip` — обычно остался
+`radio-images-backup.zip` или `radio-for-me.zip` от прерванной установки.
+Штатный установщик переносит все ZIP из корня одной командой и падает при
+втором архиве. Начиная с v2.0.57 архив не хранится в git; удалите временные
+файлы и повторите установку:
+
+    cd /home/volumio/volumio-radio-for-me
+    git fetch --tags
+    git pull --ff-only
+    rm -f *.zip
+    rm -rf node_modules package-lock.json
+    ls *.zip 2>/dev/null || echo "zip-файлов в корне нет"
+    volumio plugin install
+
+Если `git pull` не проходит из-за локальных изменений в клоне (это исходники
+для установки, не каталог с живыми данными), сбросьте клон:
+
+    git fetch origin
+    git reset --hard origin/main
+    rm -f *.zip
+    rm -rf node_modules package-lock.json
+
 Если в `/data/plugins/music_service/radio-for-me` остался каталог от
 **неудачной** установки, а плагин не зарегистрирован, его можно удалить после
 резервной копии:
@@ -186,21 +209,24 @@ sudo**. С путём в аргументе (`volumio plugin install /path/to/fo
 
 ### Состав репозитория
 
-В репозитории — код и полный стартовый набор: `stations.json` (станции
-и категории), `native-my-web-radio.json`, логотипы в `images/` и ZIP-архив
-`radio-images-backup.zip` (обновляется экспортом, поверх старого без
-переименования). Начиная с 2.0.50 данные — официальный стартовый набор:
-отслеживаются гитом и подхватываются при первой установке сами.
-`.gitignore` по-прежнему защищает живые данные на устройстве от случайного
-коммита; в гит данные попадают осознанно, при обновлении стартового набора.
+В репозитории — код и полный стартовый набор: `stations.json` (69 станций
+и категории), `stations-data.json`, `native-my-web-radio.json`, `spb.json`
+и все файлы `images/` (73 изображения). Начиная с 2.0.50 данные —
+официальный стартовый набор: отслеживаются гитом и подхватываются при первой
+установке сами.
+
+`radio-images-backup.zip` в git не хранится: штатный установщик Volumio
+упаковывает все файлы плагина, а затем переносит `*.zip` из корня в
+`/tmp/plugins/radio-for-me.zip`; второй ZIP в корне ломает установку.
+Резервный архив создаётся экспортом уже на устройстве. `.gitignore` защищает
+временные архивы и живые данные от случайного коммита.
 
 При свежей установке библиотека поднимается сама: стартовый набор из
 репозитория (stations.json + снимок + логотипы) подхватывается при старте,
 а отсутствующие файлы возвращает зеркало. Обновить стартовый набор в
 репозитории: скопировать живые `stations.json` / `stations-data.json`
-с устройства в папку репозитория и закоммитить — обычный `git add -A`;
-`git add -f` нужен только для `radio-images-backup.zip` (он остался
-в `.gitignore`), затем `git commit` + `git push`.
+с устройства в папку репозитория и закоммитить — обычный `git add -A`,
+затем `git commit` + `git push`.
 
 ### Резервная копия
 
@@ -383,6 +409,29 @@ Then repeat the installation without sudo:
     cd /home/volumio/volumio-radio-for-me
     volumio plugin install
 
+**Error `/bin/mv: target '/tmp/plugins/radio-for-me.zip': No such file or
+directory`.** There is more than one `*.zip` in the clone root — usually a
+leftover `radio-images-backup.zip` or `radio-for-me.zip` from an interrupted
+install. The stock installer moves all top-level ZIPs with one command and
+fails when a second archive is present. Since v2.0.57 the backup archive is not
+stored in git; remove temporary files and retry:
+
+    cd /home/volumio/volumio-radio-for-me
+    git fetch --tags
+    git pull --ff-only
+    rm -f *.zip
+    rm -rf node_modules package-lock.json
+    ls *.zip 2>/dev/null || echo "no zip files in the root"
+    volumio plugin install
+
+If `git pull` fails because of local changes in the clone (it is installation
+source, not the live-data folder), reset the clone:
+
+    git fetch origin
+    git reset --hard origin/main
+    rm -f *.zip
+    rm -rf node_modules package-lock.json
+
 If `/data/plugins/music_service/radio-for-me` is left over from a **failed**
 installation and the plugin is not registered, it can be removed after a backup:
 
@@ -394,22 +443,24 @@ installed, use the stock uninstall in the web UI.
 
 ### Repository contents
 
-The repository holds the code and the full seed set: `stations.json`
-(stations and categories), `native-my-web-radio.json`, logos in `images/`
-and the ZIP archive `radio-images-backup.zip` (refreshed by export, goes
-over the old one without renaming). Since 2.0.50 the data is an official
-seed set: it is tracked by git and picked up automatically at the first
-install. `.gitignore` still protects live data on the device from
-accidental commits; data reaches git intentionally, when the seed set
-is refreshed.
+The repository holds the code and the full seed set: `stations.json` (69
+stations and categories), `stations-data.json`, `native-my-web-radio.json`,
+`spb.json` and every file in `images/` (73 images). Since 2.0.50 the data is an
+official seed set: it is tracked by git and picked up automatically at the
+first install.
+
+`radio-images-backup.zip` is not stored in git: the stock Volumio installer
+packages every plugin file and then moves `*.zip` from the plugin root to
+`/tmp/plugins/radio-for-me.zip`; a second ZIP in the root breaks installation.
+The backup archive is created by export on the device. `.gitignore` protects
+temporary archives and live data from accidental commits.
 
 At a fresh install the library comes up on its own: the seed set from
 the repository (stations.json + snapshot + logos) is picked up at start,
 and missing files are restored from the mirror. To refresh the seed set
 in the repository: copy the live `stations.json` / `stations-data.json`
-from the device into the repository folder and commit — plain `git add -A`;
-`git add -f` is only needed for `radio-images-backup.zip` (it stays in
-`.gitignore`), then `git commit` + `git push`.
+from the device into the repository folder and commit — plain `git add -A`,
+then `git commit` + `git push`.
 
 ### Backup
 
@@ -426,6 +477,11 @@ in two places.
 
 ## Version history (кратко)
 
+- **v2.0.57** — убран из git архив `radio-images-backup.zip`: штатный
+  установщик Volumio переносит `*.zip` из корня плагина одной командой и
+  падает, если рядом с `radio-for-me.zip` лежит второй архив. Логотипы
+  (`images/`) и список станций (`stations*.json`) остаются в репозитории;
+  резервный архив создаётся экспортом на устройстве
 - **v2.0.56** — в метаданных пакета добавлен `arm64` для 64-битной
   Raspberry Pi / Volumio (ранее были только `armhf` и `aarch64`)
 - **v2.0.55** — штатная установка из git через `volumio plugin install`:
