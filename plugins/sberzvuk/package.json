@@ -1,0 +1,30 @@
+{
+  "name": "zvuk",
+  "version": "0.1.36",
+  "description": "Звук music service for Volumio",
+  "main": "index.js",
+  "category": "music_service",
+  "author": "RAV62",
+  "license": "MIT",
+  "dependencies": {
+    "kew": "^0.7.0",
+    "v-conf": "^1.4.3"
+  },
+  "volumio_info": {
+    "prettyName": "Звук",
+    "icon": "fa-music",
+    "plugin_type": "music_service",
+    "boot_priority": 10,
+    "architectures": [
+      "armhf",
+      "arm64"
+    ],
+    "os": [
+      "bookworm"
+    ]
+  },
+  "engines": {
+    "node": ">=20",
+    "volumio": ">=4"
+  }
+}

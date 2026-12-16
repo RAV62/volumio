@@ -1,0 +1,3 @@
+# секреты и локальные конфиги
+*.local.json
+node_modules/
