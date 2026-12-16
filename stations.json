@@ -12,6 +12,14 @@
     {
       "id": "jeh268euwgy",
       "label": "FLAC Radio"
+    },
+    {
+      "id": "cmx4rqhqsl2",
+      "label": "Эфирное"
+    },
+    {
+      "id": "news",
+      "label": "Новости"
     }
   ],
   "stations": [
@@ -524,6 +532,11 @@
     "cat_d0ae2833f5c61f6e5a82fbadd6edc152": "SolovievFM.png",
     "cat_9170ed0b7b9c8432a4f332ceb690930c": "Mayak.png"
   },
-  "catImages": {},
+  "catImages": {
+    "news": "News.png",
+    "cmx4rqhqsl2": "OnAir.png",
+    "jeh268euwgy": "HiRes.png",
+    "quarantine": "Isolator.png"
+  },
   "pendingDelete": []
 }

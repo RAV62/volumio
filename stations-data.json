@@ -14,6 +14,14 @@
     {
       "id": "jeh268euwgy",
       "label": "FLAC Radio"
+    },
+    {
+      "id": "cmx4rqhqsl2",
+      "label": "Эфирное"
+    },
+    {
+      "id": "news",
+      "label": "Новости"
     }
   ],
   "stations": [
