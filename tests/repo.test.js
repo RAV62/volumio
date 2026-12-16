@@ -42,7 +42,8 @@ test('sberzvuk: версии package/README/CHANGELOG согласованы', f
 	const index = fs.readFileSync(path.join(root, 'plugins/sberzvuk/index.js'), 'utf8');
 	assert.ok(readme.indexOf('Стабильная версия: v' + pkg.version) !== -1);
 	assert.ok(changelog.indexOf('## ' + pkg.version) !== -1);
-	assert.ok(index.indexOf('Zvuk.prototype.cleanupUnusedFiles = function') !== -1);
+	assert.equal(index.indexOf("id: 'cleanupFiles'"), -1);
+	assert.equal(index.indexOf('Zvuk.prototype.cleanupUnusedFiles'), -1);
 });
 
 test('Копии plugin-update внутри плагинов синхронизированы', function () {
