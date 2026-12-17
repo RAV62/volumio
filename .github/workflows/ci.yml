@@ -26,6 +26,8 @@ jobs:
           node --check plugins/radio-for-me/index.js
           node --check plugins/sberzvuk/index.js
           node --check plugins/bookworm-catalog/index.js
+          node --check plugins/boot-tuner/index.js
+          node --check plugins/boot-tuner/lib/boot-tuner.js
           node --check scripts/sync-plugin-update.js
           node --check scripts/install-release.js
 

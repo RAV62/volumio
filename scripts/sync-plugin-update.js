@@ -15,7 +15,8 @@ const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'plugins', 'plugin-update');
 const targets = [
 	path.join(root, 'plugins', 'radio-for-me', 'plugin-update'),
-	path.join(root, 'plugins', 'sberzvuk', 'plugin-update')
+	path.join(root, 'plugins', 'sberzvuk', 'plugin-update'),
+	path.join(root, 'plugins', 'boot-tuner', 'plugin-update')
 ];
 const files = ['index.js', 'update_guard.js', 'README.md'];
 const checkOnly = process.argv.indexOf('--check') !== -1;

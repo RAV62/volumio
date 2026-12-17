@@ -6,6 +6,7 @@
 plugins/
 ├── radio-for-me/    — «Радио для меня» (музыкальный сервис)
 ├── sberzvuk/        — «Звук» (музыкальный сервис)
+├── boot-tuner/      — тюнер загрузки и сети
 ├── bookworm-catalog/ — каталог официальных плагинов Bookworm (прототип)
 └── plugin-update/   — общий код обновления (GitHub raw + SHA + откат)
 scripts/
@@ -52,6 +53,19 @@ volumio plugin install
 из официального `volumio/volumio-plugins-sources-bookworm`, поэтому работает
 без `plugins.volumio.workers.dev` и MyVolumio.
 
+### Тюнер загрузки (boot-tuner)
+
+```bash
+cd /home/volumio
+PLUGIN=boot-tuner node -e "fetch('https://raw.githubusercontent.com/RAV62/volumio/main/scripts/install-release.js').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>eval(t))"
+cd boot-tuner
+volumio plugin install
+```
+
+Плагин показывает диагностику и замеры загрузки, перезагружает для теста,
+включает и откатывает твики, повторяет их после обновления Volumio и
+обновляет себя через общий `plugin-update`.
+
 `volumio plugin install` запускайте из папки плагина, без аргумента и без
 `sudo`. Установка использует только `node`, который уже есть в Volumio;
 `unzip`, `curl` и `python3` не требуются. Архив с суффиксом `-latest` всегда
@@ -79,7 +93,7 @@ git sparse-checkout set plugins/radio-for-me
 
 ## Обновление
 
-Radio for Me и Звук используют общий модуль `plugins/plugin-update`.
+Radio for Me, Звук и Boot Tuner используют общий модуль `plugins/plugin-update`.
 Обновление работает без `.git`: список файлов берётся из GitHub API, файлы —
 из raw, проверяются git-blob SHA-1, JS-синтаксис и JSON, при ошибке файлы
 откатываются. Для каждого плагина задана своя политика: пользовательские
@@ -101,8 +115,10 @@ node scripts/sync-plugin-update.js --check
 ```bash
 node scripts/sync-plugin-update.js --check
 node --check plugins/radio-for-me/index.js
-node --check plugins/sberzvuk/index.js
-node --check plugins/bookworm-catalog/index.js
+  node --check plugins/sberzvuk/index.js
+  node --check plugins/bookworm-catalog/index.js
+  node --check plugins/boot-tuner/index.js
+  node --check plugins/boot-tuner/lib/boot-tuner.js
 node --check scripts/install-release.js
 node --test tests/*.test.js
 ```
@@ -110,7 +126,8 @@ node --test tests/*.test.js
 GitHub Actions запускает эти проверки при каждом push в `main` и при pull
 request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-update`,
 `update_guard`, ZIP-валидацию, проверку живости, атомарную запись и
-согласованность версий/копий модуля, а также каталог плагинов Bookworm.
+согласованность версий/копий модуля, каталог плагинов Bookworm и
+чистые функции Boot Tuner.
 
 ## Старые репозитории
 

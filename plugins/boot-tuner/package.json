@@ -1,0 +1,30 @@
+{
+  "name": "boot-tuner",
+  "version": "0.1.1",
+  "description": "Диагностика загрузки Volumio, тест перезагрузки, безопасные твики и повтор после обновления системы",
+  "main": "index.js",
+  "category": "system_controller",
+  "author": "RAV62",
+  "license": "MIT",
+  "repository": "https://github.com/RAV62/volumio",
+  "dependencies": {},
+  "volumio_info": {
+    "prettyName": "Тюнер загрузки",
+    "icon": "fa-rocket",
+    "plugin_type": "system_controller",
+    "boot_priority": 100,
+    "architectures": [
+      "armhf",
+      "arm64",
+      "amd64"
+    ],
+    "os": [
+      "bookworm"
+    ],
+    "details": "Показывает параметры системы и замеры загрузки, перезагружает для теста, включает и откатывает твики, повторяет их после обновления Volumio и обновляет сам плагин."
+  },
+  "engines": {
+    "node": ">=20",
+    "volumio": ">=4"
+  }
+}

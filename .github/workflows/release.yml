@@ -6,10 +6,11 @@ on:
       - 'radio-for-me-v*'
       - 'sberzvuk-v*'
       - 'bookworm-catalog-v*'
+      - 'boot-tuner-v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag: radio-for-me-vX.Y.Z or sberzvuk-vX.Y.Z'
+        description: 'Tag: radio-for-me-vX.Y.Z, sberzvuk-vX.Y.Z, bookworm-catalog-vX.Y.Z или boot-tuner-vX.Y.Z'
         required: true
         type: string
 
@@ -49,6 +50,11 @@ jobs:
               PLUGIN=bookworm-catalog
               VERSION="${TAG#bookworm-catalog-v}"
               TITLE="Bookworm Catalog ${VERSION}"
+              ;;
+            boot-tuner-v*)
+              PLUGIN=boot-tuner
+              VERSION="${TAG#boot-tuner-v}"
+              TITLE="Boot Tuner ${VERSION}"
               ;;
             *)
               echo "Неизвестный тег: $TAG" >&2
