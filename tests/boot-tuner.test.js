@@ -60,4 +60,7 @@ test('disk speed parsing and advice', () => {
 	assert.match(BT.diskAdvice('sd', 3.7, 22.4), /запись/);
 	assert.equal(BT.diskAdvice('sd', 15, 30), 'в норме');
 	assert.equal(BT.diskAdvice('usb', 16.9, 33.8), 'в норме');
+	assert.equal(BT.diskAdvice('usb', 16.9, 33.8, 480), 'в норме');
+	assert.match(BT.diskAdvice('usb', 16.9, 33.8, 5000), /запись/);
+	assert.equal(BT.diskAdvice('usb', 300, 400, 5000), 'в норме');
 });

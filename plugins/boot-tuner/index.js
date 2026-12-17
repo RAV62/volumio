@@ -399,6 +399,41 @@ BootTuner.prototype._usbMount = function () {
 	return '';
 };
 
+BootTuner.prototype._sdMode = function () {
+	try {
+		var out = this._run('/usr/bin/dmesg', [], {timeout: 5000, maxBuffer: 4 * 1024 * 1024});
+		var m = out.match(/mmc0: new ([^\n]+)/);
+		return m ? m[1].replace(/ card at.*$/, '').trim() : '';
+	} catch (e) {
+		return '';
+	}
+};
+
+BootTuner.prototype._usbLinkSpeed = function (target) {
+	try {
+		var source = '';
+		var lines = fs.readFileSync('/proc/mounts', 'utf8').split(/\r?\n/);
+		for (var i = 0; i < lines.length; i++) {
+			var parts = lines[i].split(/\s+/);
+			if (parts.length >= 2 && parts[1].replace(/\\040/g, ' ') === target) { source = parts[0]; break; }
+		}
+		if (!/^\/dev\/sd/.test(source)) return null;
+		var base = path.basename(source).replace(/p?\d+$/, '');
+		var dir = fs.realpathSync('/sys/block/' + base);
+		for (var n = 0; n < 12; n++) {
+			var f = path.join(dir, 'speed');
+			if (fs.existsSync(f)) {
+				var v = parseFloat(fs.readFileSync(f, 'utf8'));
+				return isFinite(v) ? v : null;
+			}
+			var parent = path.dirname(dir);
+			if (parent === dir) break;
+			dir = parent;
+		}
+	} catch (e) {}
+	return null;
+};
+
 BootTuner.prototype._benchDisk = function (target) {
 	var self = this;
 	var file = target.replace(/\/+$/, '') + '/.boot-tuner-speed-test';
@@ -432,8 +467,12 @@ BootTuner.prototype._benchmarkDisksAsync = async function () {
 		self._toast('info', 'Проверяю скорость дисков: около 10–20 секунд. Лучше не во время воспроизведения.');
 		var result = {at: new Date().toISOString(), sd: null, usb: null};
 		result.sd = self._benchDisk('/data');
+		result.sd.mode = self._sdMode();
 		var usb = self._usbMount();
-		if (usb) result.usb = self._benchDisk(usb);
+		if (usb) {
+			result.usb = self._benchDisk(usb);
+			result.usb.linkSpeed = self._usbLinkSpeed(usb);
+		}
 		var state = self._loadState();
 		state.diskSpeed = result;
 		self._saveState(state);
@@ -1148,26 +1187,36 @@ BootTuner.prototype._buildUI = function (state, m) {
 	var disk = state.diskSpeed;
 	var diskContent = [
 		this._label('disk_params', 'Желательные параметры',
-			'microSD: запись не ниже 10 МБ/с, чтение не ниже 20 МБ/с (лучше карта A1/A2/UHS-I). ' +
-			'USB/SSD: запись не ниже 15 МБ/с, чтение не ниже 25 МБ/с; на Raspberry Pi 3B+ порт USB 2.0, поэтому чтение выше ~35 МБ/с не ожидается. ' +
-			'Формат NTFS/FUSE может снижать запись; это нормально для T5.'),
+			'microSD: запись не ниже 10 МБ/с, чтение не ниже 20 МБ/с (лучше карта A1/A2/UHS-I; если Pi видит её как high speed, чтение около 20–25 МБ/с — это предел интерфейса). ' +
+			'USB/SSD: скорость порта определяется автоматически — USB 2.0: запись ≥15, чтение ≥25 МБ/с; USB 3.0: запись ≥150, чтение ≥250 МБ/с. ' +
+			'Формат NTFS/FUSE может снижать запись; это нормально.'),
 		this._label('disk_warning', 'Как проходит тест',
 			'Тест пишет временный файл 16 МБ и удаляет его. На microSD это расходует ресурс; запускайте проверку редко и лучше не во время воспроизведения музыки.'),
 		this._button('btn_bench_disks', 'Проверить скорость накопителей', 'benchmarkDisks')
 	];
-	function diskLine(kind, obj) {
+	function usbSpeedName(v) {
+		if (!v) return '';
+		if (v >= 5000) return 'USB 3.x (' + v + ' Мбит/с)';
+		if (v >= 480) return 'USB 2.0 (' + v + ' Мбит/с)';
+		return v + ' Мбит/с';
+	}
+	function diskLine(kind, obj, linkSpeed) {
 		if (!obj) return 'не найден';
 		var w = obj.write !== null && obj.write !== undefined ? obj.write + ' МБ/с' : '—';
 		var r = obj.read !== null && obj.read !== undefined ? obj.read + ' МБ/с' : '—';
 		var advice = (obj.write === null && obj.read === null)
 			? ('не удалось измерить' + (obj.error ? ': ' + obj.error : ''))
-			: BT.diskAdvice(kind, obj.write, obj.read);
+			: BT.diskAdvice(kind, obj.write, obj.read, linkSpeed);
 		return 'запись ' + w + ', чтение ' + r + ' — ' + advice;
 	}
 	if (disk) {
-		diskContent.push(this._label('disk_sd', 'microSD (/data)', diskLine('sd', disk.sd)));
-		diskContent.push(this._label('disk_usb', 'USB/SSD' + (disk.usb && disk.usb.target ? ' (' + disk.usb.target + ')' : ''),
-			disk.usb ? diskLine('usb', disk.usb) : 'не найден'));
+		diskContent.push(this._label('disk_sd', 'microSD (/data' + (disk.sd && disk.sd.mode ? ' · ' + disk.sd.mode : '') + ')',
+			diskLine('sd', disk.sd)));
+		diskContent.push(this._label('disk_usb',
+			'USB/SSD' +
+			(disk.usb && disk.usb.target ? ' (' + disk.usb.target + ')' : '') +
+			(disk.usb && disk.usb.linkSpeed ? ' · ' + usbSpeedName(disk.usb.linkSpeed) : ''),
+			disk.usb ? diskLine('usb', disk.usb, disk.usb.linkSpeed) : 'не найден'));
 		diskContent.push(this._label('disk_at', 'Когда проверено',
 			disk.at ? new Date(disk.at).toLocaleString('ru-RU') : '—'));
 	} else {

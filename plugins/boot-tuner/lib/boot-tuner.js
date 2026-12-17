@@ -102,8 +102,13 @@ function parseDdSpeed(text) {
 	return Math.round(value * 10) / 10;
 }
 
-function diskAdvice(kind, write, read) {
-	var limits = kind === 'usb' ? {write: 15, read: 25} : {write: 10, read: 20};
+function diskAdvice(kind, write, read, usbLinkMbps) {
+	var limits;
+	if (kind === 'usb') {
+		limits = usbLinkMbps >= 5000 ? {write: 150, read: 250} : {write: 15, read: 25};
+	} else {
+		limits = {write: 10, read: 20};
+	}
 	var issues = [];
 	if (write !== null && write !== undefined && write < limits.write) issues.push('запись ниже желаемых ' + limits.write + ' МБ/с');
 	if (read !== null && read !== undefined && read < limits.read) issues.push('чтение ниже желаемых ' + limits.read + ' МБ/с');
