@@ -1,6 +1,6 @@
 {
   "name": "boot-tuner",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Диагностика загрузки Volumio, тест перезагрузки, безопасные твики и повтор после обновления системы",
   "main": "index.js",
   "category": "system_controller",
