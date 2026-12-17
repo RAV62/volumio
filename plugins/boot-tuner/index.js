@@ -22,6 +22,17 @@ var MYVOLUMIO_DISABLED = MYVOLUMIO + '.disabled';
 var WS_INDEX = '/volumio/app/plugins/user_interface/websocket/index.js';
 var WS_BACKUP = path.join(BACKUP_DIR, 'websocket.index.js.orig');
 var WS_MARKER = '/* BOOT-TUNER: plugin store login prompt suppressed */';
+var UI_APP_DIRS = [
+	'/volumio/http/wizard/scripts',
+	'/volumio/http/www/scripts',
+	'/volumio/http/www3/scripts',
+	'/volumio/http/www4/scripts'
+];
+var UI_MARKER = '/* BOOT-TUNER: MyVolumio UI auth disabled */';
+var UI_AUTH_INIT_ORIG = 'this.initFirebase().then(function(){e.initServices(),e.startAuthListening()})';
+var UI_AUTH_INIT_PATCHED = 'this.initFirebase().then(function(){e.initServices()})';
+var UI_ERROR_MODAL_ORIG = 'key:"openDefaultErrorModal",value:function(){';
+var UI_ERROR_MODAL_PATCHED = 'key:"openDefaultErrorModal",value:function(){return;';
 var NETWORK_CONFIG = '/data/configuration/system_controller/network/config.json';
 var WIRELESS_JS = '/volumio/app/plugins/system_controller/network/wireless.js';
 var WIRELESS_DROPIN_DIR = '/etc/systemd/system/wireless.service.d';
@@ -55,7 +66,7 @@ var TOGGLES = [
 	{
 		id: 'myvolumio',
 		label: 'Отключить облако MyVolumio и магазин плагинов',
-		description: 'Выключает вход в MyVolumio и магазин плагинов; окно входа в магазин больше не появится. Радио и Звук работают локально. Ускоряет запуск до 25 секунд. Технически: myvolumio-pluginmanager → .disabled, патч окна входа; для применения нужна перезагрузка.'
+		description: 'Выключает вход в MyVolumio и магазин плагинов; окно входа в магазин и ошибки MyVolumio в интерфейсе больше не появятся. Радио и Звук работают локально. Ускоряет запуск до 25 секунд. Технически: myvolumio-pluginmanager → .disabled, отключение входа и фоновой авторизации в web-интерфейсе; для применения нужна перезагрузка.'
 	},
 	{
 		id: 'upnp',
@@ -689,6 +700,49 @@ BootTuner.prototype._patchPluginStorePopup = function (enabled) {
 	}
 };
 
+BootTuner.prototype._patchMyVolumioAuthUI = function (enabled) {
+	var self = this;
+	var patchedFiles = 0;
+	try {
+		UI_APP_DIRS.forEach(function (dir) {
+			var names = [];
+			try {
+				names = fs.readdirSync(dir).filter(function (n) { return /^app-.*\.js$/.test(n); });
+			} catch (e) { return; }
+			names.forEach(function (name) {
+				var file = path.join(dir, name);
+				try {
+					var s = fs.readFileSync(file, 'utf8');
+					var isPatched = s.indexOf(UI_MARKER) !== -1;
+					if (enabled) {
+						if (isPatched) return;
+						if (s.indexOf(UI_AUTH_INIT_ORIG) === -1 && s.indexOf(UI_ERROR_MODAL_ORIG) === -1) return;
+						var label = path.basename(path.dirname(dir));
+						self._backup(file, 'myvolumio-ui-' + label + '-' + name + '.orig');
+						s = s.replace(UI_AUTH_INIT_ORIG, UI_AUTH_INIT_PATCHED)
+							.replace(UI_ERROR_MODAL_ORIG, UI_ERROR_MODAL_PATCHED);
+						if (s.indexOf(UI_MARKER) === -1) s = UI_MARKER + '\n' + s;
+						self._writeRootFile(file, s);
+						patchedFiles++;
+					} else if (isPatched) {
+						s = s.replace(UI_MARKER + '\n', '')
+							.replace(UI_AUTH_INIT_PATCHED, UI_AUTH_INIT_ORIG)
+							.replace(UI_ERROR_MODAL_PATCHED, UI_ERROR_MODAL_ORIG);
+						self._writeRootFile(file, s);
+						patchedFiles++;
+					}
+				} catch (e) {
+					self.logger.error('BOOT-TUNER: MyVolumio UI patch ' + file + ': ' + e.message);
+				}
+			});
+		});
+		if (patchedFiles) self.logger.info('BOOT-TUNER: MyVolumio UI auth ' + (enabled ? 'disabled' : 'restored') + ' (' + patchedFiles + ' файлов)');
+	} catch (e) {
+		self.logger.error('BOOT-TUNER: MyVolumio UI patch: ' + e.message);
+		throw e;
+	}
+};
+
 BootTuner.prototype._applyWirelessPatch = function (enabled) {
 	var self = this;
 	var origAsset = path.join(__dirname, 'assets', 'wireless.orig.4.262.js');
@@ -780,12 +834,14 @@ BootTuner.prototype._applyDesired = async function (desired, state) {
 				if (r1.status !== 0) throw new Error(r1.stderr);
 			}
 			self._patchPluginStorePopup(true);
+			self._patchMyVolumioAuthUI(true);
 		} else {
 			if (actual.myvolumio && fs.existsSync(MYVOLUMIO_DISABLED) && !fs.existsSync(MYVOLUMIO)) {
 				var r2 = self._sudo(['/bin/mv', MYVOLUMIO_DISABLED, MYVOLUMIO]);
 				if (r2.status !== 0) throw new Error(r2.stderr);
 			}
 			self._patchPluginStorePopup(false);
+			self._patchMyVolumioAuthUI(false);
 		}
 	} catch (e) { errors.push('myvolumio: ' + e.message); }
 
@@ -958,7 +1014,10 @@ BootTuner.prototype._onStart = async function () {
 	var state = self._loadState();
 	self._desiredState(state);
 	try {
-		if (state.desired) self._patchPluginStorePopup(!!state.desired.myvolumio);
+		if (state.desired) {
+			self._patchPluginStorePopup(!!state.desired.myvolumio);
+			self._patchMyVolumioAuthUI(!!state.desired.myvolumio);
+		}
 	} catch (e) { self.logger.error('BOOT-TUNER: popup sync: ' + e.message); }
 	var rel = self._osRelease();
 	var version = rel.VOLUMIO_VERSION || '';
