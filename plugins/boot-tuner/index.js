@@ -329,7 +329,6 @@ BootTuner.prototype._saveNetworkAsync = async function (data) {
 	var self = this;
 	var net = self._networkInfo();
 	var useStatic = !!(data && data.use_static);
-	var single = !!(data && data.single_network);
 	var ip = String(data && data.static_ip || net.ip || '').trim();
 	var mask = String(data && data.static_netmask || net.netmask || '').trim();
 	var gw = String(data && data.static_gateway || net.gateway || '').trim();
@@ -339,7 +338,6 @@ BootTuner.prototype._saveNetworkAsync = async function (data) {
 			return {};
 		}
 	}
-	var currentSsid = self._currentSsid();
 	try {
 		self._toast('info', 'Применяю сетевые настройки. Соединение может на несколько секунд прерваться.');
 		await Promise.resolve(self._netPlugin('saveWirelessNet', {
@@ -350,28 +348,39 @@ BootTuner.prototype._saveNetworkAsync = async function (data) {
 			wireless_static_gateway: gw,
 			confirm: true
 		}));
-		if (single) {
-			if (!currentSsid) {
-				self._toast('warning', 'Текущая Wi-Fi сеть не определена; остальные сети не удалены.');
-			} else {
-				var saved = self._networkInfo().saved;
-				for (var i = 0; i < saved.length; i++) {
-					if (saved[i] && saved[i] !== currentSsid) {
-						try {
-							await Promise.resolve(self._netPlugin('forgetWirelessNetwork', {ssid: saved[i]}));
-						} catch (e) {
-							self.logger.warn('BOOT-TUNER: forget ' + saved[i] + ': ' + e.message);
-						}
-					}
-				}
-			}
-		}
 		self._toast('success', 'Сеть обновлена.');
 		self._pushUIConfig();
 	} catch (e) {
 		self.logger.error('BOOT-TUNER: saveNetwork: ' + e.message);
 		self._toast('error', 'Ошибка сети: ' + e.message);
 	}
+	return {};
+};
+
+BootTuner.prototype._removeOtherNetworksAsync = async function () {
+	var self = this;
+	var currentSsid = self._currentSsid();
+	if (!currentSsid) {
+		self._toast('warning', 'Текущая Wi-Fi сеть не определена.');
+		return {};
+	}
+	var others = self._networkInfo().saved.filter(function (s) { return s && s !== currentSsid; });
+	if (!others.length) {
+		self._toast('success', 'Других сохранённых сетей нет — осталась только ' + currentSsid + '.');
+		return {};
+	}
+	var removed = 0;
+	for (var i = 0; i < others.length; i++) {
+		try {
+			await Promise.resolve(self._netPlugin('forgetWirelessNetwork', {ssid: others[i]}));
+			removed++;
+		} catch (e) {
+			self.logger.warn('BOOT-TUNER: forget ' + others[i] + ': ' + e.message);
+		}
+	}
+	self._toast(removed ? 'success' : 'warning',
+		removed ? 'Удалено других сетей: ' + removed + '. Осталась ' + currentSsid + '.' : 'Не удалось удалить другие сети.');
+	self._pushUIConfig();
 	return {};
 };
 
@@ -1027,6 +1036,7 @@ BootTuner.prototype._buildUI = function (state, m) {
 	// Сеть: только текущая Wi-Fi сеть и её статический IP.
 	var net = this._networkInfo();
 	var currentSsid = (m.network && m.network.ssid) || '—';
+	var otherSsids = net.saved.filter(function (s) { return s && s !== currentSsid; });
 	var networkContent = [
 		this._label('net_current', 'Текущая сеть',
 			currentSsid + ' · ' + ((m.network && m.network.wlanIp) || '—') +
@@ -1049,20 +1059,24 @@ BootTuner.prototype._buildUI = function (state, m) {
 			id: 'static_gateway', element: 'input', type: 'text',
 			label: 'Шлюз', value: net.gateway || ''
 		},
-		{
-			id: 'single_network', element: 'switch', type: 'boolean',
-			label: 'Оставить только текущую Wi-Fi сеть',
-			description: 'Удалит из сохранённых другие Wi-Fi. Текущая сеть останется. Применяется вместе с настройками IP.',
-			value: false
-		},
+		this._label('net_saved', 'Сохранённые Wi-Fi сети',
+			net.saved.length ? net.saved.join(', ') : '—'),
 		this._label('net_warning', 'Внимание',
 			'При применении настройки сеть на несколько секунд перезапустится. Если управляете через Wi-Fi, соединение может прерваться; Ethernet и локальный доступ через него остаются.')
 	];
+	if (otherSsids.length) {
+		networkContent.splice(networkContent.length - 1, 0,
+			this._button('btn_remove_others', 'Удалить другие сохранённые Wi-Fi сети', 'removeOtherNetworks'));
+	} else {
+		networkContent.splice(networkContent.length - 1, 0,
+			this._label('net_no_others', 'Других сохранённых сетей нет',
+				'В сохранённых останется только текущая сеть ' + currentSsid + '.'));
+	}
 	sections.push({
 		id: 'section_network', element: 'section', label: 'Сеть', icon: 'fa-wifi',
-		description: 'Статический IP для текущей Wi-Fi сети и удаление остальных сохранённых сетей. Выбор новой SSID/пароля пока делается в стандартных настройках сети Volumio.',
+		description: 'Статический IP для текущей Wi-Fi сети. Другие сохранённые сети можно удалить отдельной кнопкой. Выбор новой SSID/пароля пока делается в стандартных настройках сети Volumio.',
 		onSave: {type: 'controller', endpoint: ENDPOINT, method: 'saveNetwork'},
-		saveButton: {label: 'Применить сеть', data: ['use_static', 'static_ip', 'static_netmask', 'static_gateway', 'single_network']},
+		saveButton: {label: 'Применить сеть', data: ['use_static', 'static_ip', 'static_netmask', 'static_gateway']},
 		content: networkContent
 	});
 
@@ -1183,6 +1197,11 @@ BootTuner.prototype.reapplyToggles = function () {
 BootTuner.prototype.saveNetwork = function (data) {
 	var self = this;
 	return self._kewAsync(function () { return self._saveNetworkAsync(data); });
+};
+
+BootTuner.prototype.removeOtherNetworks = function () {
+	var self = this;
+	return self._kewAsync(function () { return self._removeOtherNetworksAsync(); });
 };
 
 BootTuner.prototype.testBoot = function () {
