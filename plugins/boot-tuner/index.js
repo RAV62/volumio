@@ -628,6 +628,17 @@ BootTuner.prototype._hasZvuk = function () {
 	});
 };
 
+BootTuner.prototype._testContext = function (m) {
+	if (!m) return '';
+	var enabled = TOGGLES.filter(function (t) {
+		return !!(m.tweaks && m.tweaks[t.id]);
+	}).length;
+	var plugin = (m.plugins || []).filter(function (p) { return p && p.name === 'boot-tuner'; })[0];
+	return 'Твики: ' + enabled + ' из ' + TOGGLES.length +
+		(enabled === 0 ? ' (заводские настройки)' : '') +
+		(plugin && plugin.version ? ' · плагин ' + plugin.version : '');
+};
+
 BootTuner.prototype._testReady = function () {
 	if (this._unitActive('mpd.service') !== 'active') return false;
 	if (this._unitActive('volumio.service') !== 'active') return false;
@@ -1155,6 +1166,7 @@ BootTuner.prototype._testLines = function (m, prev) {
 	var lines = [];
 	if (!m) return ['Тест ещё не выполнялся.'];
 	lines.push('Время: ' + (m.at ? new Date(m.at).toLocaleString('ru-RU') : '—'));
+	lines.push(this._testContext(m));
 	lines.push('Готово к воспроизведению: ' + this._fmtSec(BT.playableTime(m)));
 	lines.push('systemd: ' + this._fmtSec(m.boot && m.boot.total) + ' (kernel ' + this._fmtSec(m.boot && m.boot.kernel) +
 		' + userspace ' + this._fmtSec(m.boot && m.boot.userspace) + '), target ' + this._fmtSec(m.boot && m.boot.target));
@@ -1214,7 +1226,7 @@ BootTuner.prototype._buildUI = function (state, m) {
 		if (curReady === null) {
 			readyDesc = 'Не удалось определить время готовности MPD.';
 		} else if (prevReady === null) {
-			readyDesc = 'Время от включения до готовности MPD — можно нажимать Play. Для сравнения нужен ещё один тест.';
+			readyDesc = 'Время от старта системы до готовности MPD — можно нажимать Play. Для сравнения нужен ещё один тест.';
 		} else {
 			var readyDiff = prevReady - curReady;
 			var fmtNum = function (v) { return Number(v).toFixed(1).replace('.', ','); };
@@ -1226,12 +1238,14 @@ BootTuner.prototype._buildUI = function (state, m) {
 				readyDesc = 'Столько же, как в прошлый раз (' + fmtNum(prevReady) + ' с).';
 			}
 		}
+		readyDesc += ' Сейчас: ' + self._testContext(state.lastTest) + '.';
+		if (state.previousTest) readyDesc += ' Прошлый: ' + self._testContext(state.previousTest) + '.';
 		sections.unshift({
 			id: 'section_ready', element: 'section', icon: 'fa-play-circle',
 			label: curReady !== null ? self._fmtSec(curReady) + ' — готово к воспроизведению' : 'Готово к воспроизведению',
 			description: readyDesc,
 			content: [this._label('ready_explain', 'Что это значит',
-				'Отсчёт от включения устройства до запуска MPD. После этого можно нажимать Play и слышать звук. Подробные замеры — ниже.')]
+				'Отсчёт от старта ядра/системы до запуска MPD; время прошивки до старта ядра не входит. После этого можно нажимать Play и слышать звук. Подробные замеры — ниже.')]
 		});
 	}
 
