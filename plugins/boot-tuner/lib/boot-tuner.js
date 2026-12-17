@@ -82,6 +82,15 @@ function compareVersions(a, b) {
 	return 0;
 }
 
+function decideAction(changed) {
+	var list = Array.isArray(changed) ? changed : [];
+	var rebootKeys = ['bootdelay', 'splash', 'plymouth', 'myvolumio', 'wireless'];
+	var restartKeys = ['upnp', 'upnp_browser', 'airplay'];
+	if (list.some(function (k) { return rebootKeys.indexOf(k) !== -1; })) return 'reboot';
+	if (list.some(function (k) { return restartKeys.indexOf(k) !== -1; })) return 'restart';
+	return 'none';
+}
+
 module.exports = {
 	tokens: tokens,
 	setBootdelay: setBootdelay,
@@ -91,5 +100,6 @@ module.exports = {
 	detectCmdline: detectCmdline,
 	parseOsRelease: parseOsRelease,
 	isValidIPv4: isValidIPv4,
-	compareVersions: compareVersions
+	compareVersions: compareVersions,
+	decideAction: decideAction
 };

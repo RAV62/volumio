@@ -34,53 +34,53 @@ var UA = 'RAV62-Volumio-BootTuner/1.0';
 var TOGGLES = [
 	{
 		id: 'bootdelay',
-		label: 'Быстрый bootdelay (1 вместо 7)',
-		description: 'Заводское значение: bootdelay=7. Ожидаемый выигрыш: около 6 секунд. При выключении будет возвращено bootdelay=7.'
+		label: 'Быстрее стартовать',
+		description: 'Убирает 6-секундную паузу перед началом загрузки. В результате устройство начнёт включаться быстрее; музыка, сеть и настройки не меняются. Технически: bootdelay=7 → 1.'
 	},
 	{
 		id: 'splash',
-		label: 'Убрать splash из cmdline',
-		description: 'Заводское значение: splash присутствует. Сам по себе почти не влияет; работает вместе с отключением Plymouth. При выключении splash будет возвращён.'
+		label: 'Не показывать заставку Volumio при включении',
+		description: 'При старте не будет логотипа Volumio на экране. Если экран не подключён, разницы не заметно. Технически: убрать splash из /boot/cmdline.txt.'
 	},
 	{
 		id: 'plymouth',
-		label: 'Отключить Plymouth',
-		description: 'Добавляет plymouth.enable=0. Заводское значение: без этой опции. Ожидаемый выигрыш: около 2–3 секунд.'
+		label: 'Отключить экран загрузки (Plymouth)',
+		description: 'Убирает графическую заставку загрузки; старт становится чуть быстрее. В результате отключается Plymouth. Технически: plymouth.enable=0.'
 	},
 	{
 		id: 'samba',
-		label: 'Отключить Samba',
-		description: 'smbd, nmbd, winbind, samba-ad-dc. Заводское значение: Samba включена. Выигрыш небольшой и нестабильный, но сервисы уходят с критического пути.'
+		label: 'Отключить сетевой доступ к файлам (Samba)',
+		description: 'Если вы не открываете папки Volumio с компьютера по сети, это можно выключить. В результате перестанет работать сетевая папка Samba; радио, Звук и приложение продолжат работать. Технически: smbd, nmbd, winbind, samba-ad-dc.'
 	},
 	{
 		id: 'myvolumio',
-		label: 'Отключить MyVolumio plugin manager',
-		description: 'Переименовывает myvolumio-pluginmanager в .disabled и подавляет всплывающее окно входа в магазин плагинов. Заводское значение: plugin manager включён. Убирает 25-секундный auth-таймаут, но отключает MyVolumio. Токены не восстанавливаются автоматически. Для применения нужна перезагрузка Volumio/устройства.'
+		label: 'Отключить облако MyVolumio и магазин плагинов',
+		description: 'Выключает вход в MyVolumio и магазин плагинов; окно входа в магазин больше не появится. Радио и Звук работают локально. Ускоряет запуск до 25 секунд. Технически: myvolumio-pluginmanager → .disabled, патч окна входа; для применения нужна перезагрузка.'
 	},
 	{
 		id: 'upnp',
-		label: 'Отключить UPnP/DLNA',
-		description: 'Плагин audio_interface/upnp и сервис upmpdcli. Заводское значение: включено. Ожидаемый выигрыш: до 5 секунд вместе с AirPlay и Bluetooth.'
+		label: 'Отключить приём музыки по UPnP/DLNA',
+		description: 'Если вы не отправляете музыку на Volumio из BubbleUPnP, mconnect, Windows или других DLNA-программ, это можно выключить. В результате отключится приём по UPnP/DLNA. Технически: плагин upnp и upmpdcli.'
 	},
 	{
 		id: 'upnp_browser',
-		label: 'Отключить UPnP Browser',
-		description: 'Плагин music_service/upnp_browser. Нужен только для просмотра DLNA-серверов. Заводское значение: включён.'
+		label: 'Отключить просмотр DLNA-серверов',
+		description: 'Если вам не нужен список медиасерверов в Volumio, можно выключить. В результате пропадёт просмотр DLNA-серверов. Технически: плагин upnp_browser.'
 	},
 	{
 		id: 'airplay',
 		label: 'Отключить AirPlay',
-		description: 'Плагин music_service/airplay_emulation и сервис shairport-sync. Заводское значение: включено. Ожидаемый выигрыш: входит в общие ~5 секунд.'
+		description: 'Если вы не управляете музыкой с iPhone, iPad или Mac через AirPlay, это можно выключить. В результате AirPlay перестанет работать. Технически: плагин airplay_emulation и shairport-sync.'
 	},
 	{
 		id: 'bluetooth',
 		label: 'Отключить Bluetooth',
-		description: 'Сервисы bluetooth, bluealsa, hciuart. Заводское значение: включено. Ожидаемый выигрыш: около 1–2 секунд. При выключении Bluetooth вернётся.'
+		description: 'Если Bluetooth-колонки и наушники не используются, можно выключить. В результате отключится Bluetooth. Технически: сервисы bluetooth, bluealsa, hciuart.'
 	},
 	{
 		id: 'wireless',
-		label: 'Патч wireless.js (быстрый Wi-Fi)',
-		description: 'Пропускает regdomain-скан и сокращает паузы после подключения, плюс drop-in regdomain RU. Заводское значение: оригинальный wireless.js. Поддерживается Volumio 4.262; после изменения нужна перезагрузка.'
+		label: 'Ускорить подключение к Wi-Fi',
+		description: 'Volumio быстрее находит вашу Wi-Fi сеть и подключается. В результате изменится только патч Wi-Fi; остальные функции не затрагиваются. Технически: пропуск regdomain-скана, сокращение паузы, drop-in regdomain RU; только Volumio 4.262.'
 	}
 ];
 
@@ -736,16 +736,20 @@ BootTuner.prototype._saveTogglesAsync = async function (data) {
 		state.desired = desired;
 		var errors = await self._applyDesired(desired, state);
 		self._saveState(state);
-		var rebootAfter = !!(data && (data.reboot_after_apply === true || data.reboot_after_apply === 'true' || data.reboot_after_apply === 1 || data.reboot_after_apply === '1'));
-		var rebootNeeded = ['bootdelay', 'splash', 'plymouth', 'myvolumio', 'upnp', 'upnp_browser', 'airplay', 'wireless'].some(function (k) {
-			return before[k] !== desired[k];
-		});
-		if (!errors.length && rebootAfter && rebootNeeded) {
-			self._toast('success', 'Твики применены. Перезагрузка через 5 секунд...');
+		var changed = TOGGLES.filter(function (t) { return before[t.id] !== desired[t.id]; }).map(function (t) { return t.id; });
+		var action = BT.decideAction(changed);
+		if (errors.length) {
+			self._toast('warning', 'Применено с ошибками: ' + errors.join('; '));
+		} else if (!changed.length) {
+			self._toast('success', 'Изменений нет — перезагрузка не требуется.');
+		} else if (action === 'reboot') {
+			self._toast('success', 'Применено. Перезагрузка через 5 секунд...');
 			setTimeout(function () { self._sudo(['/sbin/reboot']); }, 5000);
+		} else if (action === 'restart') {
+			self._toast('success', 'Применено. Перезапуск Volumio через 5 секунд...');
+			setTimeout(function () { self._sudo([SYSTEMCTL, 'restart', 'volumio.service']); }, 5000);
 		} else {
-			self._toast(errors.length ? 'warning' : 'success',
-				errors.length ? 'Применено с ошибками: ' + errors.join('; ') : 'Твики применены. Для части изменений нужна перезагрузка.');
+			self._toast('success', 'Применено — перезагрузка не требуется.');
 		}
 		self._pushUIConfig();
 	} catch (e) {
@@ -928,7 +932,7 @@ BootTuner.prototype._diagnosticsLabels = function (m) {
 		' · RAM ' + this._fmtBytes(m.freemem) + ' свободно из ' + this._fmtBytes(m.totalmem) +
 		' · T5 ' + (m.disk ? this._fmtBytes(m.disk.free) + ' свободно из ' + this._fmtBytes(m.disk.total) : '—') +
 		' · temp ' + (m.temperature !== null && m.temperature !== undefined ? m.temperature + ' °C' : '—')));
-	out.push(this._label('diag_tweaks', 'Твики',
+	out.push(this._label('diag_tweaks', 'Ускорения',
 		TOGGLES.map(function (t) { return t.label + ': ' + (m.tweaks[t.id] ? 'вкл' : 'выкл'); }).join(' · ')));
 	return out;
 };
@@ -995,11 +999,11 @@ BootTuner.prototype._buildUI = function (state, m) {
 		resContent.push(this._label('test_none', 'Результатов пока нет',
 			'Нажмите «Тест: перезагрузить и замерить».'));
 	}
-	resContent.push(this._label('test_expected', 'Ожидаемый вклад твиков',
+	resContent.push(this._label('test_expected', 'Что даёт каждое ускорение',
 		TOGGLES.map(function (t) { return t.label + ' — ' + self._impactText(t.id); }).join('\n')));
 	sections.push({
 		id: 'section_results', element: 'section', label: 'Результаты и выигрыш', icon: 'fa-line-chart',
-		description: 'Последний и предыдущий замеры; сравнение выполняется для всего набора включённых твиков.',
+		description: 'Сравнение последнего и предыдущего теста; выигрыш показан для всего набора включённых ускорений.',
 		content: resContent
 	});
 
@@ -1012,17 +1016,11 @@ BootTuner.prototype._buildUI = function (state, m) {
 			value: !!(state.desired && state.desired[t.id])
 		});
 	});
-	toggleContent.push({
-		id: 'reboot_after_apply', element: 'switch', type: 'boolean',
-		label: 'Перезагрузить после применения, если потребуется',
-		description: 'Если изменились cmdline, MyVolumio, плагин или wireless-патч, после применения будет выполнена перезагрузка. Для Samba/Bluetooth перезагрузка не нужна.',
-		value: false
-	});
 	sections.push({
-		id: 'section_toggles', element: 'section', label: 'Твики', icon: 'fa-sliders',
-		description: 'Включённый переключатель применяет оптимизацию. Если выключить один переключатель и нажать «Применить», вернётся только его заводское значение. При необходимости можно сразу перезагрузить устройство.',
+		id: 'section_toggles', element: 'section', label: 'Ускорение запуска', icon: 'fa-sliders',
+		description: 'Включённый переключатель применяет оптимизацию. Если выключить один переключатель и нажать «Применить», вернётся только его заводское значение. Плагин сам решит, нужна ли перезагрузка, перезапуск Volumio или ничего: для загрузки и Wi-Fi будет перезагрузка, для UPnP/AirPlay — перезапуск Volumio, для Samba/Bluetooth — без перезапуска.',
 		onSave: {type: 'controller', endpoint: ENDPOINT, method: 'saveToggles'},
-		saveButton: {label: 'Применить', data: TOGGLES.map(function (t) { return t.id; }).concat(['reboot_after_apply'])},
+		saveButton: {label: 'Применить', data: TOGGLES.map(function (t) { return t.id; })},
 		content: toggleContent
 	});
 
@@ -1084,7 +1082,7 @@ BootTuner.prototype._buildUI = function (state, m) {
 	reapplyContent.push(this._button('btn_reapply', 'Применить твики заново', 'reapplyToggles'));
 	sections.push({
 		id: 'section_reapply', element: 'section', label: 'Повтор после обновления', icon: 'fa-history',
-		description: 'Volumio-обновление может перезаписать настройки загрузки, сервисы и каталог MyVolumio.',
+		description: 'Если Volumio обновится, настройки ускорений могут сброситься; здесь их можно вернуть вручную или автоматически.',
 		onSave: {type: 'controller', endpoint: ENDPOINT, method: 'saveReapply'},
 		saveButton: {label: 'Сохранить', data: ['auto_reapply']},
 		content: reapplyContent

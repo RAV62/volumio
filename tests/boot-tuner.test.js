@@ -43,3 +43,12 @@ test('os-release parser and ipv4 validation', () => {
 	assert.equal(BT.isValidIPv4('192.168.43.999'), false);
 	assert.equal(BT.isValidIPv4('not-an-ip'), false);
 });
+
+test('automatic restart decision', () => {
+	assert.equal(BT.decideAction([]), 'none');
+	assert.equal(BT.decideAction(['samba', 'bluetooth']), 'none');
+	assert.equal(BT.decideAction(['upnp']), 'restart');
+	assert.equal(BT.decideAction(['airplay']), 'restart');
+	assert.equal(BT.decideAction(['wireless']), 'reboot');
+	assert.equal(BT.decideAction(['upnp', 'bootdelay']), 'reboot');
+});
