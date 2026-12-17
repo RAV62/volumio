@@ -115,6 +115,15 @@ function diskAdvice(kind, write, read, usbLinkMbps) {
 	return issues.length ? issues.join('; ') : 'в норме';
 }
 
+function playableTime(metrics) {
+	if (!metrics) return null;
+	if (typeof metrics.playable === 'number' && isFinite(metrics.playable)) return metrics.playable;
+	var times = [metrics.volumio, metrics.mpd, metrics.mpdReady].filter(function (v) {
+		return typeof v === 'number' && isFinite(v);
+	});
+	return times.length ? Math.max.apply(null, times) : null;
+}
+
 module.exports = {
 	tokens: tokens,
 	setBootdelay: setBootdelay,
@@ -127,5 +136,6 @@ module.exports = {
 	compareVersions: compareVersions,
 	decideAction: decideAction,
 	parseDdSpeed: parseDdSpeed,
-	diskAdvice: diskAdvice
+	diskAdvice: diskAdvice,
+	playableTime: playableTime
 };

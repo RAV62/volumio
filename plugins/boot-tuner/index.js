@@ -577,6 +577,7 @@ BootTuner.prototype._collectMetricsSync = function () {
 	m.mpdReady = this._journalMetric(log, /\[\s*([\d.]+)\].*MPD running with PID/);
 	m.wirelessReady = this._journalMetric(log, /\[\s*([\d.]+)\].*Notified systemd about wireless ready/);
 	m.discovery = this._journalMetric(log, /\[\s*([\d.]+)\].*service successfully established.*component=discovery\/localnet/);
+	m.playable = BT.playableTime(m);
 	m.plugins = this._listerPlugins();
 	try {
 		if (fs.existsSync('/media/Samsung_T5_RAV')) {
@@ -616,6 +617,12 @@ BootTuner.prototype._listerPlugins = function () {
 	return out;
 };
 
+BootTuner.prototype._hasZvuk = function () {
+	return (this._listerPlugins() || []).some(function (p) {
+		return p && (p.name === 'sberzvuk' || p.name === 'zvuk');
+	});
+};
+
 BootTuner.prototype._testReady = function () {
 	if (this._unitActive('mpd.service') !== 'active') return false;
 	if (this._unitActive('volumio.service') !== 'active') return false;
@@ -634,7 +641,9 @@ BootTuner.prototype._finishTest = function (state, notify) {
 	state.testPending = false;
 	this._saveState(state);
 	if (notify !== false) {
-		this._toast('success', 'Тест загрузки завершён: ' + (m.boot && m.boot.total ? m.boot.total + ' с' : 'данные собраны'));
+		var ready = BT.playableTime(m);
+		this._toast('success', 'Тест завершён. Готово к воспроизведению: ' +
+			(ready !== null ? this._fmtSec(ready) : 'не определено'));
 		this._pushUIConfig();
 	}
 };
@@ -1086,7 +1095,7 @@ BootTuner.prototype._button = function (id, label, method) {
 };
 
 BootTuner.prototype._fmtSec = function (v) {
-	return (v === null || v === undefined || !isFinite(v)) ? '—' : Number(v).toFixed(1) + ' с';
+	return (v === null || v === undefined || !isFinite(v)) ? '—' : Number(v).toFixed(1).replace('.', ',') + ' с';
 };
 
 BootTuner.prototype._fmtBytes = function (b) {
@@ -1124,12 +1133,15 @@ BootTuner.prototype._testLines = function (m, prev) {
 	var lines = [];
 	if (!m) return ['Тест ещё не выполнялся.'];
 	lines.push('Время: ' + (m.at ? new Date(m.at).toLocaleString('ru-RU') : '—'));
+	lines.push('Готово к воспроизведению: ' + this._fmtSec(BT.playableTime(m)));
 	lines.push('systemd: ' + this._fmtSec(m.boot && m.boot.total) + ' (kernel ' + this._fmtSec(m.boot && m.boot.kernel) +
 		' + userspace ' + this._fmtSec(m.boot && m.boot.userspace) + '), target ' + this._fmtSec(m.boot && m.boot.target));
-	lines.push('wireless: ' + this._fmtSec(m.wireless) + ' · Volumio: ' + this._fmtSec(m.volumio) +
-		' · MPD service: ' + this._fmtSec(m.mpd) + ' · MPD plugin: ' + this._fmtSec(m.mpdReady));
-	lines.push('ZVUK: ' + this._fmtSec(m.zvuk) + ' · local discovery: ' + this._fmtSec(m.discovery) +
-		' · wireless ready: ' + this._fmtSec(m.wirelessReady));
+	lines.push('Wi-Fi сервис: ' + this._fmtSec(m.wireless) + ' · Volumio: ' + this._fmtSec(m.volumio) +
+		' · MPD сервис: ' + this._fmtSec(m.mpd) + ' · MPD готов: ' + this._fmtSec(m.mpdReady));
+	var zvuk = this._hasZvuk() && m.zvuk !== null && m.zvuk !== undefined;
+	lines.push((zvuk ? 'Звук (SberZvuk): ' + this._fmtSec(m.zvuk) + ' · ' : '') +
+		'local discovery: ' + this._fmtSec(m.discovery) +
+		' · Wi-Fi готов: ' + this._fmtSec(m.wirelessReady));
 	lines.push('Wi-Fi: ' + (m.network.ssid || '—') + ' · ' + (m.network.wlanIp || '—') +
 		(m.network.freq ? ' · ' + m.network.freq + ' МГц' : '') +
 		' · MPD ' + (m.services && m.services.mpd || '—'));
@@ -1137,8 +1149,9 @@ BootTuner.prototype._testLines = function (m, prev) {
 		var dTotal = (m.boot && m.boot.total && prev.boot && prev.boot.total) ? (m.boot.total - prev.boot.total) : null;
 		var dMpd = (m.mpdReady && prev.mpdReady) ? (m.mpdReady - prev.mpdReady) : null;
 		var dZvuk = (m.zvuk && prev.zvuk) ? (m.zvuk - prev.zvuk) : null;
-		lines.push('Изменение к предыдущему: systemd ' + this._fmtDelta(dTotal) +
-			', MPD ' + this._fmtDelta(dMpd) + ', ZVUK ' + this._fmtDelta(dZvuk));
+		var parts = ['systemd ' + this._fmtDelta(dTotal), 'MPD ' + this._fmtDelta(dMpd)];
+		if (zvuk) parts.push('Звук ' + this._fmtDelta(dZvuk));
+		lines.push('Изменение к предыдущему: ' + parts.join(', '));
 		lines.push('Предыдущий тест: ' + (prev.at ? new Date(prev.at).toLocaleString('ru-RU') : '—'));
 	}
 	return lines;
@@ -1146,8 +1159,8 @@ BootTuner.prototype._testLines = function (m, prev) {
 
 BootTuner.prototype._fmtDelta = function (d) {
 	if (d === null || d === undefined || !isFinite(d)) return '—';
-	var s = (d > 0 ? '+' : '') + d.toFixed(1) + ' с';
-	return d < 0 ? s + ' (выигрыш ' + Math.abs(d).toFixed(1) + ' с)' : s;
+	var s = (d > 0 ? '+' : '') + d.toFixed(1).replace('.', ',') + ' с';
+	return d < 0 ? s + ' (выигрыш ' + Math.abs(d).toFixed(1).replace('.', ',') + ' с)' : s;
 };
 
 BootTuner.prototype._buildUI = function (state, m) {
@@ -1171,6 +1184,35 @@ BootTuner.prototype._buildUI = function (state, m) {
 		content: diagContent
 	});
 
+	// Главный результат: когда уже можно нажимать Play
+	if (state.lastTest) {
+		var curReady = BT.playableTime(state.lastTest);
+		var prevReady = BT.playableTime(state.previousTest);
+		var readyDesc;
+		if (curReady === null) {
+			readyDesc = 'Не удалось определить время готовности MPD.';
+		} else if (prevReady === null) {
+			readyDesc = 'Время от включения до готовности MPD — можно нажимать Play. Для сравнения нужен ещё один тест.';
+		} else {
+			var readyDiff = prevReady - curReady;
+			var fmtNum = function (v) { return Number(v).toFixed(1).replace('.', ','); };
+			if (readyDiff > 0.05) {
+				readyDesc = fmtNum(prevReady) + ' − ' + fmtNum(curReady) + ' = ' + fmtNum(readyDiff) + ' с быстрее, чем в прошлый раз.';
+			} else if (readyDiff < -0.05) {
+				readyDesc = 'Медленнее на ' + fmtNum(Math.abs(readyDiff)) + ' с, чем в прошлый раз (' + fmtNum(prevReady) + ' с).';
+			} else {
+				readyDesc = 'Столько же, как в прошлый раз (' + fmtNum(prevReady) + ' с).';
+			}
+		}
+		sections.unshift({
+			id: 'section_ready', element: 'section', icon: 'fa-play-circle',
+			label: curReady !== null ? self._fmtSec(curReady) + ' — готово к воспроизведению' : 'Готово к воспроизведению',
+			description: readyDesc,
+			content: [this._label('ready_explain', 'Что это значит',
+				'Отсчёт от включения устройства до запуска MPD. После этого можно нажимать Play и слышать звук. Подробные замеры — ниже.')]
+		});
+	}
+
 	// Результаты теста
 	var resContent = [];
 	if (state.lastTest) {
@@ -1185,7 +1227,7 @@ BootTuner.prototype._buildUI = function (state, m) {
 	resContent.push(this._label('test_expected', 'Что даёт каждое ускорение',
 		TOGGLES.map(function (t) { return t.label + ' — ' + self._impactText(t.id); }).join('\n')));
 	sections.push({
-		id: 'section_results', element: 'section', label: 'Результаты и выигрыш', icon: 'fa-line-chart',
+		id: 'section_results', element: 'section', label: 'Подробные замеры', icon: 'fa-line-chart',
 		description: 'Сравнение последнего и предыдущего теста; выигрыш показан для всего набора включённых ускорений.',
 		content: resContent
 	});

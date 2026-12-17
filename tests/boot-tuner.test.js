@@ -64,3 +64,10 @@ test('disk speed parsing and advice', () => {
 	assert.match(BT.diskAdvice('usb', 16.9, 33.8, 5000), /запись/);
 	assert.equal(BT.diskAdvice('usb', 300, 400, 5000), 'в норме');
 });
+
+test('playable time is MPD readiness', () => {
+	assert.equal(BT.playableTime({volumio: 26, mpd: 60.5, mpdReady: 66.5}), 66.5);
+	assert.equal(BT.playableTime({volumio: 26, mpd: 60.5}), 60.5);
+	assert.equal(BT.playableTime({playable: 70, mpdReady: 66.5}), 70);
+	assert.equal(BT.playableTime({}), null);
+});
