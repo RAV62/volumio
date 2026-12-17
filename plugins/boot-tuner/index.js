@@ -703,6 +703,9 @@ BootTuner.prototype._patchPluginStorePopup = function (enabled) {
 BootTuner.prototype._patchMyVolumioAuthUI = function (enabled) {
 	var self = this;
 	var patchedFiles = 0;
+	var appFiles = 0;
+	var alreadyPatched = 0;
+	var candidates = 0;
 	try {
 		UI_APP_DIRS.forEach(function (dir) {
 			var names = [];
@@ -714,9 +717,12 @@ BootTuner.prototype._patchMyVolumioAuthUI = function (enabled) {
 				try {
 					var s = fs.readFileSync(file, 'utf8');
 					var isPatched = s.indexOf(UI_MARKER) !== -1;
+					appFiles++;
+					if (isPatched) alreadyPatched++;
 					if (enabled) {
 						if (isPatched) return;
 						if (s.indexOf(UI_AUTH_INIT_ORIG) === -1 && s.indexOf(UI_ERROR_MODAL_ORIG) === -1) return;
+						candidates++;
 						var label = path.basename(path.dirname(dir));
 						self._backup(file, 'myvolumio-ui-' + label + '-' + name + '.orig');
 						s = s.replace(UI_AUTH_INIT_ORIG, UI_AUTH_INIT_PATCHED)
@@ -736,6 +742,12 @@ BootTuner.prototype._patchMyVolumioAuthUI = function (enabled) {
 				}
 			});
 		});
+		if (enabled && appFiles > 0 && candidates === 0 && alreadyPatched === 0) {
+			throw new Error('не найдены ожидаемые файлы MyVolumio в web-интерфейсе (возможно, другая версия Volumio)');
+		}
+		if (enabled && candidates > 0 && patchedFiles === 0) {
+			throw new Error('не удалось изменить файлы web-интерфейса MyVolumio');
+		}
 		if (patchedFiles) self.logger.info('BOOT-TUNER: MyVolumio UI auth ' + (enabled ? 'disabled' : 'restored') + ' (' + patchedFiles + ' файлов)');
 	} catch (e) {
 		self.logger.error('BOOT-TUNER: MyVolumio UI patch: ' + e.message);
@@ -907,7 +919,7 @@ BootTuner.prototype._saveTogglesAsync = async function (data) {
 		var changed = TOGGLES.filter(function (t) { return before[t.id] !== desired[t.id]; }).map(function (t) { return t.id; });
 		var action = BT.decideAction(changed);
 		if (errors.length) {
-			self._toast('warning', 'Применено с ошибками: ' + errors.join('; '));
+			self._toast('warning', 'Применено с ошибками: ' + errors.join('; ') + '. Перезагрузка/перезапуск не выполнялись.');
 		} else if (!changed.length) {
 			self._toast('success', 'Изменений нет — перезагрузка не требуется.');
 		} else if (action === 'reboot') {
