@@ -105,6 +105,11 @@ var PLUGIN_GROUPS = {
 	upnp_browser: {category: 'music_service', plugin: 'upnp_browser', service: null},
 	airplay: {category: 'music_service', plugin: 'airplay_emulation', service: 'shairport-sync.service'}
 };
+var PLUGIN_NAMES = {
+	upnp: 'UPnP/DLNA',
+	upnp_browser: 'UPnP Browser',
+	airplay: 'AirPlay'
+};
 
 module.exports = BootTuner;
 
@@ -816,8 +821,9 @@ BootTuner.prototype._writeRootFile = function (file, text) {
 	if (r.status !== 0) throw new Error(r.stderr || ('tee failed for ' + file));
 };
 
-BootTuner.prototype._applyDesired = async function (desired, state) {
+BootTuner.prototype._applyDesired = async function (desired, state, progress) {
 	var self = this;
+	progress = typeof progress === 'function' ? progress : function () {};
 	var errors = [];
 	var actual = self._detectTweaksSync();
 
@@ -826,6 +832,7 @@ BootTuner.prototype._applyDesired = async function (desired, state) {
 		var old = fs.readFileSync(CMDLINE, 'utf8');
 		var next = BT.applyCmdline(old, desired);
 		if (next !== old) {
+			progress('Обновляю параметры загрузки...');
 			self._backup(CMDLINE, 'cmdline.txt');
 			self._writeRootFile(CMDLINE, next);
 		}
@@ -833,12 +840,16 @@ BootTuner.prototype._applyDesired = async function (desired, state) {
 
 	// wireless.js + regdomain drop-in
 	try {
+		if (!!desired.wireless !== !!actual.wireless) {
+			progress(desired.wireless ? 'Применяю патч Wi-Fi...' : 'Возвращаю штатный Wi-Fi...');
+		}
 		self._applyWirelessPatch(!!desired.wireless);
 	} catch (e) { errors.push('wireless: ' + e.message); }
 
 	// Samba
 	if (desired.samba !== actual.samba) {
 		try {
+			progress(desired.samba ? 'Отключаю Samba...' : 'Включаю Samba...');
 			SERVICE_GROUPS.samba.forEach(function (u) {
 				if (self._unitState(u) === 'not-found') return;
 				var r = self._sudo([SYSTEMCTL, desired.samba ? 'disable' : 'enable', '--now', u], {timeout: 20000});
@@ -849,6 +860,9 @@ BootTuner.prototype._applyDesired = async function (desired, state) {
 
 	// MyVolumio plugin manager
 	try {
+		if (!!desired.myvolumio !== !!actual.myvolumio) {
+			progress(desired.myvolumio ? 'Отключаю MyVolumio...' : 'Включаю MyVolumio...');
+		}
 		if (desired.myvolumio) {
 			if (!actual.myvolumio && fs.existsSync(MYVOLUMIO) && !fs.existsSync(MYVOLUMIO_DISABLED)) {
 				var r1 = self._sudo(['/bin/mv', MYVOLUMIO, MYVOLUMIO_DISABLED]);
@@ -877,6 +891,7 @@ BootTuner.prototype._applyDesired = async function (desired, state) {
 		var needApply = wantDisabled ? (pluginEnabled || serviceEnabled) : (!pluginEnabled || (g.service && !serviceEnabled));
 		if (!needApply) continue;
 		try {
+			progress((wantDisabled ? 'Отключаю ' : 'Включаю ') + (PLUGIN_NAMES[key] || key) + '...');
 			if (g.service) {
 				if (self._unitState(g.service) !== 'not-found') {
 					var sr = self._sudo([SYSTEMCTL, wantDisabled ? 'disable' : 'enable', '--now', g.service], {timeout: 20000});
@@ -893,6 +908,7 @@ BootTuner.prototype._applyDesired = async function (desired, state) {
 	// Bluetooth
 	if (desired.bluetooth !== actual.bluetooth) {
 		try {
+			progress(desired.bluetooth ? 'Отключаю Bluetooth...' : 'Включаю Bluetooth...');
 			SERVICE_GROUPS.bluetooth.forEach(function (u) {
 				if (self._unitState(u) === 'not-found') return;
 				var r = self._sudo([SYSTEMCTL, desired.bluetooth ? 'disable' : 'enable', '--now', u], {timeout: 20000});
@@ -923,9 +939,12 @@ BootTuner.prototype._saveTogglesAsync = async function (data) {
 			}
 		});
 		state.desired = desired;
-		var errors = await self._applyDesired(desired, state);
-		self._saveState(state);
 		var changed = TOGGLES.filter(function (t) { return before[t.id] !== desired[t.id]; }).map(function (t) { return t.id; });
+		if (changed.length) self._toast('info', 'Применяю изменения...');
+		var errors = await self._applyDesired(desired, state, function (message) {
+			self._toast('info', message);
+		});
+		self._saveState(state);
 		var action = BT.decideAction(changed);
 		if (errors.length) {
 			self._toast('warning', 'Применено с ошибками: ' + errors.join('; ') + '. Перезагрузка/перезапуск не выполнялись.');
@@ -967,7 +986,10 @@ BootTuner.prototype._reapplyTogglesAsync = async function () {
 	try {
 		var state = self._loadState();
 		var desired = self._desiredState(state);
-		var errors = await self._applyDesired(desired, state);
+		self._toast('info', 'Применяю твики заново...');
+		var errors = await self._applyDesired(desired, state, function (message) {
+			self._toast('info', message);
+		});
 		var rel = self._osRelease();
 		state.systemVersionPrevious = state.systemVersion;
 		state.systemBuildPrevious = state.systemBuild;
