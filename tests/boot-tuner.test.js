@@ -52,3 +52,12 @@ test('automatic restart decision', () => {
 	assert.equal(BT.decideAction(['wireless']), 'reboot');
 	assert.equal(BT.decideAction(['upnp', 'bootdelay']), 'reboot');
 });
+
+test('disk speed parsing and advice', () => {
+	assert.equal(BT.parseDdSpeed('16777216 bytes copied, 4.47999 s, 3.7 MB/s'), 3.7);
+	assert.equal(BT.parseDdSpeed('copied, 1 s, 512 kB/s'), 0.5);
+	assert.equal(BT.parseDdSpeed('no speed here'), null);
+	assert.match(BT.diskAdvice('sd', 3.7, 22.4), /запись/);
+	assert.equal(BT.diskAdvice('sd', 15, 30), 'в норме');
+	assert.equal(BT.diskAdvice('usb', 16.9, 33.8), 'в норме');
+});

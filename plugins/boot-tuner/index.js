@@ -140,6 +140,7 @@ BootTuner.prototype._defaultState = function () {
 		reapplyPending: false,
 		lastTest: null,
 		previousTest: null,
+		diskSpeed: null,
 		testPending: false,
 		lastCheckedVersion: ''
 	};
@@ -381,6 +382,69 @@ BootTuner.prototype._removeOtherNetworksAsync = async function () {
 	self._toast(removed ? 'success' : 'warning',
 		removed ? 'Удалено других сетей: ' + removed + '. Осталась ' + currentSsid + '.' : 'Не удалось удалить другие сети.');
 	self._pushUIConfig();
+	return {};
+};
+
+BootTuner.prototype._usbMount = function () {
+	try {
+		var lines = fs.readFileSync('/proc/mounts', 'utf8').split(/\r?\n/);
+		for (var i = 0; i < lines.length; i++) {
+			var parts = lines[i].split(/\s+/);
+			if (parts.length < 3) continue;
+			var source = parts[0];
+			var target = parts[1].replace(/\\040/g, ' ');
+			if (/^\/dev\/sd/.test(source) && /^\/media\//.test(target)) return target;
+		}
+	} catch (e) {}
+	return '';
+};
+
+BootTuner.prototype._benchDisk = function (target) {
+	var self = this;
+	var file = target.replace(/\/+$/, '') + '/.boot-tuner-speed-test';
+	var result = {target: target, write: null, read: null, error: null};
+	try {
+		self._sudo(['/bin/rm', '-f', file], {timeout: 10000});
+		var w = self._sudo(['/bin/dd', 'if=/dev/zero', 'of=' + file, 'bs=1M', 'count=16', 'conv=fdatasync'], {timeout: 120000});
+		result.write = BT.parseDdSpeed((w.stderr || '') + ' ' + (w.stdout || ''));
+		if (w.status !== 0) {
+			result.error = (w.stderr || 'dd write failed').split(/\r?\n/)[0];
+			self._sudo(['/bin/rm', '-f', file], {timeout: 10000});
+			return result;
+		}
+		self._run('/bin/sync');
+		self._sudo(['/usr/bin/tee', '/proc/sys/vm/drop_caches'], {input: '3\n', timeout: 10000});
+		var r = self._sudo(['/bin/dd', 'if=' + file, 'of=/dev/null', 'bs=1M'], {timeout: 120000});
+		result.read = BT.parseDdSpeed((r.stderr || '') + ' ' + (r.stdout || ''));
+		if (r.status !== 0) result.error = (r.stderr || 'dd read failed').split(/\r?\n/)[0];
+	} catch (e) {
+		result.error = e.message;
+	}
+	self._sudo(['/bin/rm', '-f', file], {timeout: 10000});
+	return result;
+};
+
+BootTuner.prototype._benchmarkDisksAsync = async function () {
+	var self = this;
+	if (self._busy) { self._toast('warning', 'Дождитесь завершения текущей операции.'); return {}; }
+	self._busy = true;
+	try {
+		self._toast('info', 'Проверяю скорость дисков: около 10–20 секунд. Лучше не во время воспроизведения.');
+		var result = {at: new Date().toISOString(), sd: null, usb: null};
+		result.sd = self._benchDisk('/data');
+		var usb = self._usbMount();
+		if (usb) result.usb = self._benchDisk(usb);
+		var state = self._loadState();
+		state.diskSpeed = result;
+		self._saveState(state);
+		self._toast('success', 'Скорость дисков измерена.');
+		self._pushUIConfig();
+	} catch (e) {
+		self.logger.error('BOOT-TUNER: benchmarkDisks: ' + e.message);
+		self._toast('error', 'Ошибка проверки дисков: ' + e.message);
+	} finally {
+		self._busy = false;
+	}
 	return {};
 };
 
@@ -1080,6 +1144,42 @@ BootTuner.prototype._buildUI = function (state, m) {
 		content: networkContent
 	});
 
+	// Скорость накопителей
+	var disk = state.diskSpeed;
+	var diskContent = [
+		this._label('disk_params', 'Желательные параметры',
+			'microSD: запись не ниже 10 МБ/с, чтение не ниже 20 МБ/с (лучше карта A1/A2/UHS-I). ' +
+			'USB/SSD: запись не ниже 15 МБ/с, чтение не ниже 25 МБ/с; на Raspberry Pi 3B+ порт USB 2.0, поэтому чтение выше ~35 МБ/с не ожидается. ' +
+			'Формат NTFS/FUSE может снижать запись; это нормально для T5.'),
+		this._label('disk_warning', 'Как проходит тест',
+			'Тест пишет временный файл 16 МБ и удаляет его. На microSD это расходует ресурс; запускайте проверку редко и лучше не во время воспроизведения музыки.'),
+		this._button('btn_bench_disks', 'Проверить скорость накопителей', 'benchmarkDisks')
+	];
+	function diskLine(kind, obj) {
+		if (!obj) return 'не найден';
+		var w = obj.write !== null && obj.write !== undefined ? obj.write + ' МБ/с' : '—';
+		var r = obj.read !== null && obj.read !== undefined ? obj.read + ' МБ/с' : '—';
+		var advice = (obj.write === null && obj.read === null)
+			? ('не удалось измерить' + (obj.error ? ': ' + obj.error : ''))
+			: BT.diskAdvice(kind, obj.write, obj.read);
+		return 'запись ' + w + ', чтение ' + r + ' — ' + advice;
+	}
+	if (disk) {
+		diskContent.push(this._label('disk_sd', 'microSD (/data)', diskLine('sd', disk.sd)));
+		diskContent.push(this._label('disk_usb', 'USB/SSD' + (disk.usb && disk.usb.target ? ' (' + disk.usb.target + ')' : ''),
+			disk.usb ? diskLine('usb', disk.usb) : 'не найден'));
+		diskContent.push(this._label('disk_at', 'Когда проверено',
+			disk.at ? new Date(disk.at).toLocaleString('ru-RU') : '—'));
+	} else {
+		diskContent.push(this._label('disk_none', 'Скорость ещё не проверялась',
+			'Нажмите кнопку выше.'));
+	}
+	sections.push({
+		id: 'section_disks', element: 'section', label: 'Скорость накопителей', icon: 'fa-hdd-o',
+		description: 'Замеры записи и чтения microSD и USB/SSD с рекомендациями. Запускается вручную.',
+		content: diskContent
+	});
+
 	// Повтор после обновления
 	var reapplyContent = [];
 	var rel = this._osRelease();
@@ -1202,6 +1302,11 @@ BootTuner.prototype.saveNetwork = function (data) {
 BootTuner.prototype.removeOtherNetworks = function () {
 	var self = this;
 	return self._kewAsync(function () { return self._removeOtherNetworksAsync(); });
+};
+
+BootTuner.prototype.benchmarkDisks = function () {
+	var self = this;
+	return self._kewAsync(function () { return self._benchmarkDisksAsync(); });
 };
 
 BootTuner.prototype.testBoot = function () {

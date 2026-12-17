@@ -91,6 +91,25 @@ function decideAction(changed) {
 	return 'none';
 }
 
+function parseDdSpeed(text) {
+	var m = String(text || '').match(/([\d.,]+)\s*(kB|MB|GB)\/s/i);
+	if (!m) return null;
+	var value = parseFloat(m[1].replace(',', '.'));
+	if (!isFinite(value)) return null;
+	var unit = m[2].toLowerCase();
+	if (unit === 'kb') value = value / 1024;
+	else if (unit === 'gb') value = value * 1024;
+	return Math.round(value * 10) / 10;
+}
+
+function diskAdvice(kind, write, read) {
+	var limits = kind === 'usb' ? {write: 15, read: 25} : {write: 10, read: 20};
+	var issues = [];
+	if (write !== null && write !== undefined && write < limits.write) issues.push('запись ниже желаемых ' + limits.write + ' МБ/с');
+	if (read !== null && read !== undefined && read < limits.read) issues.push('чтение ниже желаемых ' + limits.read + ' МБ/с');
+	return issues.length ? issues.join('; ') : 'в норме';
+}
+
 module.exports = {
 	tokens: tokens,
 	setBootdelay: setBootdelay,
@@ -101,5 +120,7 @@ module.exports = {
 	parseOsRelease: parseOsRelease,
 	isValidIPv4: isValidIPv4,
 	compareVersions: compareVersions,
-	decideAction: decideAction
+	decideAction: decideAction,
+	parseDdSpeed: parseDdSpeed,
+	diskAdvice: diskAdvice
 };
