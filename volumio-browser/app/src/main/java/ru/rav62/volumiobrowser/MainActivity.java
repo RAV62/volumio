@@ -876,7 +876,19 @@ public class MainActivity extends Activity {
                     + "min-height:" + px(48 * z) + " !important;"
                     + "padding:" + px(8 * z) + " " + px(12 * z) + " !important;}"
                     + "#playerSeekbar:not(.mini) .slider-track{"
-                    + "height:" + px(5 * z) + " !important;}";
+                    + "height:" + px(5 * z) + " !important;}"
+                    + "#playerButtons.mini{width:" + px(100 * z) + " !important;}"
+                    + "#playerButtons.mini .playPauseBtnWrapper{"
+                    + "width:" + px(40 * z) + " !important;"
+                    + "padding-top:" + px(Math.max(0, (80 - 50 * z) / 2)) + " !important;}"
+                    + "#playerButtons.mini .playPause{"
+                    + "width:" + px(50 * z) + " !important;"
+                    + "height:" + px(50 * z) + " !important;}"
+                    + "#playerButtons.mini .skip-forward,"
+                    + "#playerButtons.mini .skip-backward{"
+                    + "width:" + px(25 * z) + " !important;"
+                    + "padding-top:" + px(10 * z) + " !important;}"
+                    + "#playerButtons.mini .fa{font-size:" + px(20 * z) + " !important;}";
             body = "s.disabled=false;s.textContent=" + JSONObject.quote(css) + ";";
         }
         String script = "(function(){var id='vb-ui-scale';"
