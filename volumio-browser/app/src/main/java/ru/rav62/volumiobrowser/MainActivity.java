@@ -860,12 +860,13 @@ public class MainActivity extends Activity {
         } else if (scale > 150) {
             scale = 150;
         }
-        String body;
-        if (scale == 100) {
-            body = "s.disabled=true;s.textContent='';";
-        } else {
+        String css = ".music-card__wrapper > .music-card{"
+                + "width:85% !important;"
+                + "margin-left:auto !important;"
+                + "margin-right:auto !important;}";
+        if (scale != 100) {
             double z = scale / 100.0;
-            String css = "#playerButtons:not(.mini) .playPause{"
+            css += "#playerButtons:not(.mini) .playPause{"
                     + "transform:scale(" + z + ") !important;"
                     + "transform-origin:center center !important;}"
                     + "#playerButtons:not(.mini) .skip-forward,"
@@ -886,8 +887,8 @@ public class MainActivity extends Activity {
                     + "width:" + px(25 * z) + " !important;"
                     + "padding-top:" + px(10 * z) + " !important;}"
                     + "#playerButtons.mini .fa{font-size:" + px(20 * z) + " !important;}";
-            body = "s.disabled=false;s.textContent=" + JSONObject.quote(css) + ";";
         }
+        String body = "s.disabled=false;s.textContent=" + JSONObject.quote(css) + ";";
         String script = "(function(){var id='vb-ui-scale';"
                 + "var s=document.getElementById(id);"
                 + "if(!s){s=document.createElement('style');s.id=id;document.head.appendChild(s);}"
