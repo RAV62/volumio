@@ -21,6 +21,7 @@ public class SettingsActivity extends Activity {
     public static final String KEY_UI_SCALE_FULL = "ui_scale_full";
     public static final String KEY_UI_SCALE_MINI = "ui_scale_mini";
     public static final String KEY_BUTTON_GAP = "button_gap";
+    public static final String KEY_MINI_SHIFT = "mini_shift";
     public static final String KEY_HIDE_AUDIO_OUTPUT = "hide_audio_output";
     public static final String PROVIDER_SYSTEM = "system";
     public static final String PROVIDER_SPEECHKIT = "speechkit";
@@ -33,10 +34,12 @@ public class SettingsActivity extends Activity {
     private SeekBar fullScaleSeek;
     private SeekBar miniScaleSeek;
     private SeekBar buttonGapSeek;
+    private SeekBar miniShiftSeek;
     private TextView tileScaleLabel;
     private TextView fullScaleLabel;
     private TextView miniScaleLabel;
     private TextView buttonGapLabel;
+    private TextView miniShiftLabel;
     private CheckBox hideAudioOutputCheck;
 
     @Override
@@ -52,10 +55,12 @@ public class SettingsActivity extends Activity {
         fullScaleSeek = findViewById(R.id.fullScaleSeek);
         miniScaleSeek = findViewById(R.id.miniScaleSeek);
         buttonGapSeek = findViewById(R.id.buttonGapSeek);
+        miniShiftSeek = findViewById(R.id.miniShiftSeek);
         tileScaleLabel = findViewById(R.id.tileScaleLabel);
         fullScaleLabel = findViewById(R.id.fullScaleLabel);
         miniScaleLabel = findViewById(R.id.miniScaleLabel);
         buttonGapLabel = findViewById(R.id.buttonGapLabel);
+        miniShiftLabel = findViewById(R.id.miniShiftLabel);
         hideAudioOutputCheck = findViewById(R.id.hideAudioOutputCheck);
 
         SharedPreferences preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -81,14 +86,17 @@ public class SettingsActivity extends Activity {
         int fullScale = clamp(preferences.getInt(KEY_UI_SCALE_FULL, legacyScale), 100, 200);
         int miniScale = clamp(preferences.getInt(KEY_UI_SCALE_MINI, legacyScale), 100, 200);
         int buttonGap = clamp(preferences.getInt(KEY_BUTTON_GAP, 8), 0, 32);
+        int miniShift = clamp(preferences.getInt(KEY_MINI_SHIFT, 20), 0, 40);
         tileScaleSeek.setProgress(tileScale - 40);
         fullScaleSeek.setProgress(fullScale - 100);
         miniScaleSeek.setProgress(miniScale - 100);
         buttonGapSeek.setProgress(buttonGap);
+        miniShiftSeek.setProgress(miniShift);
         bindScaleSeekBar(tileScaleSeek, 40, R.string.tile_scale_label, tileScaleLabel);
         bindScaleSeekBar(fullScaleSeek, 100, R.string.full_scale_label, fullScaleLabel);
         bindScaleSeekBar(miniScaleSeek, 100, R.string.mini_scale_label, miniScaleLabel);
         bindScaleSeekBar(buttonGapSeek, 0, R.string.button_gap_label, buttonGapLabel);
+        bindScaleSeekBar(miniShiftSeek, 0, R.string.mini_shift_label, miniShiftLabel);
         hideAudioOutputCheck.setChecked(preferences.getBoolean(KEY_HIDE_AUDIO_OUTPUT, true));
         updateScaleLabels();
 
@@ -118,6 +126,7 @@ public class SettingsActivity extends Activity {
         int fullScale = 100 + fullScaleSeek.getProgress();
         int miniScale = 100 + miniScaleSeek.getProgress();
         int buttonGap = buttonGapSeek.getProgress();
+        int miniShift = miniShiftSeek.getProgress();
         boolean hideAudioOutput = hideAudioOutputCheck.isChecked();
 
         getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -129,6 +138,7 @@ public class SettingsActivity extends Activity {
                 .putInt(KEY_UI_SCALE_FULL, fullScale)
                 .putInt(KEY_UI_SCALE_MINI, miniScale)
                 .putInt(KEY_BUTTON_GAP, buttonGap)
+                .putInt(KEY_MINI_SHIFT, miniShift)
                 .putBoolean(KEY_HIDE_AUDIO_OUTPUT, hideAudioOutput)
                 .putInt(KEY_UI_SCALE, fullScale)
                 .apply();
@@ -158,6 +168,7 @@ public class SettingsActivity extends Activity {
         fullScaleLabel.setText(getString(R.string.full_scale_label, 100 + fullScaleSeek.getProgress()));
         miniScaleLabel.setText(getString(R.string.mini_scale_label, 100 + miniScaleSeek.getProgress()));
         buttonGapLabel.setText(getString(R.string.button_gap_label, buttonGapSeek.getProgress()));
+        miniShiftLabel.setText(getString(R.string.mini_shift_label, miniShiftSeek.getProgress()));
     }
 
     private int clamp(int value, int min, int max) {

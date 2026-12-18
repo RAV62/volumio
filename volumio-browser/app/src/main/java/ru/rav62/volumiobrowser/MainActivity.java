@@ -860,7 +860,8 @@ public class MainActivity extends Activity {
         int fullScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_FULL, legacyScale), 100, 200);
         int miniScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_MINI, legacyScale), 100, 200);
         int buttonGap = clamp(preferences.getInt(SettingsActivity.KEY_BUTTON_GAP, 8), 0, 32);
-        int miniWidth = (int) Math.round(100.0 * miniScale / 100.0 + buttonGap);
+        int miniShift = clamp(preferences.getInt(SettingsActivity.KEY_MINI_SHIFT, 20), 0, 40);
+        int miniWidth = (int) Math.round(100.0 * miniScale / 100.0 + 2.0 * buttonGap);
         boolean hideAudioOutput = preferences.getBoolean(
                 SettingsActivity.KEY_HIDE_AUDIO_OUTPUT, true);
 
@@ -880,12 +881,19 @@ public class MainActivity extends Activity {
                 + "#playerButtons:not(.mini) .skip-forward{margin-left:" + buttonGap + "px !important;}"
                 + "#playerButtons.mini{width:" + miniWidth + "px !important;"
                 + "position:absolute !important;right:0 !important;bottom:0 !important;"
-                + "float:none !important;transform:translateX(-30vw) !important;}"
-                + "#trackInfo.mini{width:calc(70vw - " + (80 + miniWidth + 4) + "px) !important;}"
+                + "float:none !important;transform:translateX(-" + miniShift + "vw) !important;}"
+                + "#trackInfo.mini{width:calc(" + (100 - miniShift) + "vw - "
+                + (80 + miniWidth + 4) + "px) !important;}"
                 + "#trackInfo-title.mini,#trackInfo-artist.mini,#trackInfo-samplerate.mini{"
                 + "width:100% !important;max-width:100% !important;"
                 + "overflow:hidden !important;text-overflow:ellipsis !important;}"
                 + "#playerButtons.mini .skip-backward{display:block !important;}"
+                + "#playerButtons.mini .playPauseBtnWrapper{width:50px !important;"
+                + "margin-left:" + buttonGap + "px !important;margin-right:0 !important;}"
+                + "#playerButtons.mini .playPause{"
+                + "background-color:rgba(182,182,182,.2) !important;"
+                + "border-radius:100px !important;}"
+                + "#playerButtons.mini .playPause.play i{padding-left:4px !important;}"
                 + "#playerButtons.mini .skip-forward{margin-left:" + buttonGap + "px !important;}";
         if (hideAudioOutput) {
             css += "#audioOuputButton{display:none !important;}";
@@ -906,7 +914,7 @@ public class MainActivity extends Activity {
         if (miniScale != 100) {
             double z = miniScale / 100.0;
             css += "#playerButtons.mini .playPauseBtnWrapper{"
-                    + "width:" + px(40 * z) + " !important;"
+                    + "width:" + px(50 * z) + " !important;"
                     + "padding-top:" + px(Math.max(0, 39 - 20 * z)) + " !important;}"
                     + "#playerButtons.mini .playPause{"
                     + "width:" + px(50 * z) + " !important;"
