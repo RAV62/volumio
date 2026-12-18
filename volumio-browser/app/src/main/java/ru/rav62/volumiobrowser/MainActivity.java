@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -853,21 +854,32 @@ public class MainActivity extends Activity {
         if (webView == null || voiceOverlayOpen) {
             return;
         }
-        int scale = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE)
-                .getInt(SettingsActivity.KEY_UI_SCALE, 100);
-        if (scale < 100) {
-            scale = 100;
-        } else if (scale > 150) {
-            scale = 150;
-        }
+        SharedPreferences preferences = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE);
+        int legacyScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE, 100), 100, 150);
+        int tileScale = clamp(preferences.getInt(SettingsActivity.KEY_TILE_SCALE, 85), 70, 100);
+        int fullScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_FULL, legacyScale), 100, 150);
+        int miniScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_MINI, legacyScale), 100, 150);
+
         String css = ".music-card__wrapper > .music-card{"
-                + "width:85% !important;"
+                + "width:" + tileScale + "% !important;"
                 + "margin-left:auto !important;"
                 + "margin-right:auto !important;}"
                 + ".searchBox{display:none !important;}"
-                + ".main__source__title{display:none !important;}";
-        if (scale != 100) {
-            double z = scale / 100.0;
+                + ".main__source__title{display:none !important;}"
+                + "#browsePanelHeading{position:relative !important;}"
+                + "#search-bar-header{position:absolute !important;"
+                + "top:10px !important;left:10px !important;"
+                + "width:40px !important;height:40px !important;"
+                + "margin:0 !important;padding:0 !important;z-index:5 !important;}"
+                + "#backBtn{position:absolute !important;top:0 !important;left:0 !important;}"
+                + "#filterBox{padding-left:44px !important;}"
+                + "#playerButtons:not(.mini) .skip-backward{margin-right:8px !important;}"
+                + "#playerButtons:not(.mini) .skip-forward{margin-left:8px !important;}"
+                + "#playerButtons.mini{width:" + px(100 * miniScale / 100.0 + 6) + " !important;}"
+                + "#playerButtons.mini .skip-forward{margin-left:6px !important;}";
+
+        if (fullScale != 100) {
+            double z = fullScale / 100.0;
             css += "#playerButtons:not(.mini) .playPause{"
                     + "transform:scale(" + z + ") !important;"
                     + "transform-origin:center center !important;}"
@@ -876,9 +888,11 @@ public class MainActivity extends Activity {
                     + "transform:scale(" + z + ") !important;"
                     + "transform-origin:center center !important;}"
                     + "#playerSeekbar:not(.mini) .slider-track{"
-                    + "height:" + px(5 * z) + " !important;}"
-                    + "#playerButtons.mini{width:" + px(100 * z) + " !important;}"
-                    + "#playerButtons.mini .playPauseBtnWrapper{"
+                    + "height:" + px(5 * z) + " !important;}";
+        }
+        if (miniScale != 100) {
+            double z = miniScale / 100.0;
+            css += "#playerButtons.mini .playPauseBtnWrapper{"
                     + "width:" + px(40 * z) + " !important;"
                     + "padding-top:" + px(Math.max(0, 39 - 20 * z)) + " !important;}"
                     + "#playerButtons.mini .playPause{"
@@ -900,6 +914,10 @@ public class MainActivity extends Activity {
 
     private String px(double value) {
         return String.format(Locale.US, "%.1fpx", value);
+    }
+
+    private int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private String loadAsset(String name) {
