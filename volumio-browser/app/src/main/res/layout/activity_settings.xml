@@ -111,6 +111,22 @@
                 android:text="@string/ui_scale_130"
                 android:textColor="@color/text_primary"
                 android:textSize="15sp" />
+
+            <RadioButton
+                android:id="@+id/uiScale140"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ui_scale_140"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp" />
+
+            <RadioButton
+                android:id="@+id/uiScale150"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ui_scale_150"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp" />
         </RadioGroup>
 
         <TextView

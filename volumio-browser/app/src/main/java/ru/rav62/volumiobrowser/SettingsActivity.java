@@ -61,6 +61,10 @@ public class SettingsActivity extends Activity {
             scaleButtonId = R.id.uiScale120;
         } else if (uiScale == 130) {
             scaleButtonId = R.id.uiScale130;
+        } else if (uiScale == 140) {
+            scaleButtonId = R.id.uiScale140;
+        } else if (uiScale == 150) {
+            scaleButtonId = R.id.uiScale150;
         }
         ((RadioButton) findViewById(scaleButtonId)).setChecked(true);
 
@@ -94,6 +98,10 @@ public class SettingsActivity extends Activity {
             uiScale = 120;
         } else if (checkedScale == R.id.uiScale130) {
             uiScale = 130;
+        } else if (checkedScale == R.id.uiScale140) {
+            uiScale = 140;
+        } else if (checkedScale == R.id.uiScale150) {
+            uiScale = 150;
         }
 
         getSharedPreferences(PREFS, MODE_PRIVATE)

@@ -857,8 +857,8 @@ public class MainActivity extends Activity {
                 .getInt(SettingsActivity.KEY_UI_SCALE, 100);
         if (scale < 100) {
             scale = 100;
-        } else if (scale > 130) {
-            scale = 130;
+        } else if (scale > 150) {
+            scale = 150;
         }
         String body;
         if (scale == 100) {
@@ -866,21 +866,18 @@ public class MainActivity extends Activity {
         } else {
             double z = scale / 100.0;
             String css = "#playerButtons:not(.mini) .playPause{"
-                    + "width:" + px(60 * z) + " !important;"
-                    + "height:" + px(60 * z) + " !important;}"
-                    + "#playerButtons:not(.mini) .fa{font-size:" + px(22 * z) + " !important;}"
-                    + "#playerButtons:not(.mini) .mdi{font-size:" + px(20 * z) + " !important;}"
+                    + "transform:scale(" + z + ") !important;"
+                    + "transform-origin:center center !important;}"
                     + "#playerButtons:not(.mini) .skip-forward,"
                     + "#playerButtons:not(.mini) .skip-backward{"
-                    + "min-width:" + px(48 * z) + " !important;"
-                    + "min-height:" + px(48 * z) + " !important;"
-                    + "padding:" + px(8 * z) + " " + px(12 * z) + " !important;}"
+                    + "transform:scale(" + z + ") !important;"
+                    + "transform-origin:center center !important;}"
                     + "#playerSeekbar:not(.mini) .slider-track{"
                     + "height:" + px(5 * z) + " !important;}"
                     + "#playerButtons.mini{width:" + px(100 * z) + " !important;}"
                     + "#playerButtons.mini .playPauseBtnWrapper{"
                     + "width:" + px(40 * z) + " !important;"
-                    + "padding-top:" + px(Math.max(0, (80 - 50 * z) / 2)) + " !important;}"
+                    + "padding-top:" + px(Math.max(0, 39 - 20 * z)) + " !important;}"
                     + "#playerButtons.mini .playPause{"
                     + "width:" + px(50 * z) + " !important;"
                     + "height:" + px(50 * z) + " !important;}"
