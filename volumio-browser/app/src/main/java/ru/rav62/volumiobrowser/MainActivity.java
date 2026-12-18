@@ -860,6 +860,7 @@ public class MainActivity extends Activity {
         int fullScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_FULL, legacyScale), 100, 200);
         int miniScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_MINI, legacyScale), 100, 200);
         int buttonGap = clamp(preferences.getInt(SettingsActivity.KEY_BUTTON_GAP, 8), 0, 32);
+        int miniWidth = (int) Math.round(100.0 * miniScale / 100.0 + buttonGap);
         boolean hideAudioOutput = preferences.getBoolean(
                 SettingsActivity.KEY_HIDE_AUDIO_OUTPUT, true);
 
@@ -877,8 +878,14 @@ public class MainActivity extends Activity {
                 + buildTileGridCss(tileScale)
                 + "#playerButtons:not(.mini) .skip-backward{margin-right:" + buttonGap + "px !important;}"
                 + "#playerButtons:not(.mini) .skip-forward{margin-left:" + buttonGap + "px !important;}"
-                + "#playerButtons.mini{width:" + px(100 * miniScale / 100.0 + buttonGap) + " !important;}"
-                + "#playerButtons.mini{transform:translateX(-22vw) !important;}"
+                + "#playerButtons.mini{width:" + miniWidth + "px !important;"
+                + "position:absolute !important;right:0 !important;bottom:0 !important;"
+                + "float:none !important;transform:translateX(-30vw) !important;}"
+                + "#trackInfo.mini{width:calc(70vw - " + (80 + miniWidth + 4) + "px) !important;}"
+                + "#trackInfo-title.mini,#trackInfo-artist.mini,#trackInfo-samplerate.mini{"
+                + "width:100% !important;max-width:100% !important;"
+                + "overflow:hidden !important;text-overflow:ellipsis !important;}"
+                + "#playerButtons.mini .skip-backward{display:block !important;}"
                 + "#playerButtons.mini .skip-forward{margin-left:" + buttonGap + "px !important;}";
         if (hideAudioOutput) {
             css += "#audioOuputButton{display:none !important;}";
