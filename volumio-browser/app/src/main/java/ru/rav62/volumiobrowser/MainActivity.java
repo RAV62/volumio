@@ -872,10 +872,13 @@ public class MainActivity extends Activity {
                 + "margin:0 !important;padding:0 !important;z-index:5 !important;}"
                 + "#backBtn{position:absolute !important;top:0 !important;left:0 !important;}"
                 + "#filterBox{padding-left:44px !important;}"
+                + "#browse .panel .body-content.new-browse{"
+                + "height:calc(100% - 77px) !important;}"
                 + buildTileGridCss(tileScale)
                 + "#playerButtons:not(.mini) .skip-backward{margin-right:" + buttonGap + "px !important;}"
                 + "#playerButtons:not(.mini) .skip-forward{margin-left:" + buttonGap + "px !important;}"
                 + "#playerButtons.mini{width:" + px(100 * miniScale / 100.0 + buttonGap) + " !important;}"
+                + "#playerButtons.mini{transform:translateX(-22vw) !important;}"
                 + "#playerButtons.mini .skip-forward{margin-left:" + buttonGap + "px !important;}";
         if (hideAudioOutput) {
             css += "#audioOuputButton{display:none !important;}";
