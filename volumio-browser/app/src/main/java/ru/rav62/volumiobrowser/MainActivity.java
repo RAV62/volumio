@@ -908,6 +908,12 @@ public class MainActivity extends Activity {
                     + "#playerButtons:not(.mini) .skip-backward{"
                     + "transform:scale(" + z + ") !important;"
                     + "transform-origin:center center !important;}"
+                    + "#footer .queueBtn{"
+                    + "transform:scale(" + z + ") !important;"
+                    + "transform-origin:center center !important;}"
+                    + ".searchBtn{"
+                    + "transform:scale(" + z + ") !important;"
+                    + "transform-origin:center center !important;}"
                     + "#playerSeekbar:not(.mini) .slider-track{"
                     + "height:" + px(5 * z) + " !important;}";
         }
