@@ -149,6 +149,36 @@ public class MainActivity extends Activity {
               }
             })();
             """;
+    private static final String PAUSE_FOR_VOICE_SCRIPT = """
+            (function () {
+              var done = false;
+              function finish(wasPlaying) {
+                if (done) { return; }
+                done = true;
+                try { window.VolumioBrowser.onVoicePauseReady(!!wasPlaying); } catch (e) {}
+              }
+              try {
+                fetch('/api/v1/getState', {credentials: 'same-origin'})
+                  .then(function (response) {
+                    if (!response.ok) { throw new Error('HTTP ' + response.status); }
+                    return response.json();
+                  })
+                  .then(function (state) {
+                    var playing = state && state.status === 'play';
+                    if (!playing) { finish(false); return; }
+                    return fetch('/api/v1/commands/?cmd=pause', {credentials: 'same-origin'})
+                      .then(function (response) {
+                        if (!response.ok) { throw new Error('HTTP ' + response.status); }
+                        finish(true);
+                      })
+                      .catch(function () { finish(false); });
+                  })
+                  .catch(function () { finish(false); });
+              } catch (e) {
+                finish(false);
+              }
+            })();
+            """;
 
     private WebView webView;
     private ProgressBar progressBar;
@@ -163,9 +193,14 @@ public class MainActivity extends Activity {
     private Runnable loadTimeout;
     private final Runnable floatingHideRunnable = this::hideFloatingButton;
     private final Runnable searchRetryRunnable = this::retryPendingSearch;
+    private final Runnable voicePauseTimeout = () -> finishVoicePause(false);
     private String loadedUrl;
     private String pendingVoiceQuery;
     private volatile boolean speechKitBusy;
+    private boolean voiceLaunchPending;
+    private boolean voiceWasPlayingBeforePause;
+    private Runnable voiceLaunchAfterPause;
+    private boolean voiceOverlayOpen;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -237,6 +272,9 @@ public class MainActivity extends Activity {
         if (pendingVoiceQuery != null && errorPanel.getVisibility() != View.VISIBLE) {
             retryPendingSearch();
         }
+        if (errorPanel.getVisibility() != View.VISIBLE) {
+            applyUiScale();
+        }
     }
 
     @Override
@@ -258,18 +296,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_VOICE_SEARCH || resultCode != RESULT_OK || data == null) {
+        if (requestCode != REQUEST_VOICE_SEARCH) {
+            return;
+        }
+        if (resultCode != RESULT_OK || data == null) {
+            resumeVoicePlaybackIfNeeded();
             return;
         }
         ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (results == null || results.isEmpty() || results.get(0) == null
                 || results.get(0).trim().isEmpty()) {
             Toast.makeText(this, R.string.voice_search_empty, Toast.LENGTH_SHORT).show();
+            resumeVoicePlaybackIfNeeded();
             return;
         }
         String query = normalizeVoiceQuery(results.get(0).trim());
         if (query.isEmpty()) {
             Toast.makeText(this, R.string.voice_search_empty, Toast.LENGTH_SHORT).show();
+            resumeVoicePlaybackIfNeeded();
             return;
         }
         openSearchForQuery(query);
@@ -365,6 +409,7 @@ public class MainActivity extends Activity {
                     pendingVoiceQuery = null;
                     injectVoiceQuery(query);
                 }
+                applyUiScale();
             }
 
             @Override
@@ -473,10 +518,50 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, R.string.speechkit_key_missing, Toast.LENGTH_LONG).show();
                 return;
             }
-            startSpeechKitRecognition(apiKey);
+            if (speechKitBusy) {
+                return;
+            }
+            beginVoiceAfterPause(() -> startSpeechKitRecognition(apiKey));
         } else {
-            launchSpeechRecognizer();
+            beginVoiceAfterPause(this::launchSpeechRecognizer);
         }
+    }
+
+    private void beginVoiceAfterPause(Runnable launch) {
+        if (webView == null) {
+            launch.run();
+            return;
+        }
+        voiceWasPlayingBeforePause = false;
+        voiceLaunchPending = true;
+        voiceLaunchAfterPause = launch;
+        handler.postDelayed(voicePauseTimeout, 1500);
+        webView.evaluateJavascript(PAUSE_FOR_VOICE_SCRIPT, null);
+    }
+
+    private void finishVoicePause(boolean wasPlaying) {
+        if (!voiceLaunchPending) {
+            return;
+        }
+        voiceLaunchPending = false;
+        handler.removeCallbacks(voicePauseTimeout);
+        voiceWasPlayingBeforePause = wasPlaying;
+        Runnable launch = voiceLaunchAfterPause;
+        voiceLaunchAfterPause = null;
+        if (launch != null) {
+            launch.run();
+        }
+    }
+
+    private void resumeVoicePlaybackIfNeeded() {
+        boolean shouldResume = voiceWasPlayingBeforePause;
+        voiceWasPlayingBeforePause = false;
+        if (!shouldResume || webView == null) {
+            return;
+        }
+        webView.evaluateJavascript(
+                "(function(){try{fetch('/api/v1/commands/?cmd=play',{credentials:'same-origin'});}catch(e){}})();",
+                null);
     }
 
     private void prepareSearchForVoice(Runnable afterPrepared) {
@@ -555,11 +640,13 @@ public class MainActivity extends Activity {
         }
         if (recognized == null) {
             Toast.makeText(this, getString(R.string.voice_search_error, error), Toast.LENGTH_LONG).show();
+            resumeVoicePlaybackIfNeeded();
             return;
         }
         String query = normalizeVoiceQuery(recognized);
         if (query.isEmpty()) {
             Toast.makeText(this, R.string.voice_search_empty, Toast.LENGTH_SHORT).show();
+            resumeVoicePlaybackIfNeeded();
             return;
         }
         openSearchForQuery(query);
@@ -672,6 +759,7 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, REQUEST_VOICE_SEARCH);
         } catch (ActivityNotFoundException exception) {
             Toast.makeText(this, R.string.voice_search_unavailable, Toast.LENGTH_LONG).show();
+            resumeVoicePlaybackIfNeeded();
         }
     }
 
@@ -754,9 +842,32 @@ public class MainActivity extends Activity {
         String script = loadAsset("voice_search.js");
         if (script == null) {
             Toast.makeText(this, R.string.voice_search_failed, Toast.LENGTH_LONG).show();
+            resumeVoicePlaybackIfNeeded();
             return;
         }
         script = script.replace("__QUERY__", JSONObject.quote(query));
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void applyUiScale() {
+        if (webView == null || voiceOverlayOpen) {
+            return;
+        }
+        int scale = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE)
+                .getInt(SettingsActivity.KEY_UI_SCALE, 100);
+        if (scale < 100) {
+            scale = 100;
+        } else if (scale > 140) {
+            scale = 140;
+        }
+        String zoom = String.format(Locale.US, "%.2f", scale / 100.0);
+        String body = scale == 100
+                ? "s.disabled=true;s.textContent='';"
+                : "s.disabled=false;s.textContent='body{zoom:" + zoom + ";}';";
+        String script = "(function(){var id='vb-ui-scale';"
+                + "var s=document.getElementById(id);"
+                + "if(!s){s=document.createElement('style');s.id=id;document.head.appendChild(s);}"
+                + body + "})();";
         webView.evaluateJavascript(script, null);
     }
 
@@ -943,10 +1054,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setOverlayOpen(final boolean open) {
             runOnUiThread(() -> {
+                voiceOverlayOpen = open;
                 if (open) {
                     hideVoiceSearchButton();
                 } else {
                     showVoiceSearchButton();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void onVoicePauseReady(final boolean wasPlaying) {
+            runOnUiThread(() -> finishVoicePause(wasPlaying));
+        }
+
+        @JavascriptInterface
+        public void onVoiceOverlayClosed(final boolean played) {
+            runOnUiThread(() -> {
+                if (played) {
+                    voiceWasPlayingBeforePause = false;
+                } else {
+                    resumeVoicePlaybackIfNeeded();
                 }
             });
         }

@@ -6,6 +6,8 @@
   if (oldOverlay) oldOverlay.remove();
   var oldStyle = document.getElementById(styleId);
   if (oldStyle) oldStyle.remove();
+  var uiScaleStyle = document.getElementById('vb-ui-scale');
+  if (uiScaleStyle) uiScaleStyle.disabled = true;
 
   var style = document.createElement('style');
   style.id = styleId;
@@ -299,14 +301,20 @@
       list: [item],
       index: 0
     }).then(function () {
-      closeOverlay();
+      closeOverlay(true);
     }).catch(function (error) {
       setStatus('Не удалось запустить: ' + (error && error.message ? error.message : error));
     });
   }
 
-  function closeOverlay() {
+  function closeOverlay(played) {
+    if (uiScaleStyle) uiScaleStyle.disabled = false;
     bridge(false);
+    try {
+      if (window.VolumioBrowser && window.VolumioBrowser.onVoiceOverlayClosed) {
+        window.VolumioBrowser.onVoiceOverlayClosed(!!played);
+      }
+    } catch (e) {}
     document.documentElement.style.overflow = previousOverflow;
     overlay.remove();
     style.remove();
@@ -318,7 +326,7 @@
     stack.pop();
     renderCurrent();
   });
-  closeButton.addEventListener('click', closeOverlay);
+  closeButton.addEventListener('click', function () { closeOverlay(false); });
   window.__volumioVoiceSearchClose = closeOverlay;
 
   bridge(true);

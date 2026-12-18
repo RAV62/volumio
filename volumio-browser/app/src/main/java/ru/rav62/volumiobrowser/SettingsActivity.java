@@ -7,12 +7,14 @@ import android.text.TextUtils;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.RadioButton;
+import android.widget.RadioGroup;
 
 public class SettingsActivity extends Activity {
     public static final String PREFS = "volumio_browser_settings";
     public static final String KEY_URL = "server_url";
     public static final String KEY_SPEECHKIT = "speechkit_api_key";
     public static final String KEY_VOICE_PROVIDER = "voice_provider";
+    public static final String KEY_UI_SCALE = "ui_scale";
     public static final String PROVIDER_SYSTEM = "system";
     public static final String PROVIDER_SPEECHKIT = "speechkit";
 
@@ -20,6 +22,7 @@ public class SettingsActivity extends Activity {
     private EditText speechKitKeyInput;
     private RadioButton voiceProviderSystem;
     private RadioButton voiceProviderSpeechKit;
+    private RadioGroup uiScaleGroup;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -30,6 +33,7 @@ public class SettingsActivity extends Activity {
         speechKitKeyInput = findViewById(R.id.speechKitKeyInput);
         voiceProviderSystem = findViewById(R.id.voiceProviderSystem);
         voiceProviderSpeechKit = findViewById(R.id.voiceProviderSpeechKit);
+        uiScaleGroup = findViewById(R.id.uiScaleGroup);
 
         SharedPreferences preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         String currentUrl = preferences.getString(KEY_URL, "");
@@ -49,6 +53,16 @@ public class SettingsActivity extends Activity {
         } else {
             voiceProviderSystem.setChecked(true);
         }
+        int uiScale = preferences.getInt(KEY_UI_SCALE, 100);
+        int scaleButtonId = R.id.uiScale100;
+        if (uiScale == 110) {
+            scaleButtonId = R.id.uiScale110;
+        } else if (uiScale == 120) {
+            scaleButtonId = R.id.uiScale120;
+        } else if (uiScale == 130) {
+            scaleButtonId = R.id.uiScale130;
+        }
+        ((RadioButton) findViewById(scaleButtonId)).setChecked(true);
 
         View.OnClickListener saveListener = view -> save();
         findViewById(R.id.saveButton).setOnClickListener(saveListener);
@@ -72,12 +86,22 @@ public class SettingsActivity extends Activity {
             speechKitKeyInput.requestFocus();
             return;
         }
+        int uiScale = 100;
+        int checkedScale = uiScaleGroup.getCheckedRadioButtonId();
+        if (checkedScale == R.id.uiScale110) {
+            uiScale = 110;
+        } else if (checkedScale == R.id.uiScale120) {
+            uiScale = 120;
+        } else if (checkedScale == R.id.uiScale130) {
+            uiScale = 130;
+        }
 
         getSharedPreferences(PREFS, MODE_PRIVATE)
                 .edit()
                 .putString(KEY_URL, normalized)
                 .putString(KEY_SPEECHKIT, speechKitKey)
                 .putString(KEY_VOICE_PROVIDER, provider)
+                .putInt(KEY_UI_SCALE, uiScale)
                 .apply();
         setResult(RESULT_OK);
         finish();
