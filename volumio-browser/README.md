@@ -4,6 +4,16 @@
 Приложение открывает `http://<IP-малины>` в WebView на весь экран, без верхней
 панели. Адрес Raspberry Pi задаётся в настройках и сохраняется на устройстве.
 
+## Скриншоты
+
+Полный экран:
+
+![Volumio Car Browser — полный экран](screenshots/fullscreen.png)
+
+Разделённый экран (Volumio Car Browser + Google Maps):
+
+![Volumio Car Browser — разделённый экран](screenshots/split-screen.png)
+
 Готовый APK лежит в `dist/VolumioBrowser-<версия>.apk`
    (сейчас `dist/VolumioBrowser-0.1.25.apk`).
 Debug-ключ лежит в `debug.keystore` — не удаляйте его, чтобы новые версии
