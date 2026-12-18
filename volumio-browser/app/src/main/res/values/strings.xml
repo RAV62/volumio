@@ -15,12 +15,12 @@
     <string name="address_label">IP-адрес или имя Raspberry Pi</string>
     <string name="address_hint">192.168.1.22</string>
     <string name="address_help">Можно указать порт: 192.168.1.22:3000. Протокол http:// добавится автоматически.</string>
-    <string name="ui_scale_label">МАСШТАБ ИНТЕРФЕЙСА (ЭКСПЕРИМЕНТ)</string>
+    <string name="ui_scale_label">РАЗМЕР КНОПОК ПЛЕЕРА (ЭКСПЕРИМЕНТ)</string>
     <string name="ui_scale_100">100%</string>
     <string name="ui_scale_110">110%</string>
     <string name="ui_scale_120">120%</string>
     <string name="ui_scale_130">130%</string>
-    <string name="ui_scale_help">CSS-масштаб всей страницы Volumio. Если вёрстка поедет или кнопки перестанут помещаться — верните 100%.</string>
+    <string name="ui_scale_help">Увеличивает только кнопки воспроизведения/перемотки и полосу перемотки. Остальной интерфейс не масштабируется; при проблемах верните 100%.</string>
     <string name="settings_description">Введите адрес Raspberry Pi в локальной сети. Приложение откроет веб-интерфейс Volumio.</string>
     <string name="settings_note">Адрес сохраняется только на этом устройстве. Для работы нужна локальная сеть с Raspberry Pi.</string>
     <string name="invalid_address">Введите корректный IP-адрес или имя устройства</string>

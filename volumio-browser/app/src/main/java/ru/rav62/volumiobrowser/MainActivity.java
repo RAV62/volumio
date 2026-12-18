@@ -857,18 +857,37 @@ public class MainActivity extends Activity {
                 .getInt(SettingsActivity.KEY_UI_SCALE, 100);
         if (scale < 100) {
             scale = 100;
-        } else if (scale > 140) {
-            scale = 140;
+        } else if (scale > 130) {
+            scale = 130;
         }
-        String zoom = String.format(Locale.US, "%.2f", scale / 100.0);
-        String body = scale == 100
-                ? "s.disabled=true;s.textContent='';"
-                : "s.disabled=false;s.textContent='body{zoom:" + zoom + ";}';";
+        String body;
+        if (scale == 100) {
+            body = "s.disabled=true;s.textContent='';";
+        } else {
+            double z = scale / 100.0;
+            String css = "#playerButtons:not(.mini) .playPause{"
+                    + "width:" + px(60 * z) + " !important;"
+                    + "height:" + px(60 * z) + " !important;}"
+                    + "#playerButtons:not(.mini) .fa{font-size:" + px(22 * z) + " !important;}"
+                    + "#playerButtons:not(.mini) .mdi{font-size:" + px(20 * z) + " !important;}"
+                    + "#playerButtons:not(.mini) .skip-forward,"
+                    + "#playerButtons:not(.mini) .skip-backward{"
+                    + "min-width:" + px(48 * z) + " !important;"
+                    + "min-height:" + px(48 * z) + " !important;"
+                    + "padding:" + px(8 * z) + " " + px(12 * z) + " !important;}"
+                    + "#playerSeekbar:not(.mini) .slider-track{"
+                    + "height:" + px(5 * z) + " !important;}";
+            body = "s.disabled=false;s.textContent=" + JSONObject.quote(css) + ";";
+        }
         String script = "(function(){var id='vb-ui-scale';"
                 + "var s=document.getElementById(id);"
                 + "if(!s){s=document.createElement('style');s.id=id;document.head.appendChild(s);}"
                 + body + "})();";
         webView.evaluateJavascript(script, null);
+    }
+
+    private String px(double value) {
+        return String.format(Locale.US, "%.1fpx", value);
     }
 
     private String loadAsset(String name) {
