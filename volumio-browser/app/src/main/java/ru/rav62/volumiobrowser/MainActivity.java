@@ -855,16 +855,15 @@ public class MainActivity extends Activity {
             return;
         }
         SharedPreferences preferences = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE);
-        int legacyScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE, 100), 100, 150);
-        int tileScale = clamp(preferences.getInt(SettingsActivity.KEY_TILE_SCALE, 85), 70, 100);
-        int fullScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_FULL, legacyScale), 100, 150);
-        int miniScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_MINI, legacyScale), 100, 150);
+        int legacyScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE, 100), 100, 200);
+        int tileScale = clamp(preferences.getInt(SettingsActivity.KEY_TILE_SCALE, 85), 40, 100);
+        int fullScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_FULL, legacyScale), 100, 200);
+        int miniScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_MINI, legacyScale), 100, 200);
+        int buttonGap = clamp(preferences.getInt(SettingsActivity.KEY_BUTTON_GAP, 8), 0, 32);
+        boolean hideAudioOutput = preferences.getBoolean(
+                SettingsActivity.KEY_HIDE_AUDIO_OUTPUT, true);
 
-        String css = ".music-card__wrapper > .music-card{"
-                + "width:" + tileScale + "% !important;"
-                + "margin-left:auto !important;"
-                + "margin-right:auto !important;}"
-                + ".searchBox{display:none !important;}"
+        String css = ".searchBox{display:none !important;}"
                 + ".main__source__title{display:none !important;}"
                 + "#browsePanelHeading{position:relative !important;}"
                 + "#search-bar-header{position:absolute !important;"
@@ -873,10 +872,14 @@ public class MainActivity extends Activity {
                 + "margin:0 !important;padding:0 !important;z-index:5 !important;}"
                 + "#backBtn{position:absolute !important;top:0 !important;left:0 !important;}"
                 + "#filterBox{padding-left:44px !important;}"
-                + "#playerButtons:not(.mini) .skip-backward{margin-right:8px !important;}"
-                + "#playerButtons:not(.mini) .skip-forward{margin-left:8px !important;}"
-                + "#playerButtons.mini{width:" + px(100 * miniScale / 100.0 + 6) + " !important;}"
-                + "#playerButtons.mini .skip-forward{margin-left:6px !important;}";
+                + buildTileGridCss(tileScale)
+                + "#playerButtons:not(.mini) .skip-backward{margin-right:" + buttonGap + "px !important;}"
+                + "#playerButtons:not(.mini) .skip-forward{margin-left:" + buttonGap + "px !important;}"
+                + "#playerButtons.mini{width:" + px(100 * miniScale / 100.0 + buttonGap) + " !important;}"
+                + "#playerButtons.mini .skip-forward{margin-left:" + buttonGap + "px !important;}";
+        if (hideAudioOutput) {
+            css += "#audioOuputButton{display:none !important;}";
+        }
 
         if (fullScale != 100) {
             double z = fullScale / 100.0;
@@ -918,6 +921,32 @@ public class MainActivity extends Activity {
 
     private int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    private String buildTileGridCss(int scale) {
+        StringBuilder css = new StringBuilder();
+        css.append("#browse .music-card__wrapper > .music-card{"
+                + "width:100% !important;"
+                + "margin-left:0 !important;"
+                + "margin-right:0 !important;}");
+        appendTileGridBlock(css, 2, scale, "(max-width: 499.98px)");
+        appendTileGridBlock(css, 3, scale, "(min-width: 500px) and (max-width: 767.98px)");
+        appendTileGridBlock(css, 4, scale, "(min-width: 768px) and (max-width: 990px)");
+        appendTileGridBlock(css, 6, scale, "(min-width: 991px)");
+        return css.toString();
+    }
+
+    private void appendTileGridBlock(StringBuilder css, int columns, int scale, String media) {
+        int n = Math.max(columns, (int) Math.round(columns * 100.0 / scale));
+        css.append("@media ").append(media).append("{")
+                .append("#browse .main__row > .music-card__wrapper{")
+                .append("flex:0 0 calc((100% - ").append((n - 1) * 12).append("px) / ")
+                .append(n).append(") !important;")
+                .append("margin-right:12px !important;")
+                .append("margin-bottom:16px !important;}")
+                .append("#browse .main__row > .music-card__wrapper:nth-child(")
+                .append(n).append("n){margin-right:0 !important;}")
+                .append("}");
     }
 
     private String loadAsset(String name) {

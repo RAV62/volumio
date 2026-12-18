@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.RadioButton;
 import android.widget.SeekBar;
@@ -19,6 +20,8 @@ public class SettingsActivity extends Activity {
     public static final String KEY_TILE_SCALE = "tile_scale";
     public static final String KEY_UI_SCALE_FULL = "ui_scale_full";
     public static final String KEY_UI_SCALE_MINI = "ui_scale_mini";
+    public static final String KEY_BUTTON_GAP = "button_gap";
+    public static final String KEY_HIDE_AUDIO_OUTPUT = "hide_audio_output";
     public static final String PROVIDER_SYSTEM = "system";
     public static final String PROVIDER_SPEECHKIT = "speechkit";
 
@@ -29,9 +32,12 @@ public class SettingsActivity extends Activity {
     private SeekBar tileScaleSeek;
     private SeekBar fullScaleSeek;
     private SeekBar miniScaleSeek;
+    private SeekBar buttonGapSeek;
     private TextView tileScaleLabel;
     private TextView fullScaleLabel;
     private TextView miniScaleLabel;
+    private TextView buttonGapLabel;
+    private CheckBox hideAudioOutputCheck;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,9 +51,12 @@ public class SettingsActivity extends Activity {
         tileScaleSeek = findViewById(R.id.tileScaleSeek);
         fullScaleSeek = findViewById(R.id.fullScaleSeek);
         miniScaleSeek = findViewById(R.id.miniScaleSeek);
+        buttonGapSeek = findViewById(R.id.buttonGapSeek);
         tileScaleLabel = findViewById(R.id.tileScaleLabel);
         fullScaleLabel = findViewById(R.id.fullScaleLabel);
         miniScaleLabel = findViewById(R.id.miniScaleLabel);
+        buttonGapLabel = findViewById(R.id.buttonGapLabel);
+        hideAudioOutputCheck = findViewById(R.id.hideAudioOutputCheck);
 
         SharedPreferences preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         String currentUrl = preferences.getString(KEY_URL, "");
@@ -68,15 +77,19 @@ public class SettingsActivity extends Activity {
             voiceProviderSystem.setChecked(true);
         }
         int legacyScale = preferences.getInt(KEY_UI_SCALE, 100);
-        int tileScale = clamp(preferences.getInt(KEY_TILE_SCALE, 85), 70, 100);
-        int fullScale = clamp(preferences.getInt(KEY_UI_SCALE_FULL, legacyScale), 100, 150);
-        int miniScale = clamp(preferences.getInt(KEY_UI_SCALE_MINI, legacyScale), 100, 150);
-        tileScaleSeek.setProgress(tileScale - 70);
+        int tileScale = clamp(preferences.getInt(KEY_TILE_SCALE, 85), 40, 100);
+        int fullScale = clamp(preferences.getInt(KEY_UI_SCALE_FULL, legacyScale), 100, 200);
+        int miniScale = clamp(preferences.getInt(KEY_UI_SCALE_MINI, legacyScale), 100, 200);
+        int buttonGap = clamp(preferences.getInt(KEY_BUTTON_GAP, 8), 0, 32);
+        tileScaleSeek.setProgress(tileScale - 40);
         fullScaleSeek.setProgress(fullScale - 100);
         miniScaleSeek.setProgress(miniScale - 100);
-        bindScaleSeekBar(tileScaleSeek, 70, R.string.tile_scale_label, tileScaleLabel);
+        buttonGapSeek.setProgress(buttonGap);
+        bindScaleSeekBar(tileScaleSeek, 40, R.string.tile_scale_label, tileScaleLabel);
         bindScaleSeekBar(fullScaleSeek, 100, R.string.full_scale_label, fullScaleLabel);
         bindScaleSeekBar(miniScaleSeek, 100, R.string.mini_scale_label, miniScaleLabel);
+        bindScaleSeekBar(buttonGapSeek, 0, R.string.button_gap_label, buttonGapLabel);
+        hideAudioOutputCheck.setChecked(preferences.getBoolean(KEY_HIDE_AUDIO_OUTPUT, true));
         updateScaleLabels();
 
         View.OnClickListener saveListener = view -> save();
@@ -101,9 +114,11 @@ public class SettingsActivity extends Activity {
             speechKitKeyInput.requestFocus();
             return;
         }
-        int tileScale = 70 + tileScaleSeek.getProgress();
+        int tileScale = 40 + tileScaleSeek.getProgress();
         int fullScale = 100 + fullScaleSeek.getProgress();
         int miniScale = 100 + miniScaleSeek.getProgress();
+        int buttonGap = buttonGapSeek.getProgress();
+        boolean hideAudioOutput = hideAudioOutputCheck.isChecked();
 
         getSharedPreferences(PREFS, MODE_PRIVATE)
                 .edit()
@@ -113,6 +128,8 @@ public class SettingsActivity extends Activity {
                 .putInt(KEY_TILE_SCALE, tileScale)
                 .putInt(KEY_UI_SCALE_FULL, fullScale)
                 .putInt(KEY_UI_SCALE_MINI, miniScale)
+                .putInt(KEY_BUTTON_GAP, buttonGap)
+                .putBoolean(KEY_HIDE_AUDIO_OUTPUT, hideAudioOutput)
                 .putInt(KEY_UI_SCALE, fullScale)
                 .apply();
         setResult(RESULT_OK);
@@ -137,9 +154,10 @@ public class SettingsActivity extends Activity {
     }
 
     private void updateScaleLabels() {
-        tileScaleLabel.setText(getString(R.string.tile_scale_label, 70 + tileScaleSeek.getProgress()));
+        tileScaleLabel.setText(getString(R.string.tile_scale_label, 40 + tileScaleSeek.getProgress()));
         fullScaleLabel.setText(getString(R.string.full_scale_label, 100 + fullScaleSeek.getProgress()));
         miniScaleLabel.setText(getString(R.string.mini_scale_label, 100 + miniScaleSeek.getProgress()));
+        buttonGapLabel.setText(getString(R.string.button_gap_label, buttonGapSeek.getProgress()));
     }
 
     private int clamp(int value, int min, int max) {

@@ -27,7 +27,9 @@
     <string name="tile_scale_label">Плитки: %1$d%%</string>
     <string name="full_scale_label">Кнопки основного плеера: %1$d%%</string>
     <string name="mini_scale_label">Кнопки мини-панели: %1$d%%</string>
-    <string name="sizes_help">Плитки: 70–100%%, кнопки: 100–150%%. Изменения применяются после сохранения.</string>
+    <string name="button_gap_label">Расстояние между кнопками: %1$d px</string>
+    <string name="hide_audio_output_label">Скрыть правую нижнюю кнопку Volumio</string>
+    <string name="sizes_help">Плитки: 40–100%%, кнопки: 100–200%%, отступ: 0–32 px. Изменения применяются после сохранения.</string>
     <string name="settings_description">Введите адрес Raspberry Pi в локальной сети. Приложение откроет веб-интерфейс Volumio.</string>
     <string name="settings_note">Адрес сохраняется только на этом устройстве. Для работы нужна локальная сеть с Raspberry Pi.</string>
     <string name="invalid_address">Введите корректный IP-адрес или имя устройства</string>

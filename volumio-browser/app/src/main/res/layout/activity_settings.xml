@@ -86,7 +86,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:max="30"
+            android:max="60"
             android:progressTint="@color/accent"
             android:thumbTint="@color/accent" />
 
@@ -103,7 +103,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:max="50"
+            android:max="100"
             android:progressTint="@color/accent"
             android:thumbTint="@color/accent" />
 
@@ -120,7 +120,24 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:max="50"
+            android:max="100"
+            android:progressTint="@color/accent"
+            android:thumbTint="@color/accent" />
+
+        <TextView
+            android:id="@+id/buttonGapLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
+
+        <SeekBar
+            android:id="@+id/buttonGapSeek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:max="32"
             android:progressTint="@color/accent"
             android:thumbTint="@color/accent" />
 
@@ -132,6 +149,15 @@
             android:text="@string/sizes_help"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
+
+        <CheckBox
+            android:id="@+id/hideAudioOutputCheck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/hide_audio_output_label"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
 
         <TextView
             android:layout_width="match_parent"
