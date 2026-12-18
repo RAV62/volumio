@@ -863,7 +863,9 @@ public class MainActivity extends Activity {
         String css = ".music-card__wrapper > .music-card{"
                 + "width:85% !important;"
                 + "margin-left:auto !important;"
-                + "margin-right:auto !important;}";
+                + "margin-right:auto !important;}"
+                + ".searchBox{display:none !important;}"
+                + ".main__source__title{display:none !important;}";
         if (scale != 100) {
             double z = scale / 100.0;
             css += "#playerButtons:not(.mini) .playPause{"
