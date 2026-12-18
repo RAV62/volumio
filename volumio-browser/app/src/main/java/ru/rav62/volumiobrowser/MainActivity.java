@@ -1,0 +1,954 @@
+package ru.rav62.volumiobrowser;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.speech.RecognizerIntent;
+import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.WebChromeClient;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.PopupMenu;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+    private static final long LOAD_TIMEOUT_MS = 15_000L;
+    private static final int FLOATING_AUTOHIDE_MS = 5_000;
+    private static final int MENU_REFRESH = 1;
+    private static final int MENU_BACK = 2;
+    private static final int MENU_SETTINGS = 3;
+    private static final int REQUEST_VOICE_SEARCH = 100;
+    private static final int REQUEST_RECORD_AUDIO = 101;
+    private static final String SEARCH_PATH = "/search";
+    private static final String[] VOICE_COMMANDS = {
+            "включи", "включить", "поставь", "поставить", "найди", "найти",
+            "запусти", "запустить", "воспроизведи", "воспроизвести", "сыграй",
+            "поищи", "поиск"
+    };
+    private static final int AUDIO_SAMPLE_RATE = 16_000;
+    private static final int MAX_RECORD_MS = 8_000;
+    private static final int NO_SPEECH_STOP_MS = 6_500;
+    private static final int SILENCE_MS = 1_200;
+    private static final int MIN_SPEECH_MS = 300;
+    private static final double SPEECH_RMS_THRESHOLD = 650.0;
+    private static final String VOICE_SEARCH_SCRIPT = """
+            (function () {
+              var query = __QUERY__;
+              var attempts = 0;
+              function findInput() {
+                var input = document.getElementById('search-input-form');
+                if (input) { return input; }
+                var inputs = document.querySelectorAll('input');
+                for (var i = 0; i < inputs.length; i++) {
+                  var el = inputs[i];
+                  var hint = ((el.getAttribute('placeholder') || '') + ' ' +
+                              (el.getAttribute('title') || '') + ' ' +
+                              (el.getAttribute('aria-label') || '')).toLowerCase();
+                  if (hint.indexOf('search') !== -1 || hint.indexOf('поиск') !== -1 ||
+                      hint.indexOf('найти') !== -1) {
+                    return el;
+                  }
+                }
+                return null;
+              }
+              function submit(input) {
+                var form = input.form || document.getElementById('searchForm');
+                if (!form) { return; }
+                try {
+                  if (typeof form.requestSubmit === 'function') { form.requestSubmit(); }
+                  else { form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true})); }
+                } catch (e) {}
+              }
+              function apply(input) {
+                try {
+                  var descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+                  if (descriptor && descriptor.set) { descriptor.set.call(input, query); }
+                  else { input.value = query; }
+                } catch (e) { try { input.value = query; } catch (e2) {} }
+                try { input.dispatchEvent(new Event('input', {bubbles: true})); } catch (e) {}
+                try { input.dispatchEvent(new Event('change', {bubbles: true})); } catch (e) {}
+                setTimeout(function () {
+                  try {
+                    if (window.angular) {
+                      var scope = window.angular.element(input).scope();
+                      if (scope && scope.browse) {
+                        scope.browse.searchField = query;
+                        if (scope.$root && !scope.$root.$$phase) {
+                          try { scope.$apply(); } catch (e) {}
+                        }
+                        try {
+                          if (typeof scope.browse.search === 'function') { scope.browse.search(); }
+                        } catch (e) {}
+                      }
+                    }
+                  } catch (e) {}
+                  submit(input);
+                  try { input.blur(); } catch (e) {}
+                }, 250);
+              }
+              function attempt() {
+                var input = findInput();
+                if (input) { apply(input); return; }
+                if (++attempts < 40) { setTimeout(attempt, 250); }
+              }
+              attempt();
+            })();
+            """;
+    private static final String OPEN_SEARCH_VIEW_SCRIPT = """
+            (function () {
+              try {
+                if (!window.angular) { return false; }
+                var injector = window.angular.element(document.body).injector();
+                if (!injector) {
+                  var app = document.querySelector('[ng-app]');
+                  if (app) { injector = window.angular.element(app).injector(); }
+                }
+                if (!injector) { return false; }
+                var state = injector.get('$state');
+                if (!state || !state.get || !state.get('volumio.search')) { return false; }
+                state.go('volumio.search', {isDedicatedSearch: true});
+                return true;
+              } catch (e) {
+                return false;
+              }
+            })();
+            """;
+
+    private WebView webView;
+    private ProgressBar progressBar;
+    private View errorPanel;
+    private TextView errorTitle;
+    private TextView errorMessage;
+    private Button retryButton;
+    private ImageButton floatingMenuButton;
+    private ImageButton voiceSearchButton;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable loadTimeout;
+    private final Runnable floatingHideRunnable = this::hideFloatingButton;
+    private final Runnable searchRetryRunnable = this::retryPendingSearch;
+    private String loadedUrl;
+    private String pendingVoiceQuery;
+    private volatile boolean speechKitBusy;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        webView = findViewById(R.id.webView);
+        progressBar = findViewById(R.id.progressBar);
+        errorPanel = findViewById(R.id.errorPanel);
+        errorTitle = findViewById(R.id.errorTitle);
+        errorMessage = findViewById(R.id.errorMessage);
+        retryButton = findViewById(R.id.retryButton);
+        floatingMenuButton = findViewById(R.id.floatingMenuButton);
+        voiceSearchButton = findViewById(R.id.voiceSearchButton);
+
+        Button errorSettingsButton = findViewById(R.id.errorSettingsButton);
+
+        setupWebView();
+
+        floatingMenuButton.setOnClickListener(view -> {
+            handler.removeCallbacks(floatingHideRunnable);
+            floatingMenuButton.animate().cancel();
+            floatingMenuButton.setVisibility(View.VISIBLE);
+            floatingMenuButton.setAlpha(1f);
+            showControlMenu();
+        });
+        voiceSearchButton.setOnClickListener(view -> startVoiceSearch());
+        retryButton.setOnClickListener(view -> reloadPage());
+        errorSettingsButton.setOnClickListener(view -> openSettings());
+
+        String savedUrl = getSavedUrl();
+        if (savedUrl.isEmpty()) {
+            showNoAddressError();
+            openSettings();
+        } else {
+            loadUrl(savedUrl);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView == null) {
+            return;
+        }
+
+        String savedUrl = getSavedUrl();
+        if (savedUrl.isEmpty()) {
+            hideVoiceSearchButton();
+            if (errorPanel.getVisibility() != View.VISIBLE) {
+                showNoAddressError();
+            }
+            return;
+        }
+
+        if (!savedUrl.equals(loadedUrl)) {
+            loadUrl(savedUrl);
+        } else {
+            if (webView.getProgress() < 100) {
+                scheduleLoadTimeout(savedUrl);
+            }
+            if (errorPanel.getVisibility() != View.VISIBLE) {
+                showFloatingButton();
+                showVoiceSearchButton();
+            } else {
+                hideVoiceSearchButton();
+            }
+        }
+        if (pendingVoiceQuery != null && errorPanel.getVisibility() != View.VISIBLE) {
+            retryPendingSearch();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        cancelLoadTimeout();
+        handler.removeCallbacks(floatingHideRunnable);
+        super.onPause();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_VOICE_SEARCH || resultCode != RESULT_OK || data == null) {
+            return;
+        }
+        ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (results == null || results.isEmpty() || results.get(0) == null
+                || results.get(0).trim().isEmpty()) {
+            Toast.makeText(this, R.string.voice_search_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String query = normalizeVoiceQuery(results.get(0).trim());
+        if (query.isEmpty()) {
+            Toast.makeText(this, R.string.voice_search_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        openSearchForQuery(query);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_RECORD_AUDIO) {
+            return;
+        }
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startVoiceRecognition();
+        } else {
+            Toast.makeText(this, R.string.voice_search_permission_denied, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        cancelLoadTimeout();
+        handler.removeCallbacks(floatingHideRunnable);
+        if (webView != null) {
+            webView.stopLoading();
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void setupWebView() {
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        webView.addJavascriptInterface(new VoiceOverlayBridge(), "VolumioBrowser");
+
+        webView.setBackgroundColor(getColor(R.color.background));
+        webView.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                showFloatingButton();
+            }
+            return false;
+        });
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                progressBar.setProgress(newProgress);
+                progressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+            }
+        });
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleExternalScheme(Uri.parse(url));
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handleExternalScheme(request.getUrl());
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                hideError();
+                progressBar.setVisibility(View.VISIBLE);
+                if (errorPanel.getVisibility() != View.VISIBLE) {
+                    showFloatingButton();
+                    showVoiceSearchButton();
+                }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                cancelLoadTimeout();
+                progressBar.setVisibility(View.GONE);
+                if (errorPanel.getVisibility() != View.VISIBLE) {
+                    showFloatingButton();
+                    showVoiceSearchButton();
+                }
+                if (pendingVoiceQuery != null && url != null && url.contains(SEARCH_PATH)) {
+                    String query = pendingVoiceQuery;
+                    pendingVoiceQuery = null;
+                    injectVoiceQuery(query);
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (!request.isForMainFrame()) {
+                    return;
+                }
+                String description = error == null || error.getDescription() == null
+                        ? getString(R.string.unknown_error)
+                        : error.getDescription().toString();
+                showError(
+                        getString(R.string.error_title),
+                        getString(R.string.error_message, request.getUrl().toString(), description),
+                        true
+                );
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                if (!request.isForMainFrame()) {
+                    return;
+                }
+                showError(
+                        getString(R.string.http_error_title),
+                        getString(R.string.http_error_message, errorResponse.getStatusCode(), request.getUrl().toString()),
+                        true
+                );
+            }
+        });
+    }
+
+    private void showControlMenu() {
+        if (webView == null) {
+            return;
+        }
+
+        PopupMenu popup = new PopupMenu(this, floatingMenuButton);
+        popup.setGravity(Gravity.END);
+        Menu menu = popup.getMenu();
+        menu.add(Menu.NONE, MENU_REFRESH, Menu.NONE, R.string.refresh);
+        MenuItem backItem = menu.add(Menu.NONE, MENU_BACK, Menu.NONE, R.string.back);
+        backItem.setEnabled(webView.canGoBack());
+        menu.add(Menu.NONE, MENU_SETTINGS, Menu.NONE, R.string.settings_button);
+
+        popup.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case MENU_REFRESH:
+                    reloadPage();
+                    return true;
+                case MENU_BACK:
+                    goBackOrFinish();
+                    return true;
+                case MENU_SETTINGS:
+                    openSettings();
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        popup.setOnDismissListener(menuPopup -> {
+            if (loadedUrl != null && errorPanel.getVisibility() != View.VISIBLE) {
+                showFloatingButton();
+            }
+        });
+        popup.show();
+    }
+
+    private boolean handleExternalScheme(Uri uri) {
+        String scheme = uri.getScheme();
+        if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+            return false;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (Exception ignored) {
+            // There may be no app that can open this scheme.
+        }
+        return true;
+    }
+
+    private String getSavedUrl() {
+        return getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE)
+                .getString(SettingsActivity.KEY_URL, "");
+    }
+
+    private void openSettings() {
+        startActivity(new Intent(this, SettingsActivity.class));
+    }
+
+    private void startVoiceSearch() {
+        if (loadedUrl == null) {
+            openSettings();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO);
+            return;
+        }
+        startVoiceRecognition();
+    }
+
+    private void startVoiceRecognition() {
+        if (SettingsActivity.PROVIDER_SPEECHKIT.equals(getVoiceProvider())) {
+            String apiKey = getSpeechKitKey();
+            if (apiKey.isEmpty()) {
+                Toast.makeText(this, R.string.speechkit_key_missing, Toast.LENGTH_LONG).show();
+                return;
+            }
+            startSpeechKitRecognition(apiKey);
+        } else {
+            launchSpeechRecognizer();
+        }
+    }
+
+    private void prepareSearchForVoice(Runnable afterPrepared) {
+        if (loadedUrl == null || webView == null) {
+            afterPrepared.run();
+            return;
+        }
+        String searchUrl = loadedUrl + SEARCH_PATH;
+        String currentUrl = webView.getUrl();
+        if (currentUrl != null && currentUrl.startsWith(searchUrl)) {
+            afterPrepared.run();
+            return;
+        }
+        webView.evaluateJavascript(OPEN_SEARCH_VIEW_SCRIPT, result -> {
+            if (!"true".equals(result) && webView != null) {
+                webView.loadUrl(searchUrl);
+            }
+            handler.postDelayed(this::hideKeyboard, 1200);
+            afterPrepared.run();
+        });
+    }
+
+    private String getVoiceProvider() {
+        String provider = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE)
+                .getString(SettingsActivity.KEY_VOICE_PROVIDER, "");
+        if (provider == null || provider.isEmpty()) {
+            return getSpeechKitKey().isEmpty()
+                    ? SettingsActivity.PROVIDER_SYSTEM
+                    : SettingsActivity.PROVIDER_SPEECHKIT;
+        }
+        return provider;
+    }
+
+    private String getSpeechKitKey() {
+        return getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE)
+                .getString(SettingsActivity.KEY_SPEECHKIT, "")
+                .trim();
+    }
+
+    private void startSpeechKitRecognition(String apiKey) {
+        if (speechKitBusy) {
+            return;
+        }
+        speechKitBusy = true;
+        voiceSearchButton.setEnabled(false);
+        voiceSearchButton.setAlpha(0.6f);
+        voiceSearchButton.setImageTintList(ColorStateList.valueOf(getColor(R.color.danger)));
+        Toast.makeText(this, R.string.voice_search_listening, Toast.LENGTH_SHORT).show();
+
+        new Thread(() -> {
+            String recognized = null;
+            String failure = null;
+            try {
+                byte[] audio = recordSpeechKitAudio();
+                recognized = SpeechKit.recognize(apiKey, audio);
+            } catch (Exception exception) {
+                failure = exception.getMessage() == null
+                        ? exception.getClass().getSimpleName()
+                        : exception.getMessage();
+            }
+            final String result = recognized;
+            final String error = failure;
+            runOnUiThread(() -> finishSpeechKitRecognition(result, error));
+        }, "speechkit-voice").start();
+    }
+
+    private void finishSpeechKitRecognition(String recognized, String error) {
+        speechKitBusy = false;
+        if (voiceSearchButton != null) {
+            voiceSearchButton.setEnabled(true);
+            voiceSearchButton.setAlpha(0.92f);
+            voiceSearchButton.setImageTintList(ColorStateList.valueOf(getColor(R.color.accent)));
+        }
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (recognized == null) {
+            Toast.makeText(this, getString(R.string.voice_search_error, error), Toast.LENGTH_LONG).show();
+            return;
+        }
+        String query = normalizeVoiceQuery(recognized);
+        if (query.isEmpty()) {
+            Toast.makeText(this, R.string.voice_search_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        openSearchForQuery(query);
+    }
+
+    private byte[] recordSpeechKitAudio() throws IOException {
+        int minBuffer = AudioRecord.getMinBufferSize(
+                AUDIO_SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT);
+        if (minBuffer <= 0) {
+            throw new IOException("Микрофон недоступен");
+        }
+        int bufferSize = Math.max(minBuffer, 3200);
+        AudioRecord recorder = null;
+        int[] sources = {
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.MIC
+        };
+        for (int source : sources) {
+            try {
+                AudioRecord candidate = new AudioRecord(
+                        source,
+                        AUDIO_SAMPLE_RATE,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        bufferSize);
+                if (candidate.getState() == AudioRecord.STATE_INITIALIZED) {
+                    recorder = candidate;
+                    break;
+                }
+                candidate.release();
+            } catch (Exception ignored) {
+                // Try the next audio source.
+            }
+        }
+        if (recorder == null) {
+            throw new IOException("Не удалось открыть микрофон");
+        }
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[bufferSize];
+        long start = SystemClock.elapsedRealtime();
+        long speechStart = 0;
+        long lastVoice = 0;
+        boolean speechDetected = false;
+        try {
+            recorder.startRecording();
+            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                throw new IOException("Микрофон не начал запись");
+            }
+            while (true) {
+                long now = SystemClock.elapsedRealtime();
+                if (now - start > MAX_RECORD_MS) {
+                    break;
+                }
+                int read = recorder.read(buffer, 0, buffer.length);
+                if (read <= 0) {
+                    break;
+                }
+                output.write(buffer, 0, read);
+                double rms = rmsOfPcm16(buffer, read);
+                if (rms > SPEECH_RMS_THRESHOLD) {
+                    if (!speechDetected) {
+                        speechDetected = true;
+                        speechStart = now;
+                    }
+                    lastVoice = now;
+                }
+                if (speechDetected) {
+                    if (now - speechStart > MIN_SPEECH_MS && now - lastVoice > SILENCE_MS) {
+                        break;
+                    }
+                } else if (now - start > NO_SPEECH_STOP_MS) {
+                    break;
+                }
+            }
+        } finally {
+            try {
+                recorder.stop();
+            } catch (Exception ignored) {
+                // The recorder may already be stopped.
+            }
+            recorder.release();
+        }
+        return output.toByteArray();
+    }
+
+    private static double rmsOfPcm16(byte[] data, int length) {
+        int samples = length / 2;
+        if (samples <= 0) {
+            return 0;
+        }
+        long sum = 0;
+        for (int i = 0; i + 1 < length; i += 2) {
+            int sample = (short) ((data[i] & 0xFF) | (data[i + 1] << 8));
+            sum += (long) sample * sample;
+        }
+        return Math.sqrt((double) sum / samples);
+    }
+
+    private void launchSpeechRecognizer() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU");
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU");
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.voice_search_prompt));
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try {
+            startActivityForResult(intent, REQUEST_VOICE_SEARCH);
+        } catch (ActivityNotFoundException exception) {
+            Toast.makeText(this, R.string.voice_search_unavailable, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String normalizeVoiceQuery(String raw) {
+        String s = raw.trim();
+        if (s.isEmpty()) {
+            return s;
+        }
+
+        String lower = s.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("алиса")) {
+            String after = s.substring("алиса".length());
+            boolean calledAlice = after.startsWith(",") || after.startsWith("!")
+                    || after.startsWith(".");
+            String rest = after.replaceFirst("^[,!.\\s]+", "");
+            if (!rest.isEmpty() && (calledAlice || startsWithCommand(rest))) {
+                s = rest;
+            }
+        }
+
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            String current = s.toLowerCase(Locale.ROOT);
+            if (current.startsWith("пожалуйста")) {
+                String rest = s.substring("пожалуйста".length()).replaceFirst("^[,!.\\s]+", "");
+                if (!rest.isEmpty()) {
+                    s = rest;
+                    changed = true;
+                    continue;
+                }
+            }
+            for (String command : VOICE_COMMANDS) {
+                if (current.equals(command)) {
+                    break;
+                }
+                boolean hasCommand = current.startsWith(command + " ")
+                        || current.startsWith(command + ",")
+                        || current.startsWith(command + "!")
+                        || current.startsWith(command + ".");
+                if (hasCommand) {
+                    String rest = s.substring(command.length()).replaceFirst("^[,!.\\s]+", "");
+                    if (!rest.isEmpty()) {
+                        s = rest;
+                        changed = true;
+                    }
+                    break;
+                }
+            }
+        }
+        return s.trim();
+    }
+
+    private boolean startsWithCommand(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        for (String command : VOICE_COMMANDS) {
+            if (lower.equals(command) || lower.startsWith(command + " ")
+                    || lower.startsWith(command + ",") || lower.startsWith(command + "!")
+                    || lower.startsWith(command + ".")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void openSearchForQuery(String query) {
+        if (query == null || query.isEmpty() || loadedUrl == null) {
+            return;
+        }
+        if (webView == null) {
+            return;
+        }
+        showVoiceSearchOverlay(query);
+    }
+
+    private void showVoiceSearchOverlay(String query) {
+        if (webView == null || query == null || query.isEmpty()) {
+            return;
+        }
+        String script = loadAsset("voice_search.js");
+        if (script == null) {
+            Toast.makeText(this, R.string.voice_search_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        script = script.replace("__QUERY__", JSONObject.quote(query));
+        webView.evaluateJavascript(script, null);
+    }
+
+    private String loadAsset(String name) {
+        try (InputStream input = getAssets().open(name);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception exception) {
+            return null;
+        }
+    }
+
+    private void retryPendingSearch() {
+        if (pendingVoiceQuery == null || webView == null || loadedUrl == null) {
+            return;
+        }
+        String currentUrl = webView.getUrl();
+        if (currentUrl == null || !currentUrl.contains(SEARCH_PATH)) {
+            webView.loadUrl(loadedUrl + SEARCH_PATH);
+        }
+    }
+
+    private void injectVoiceQuery(String query) {
+        if (webView == null || query == null || query.isEmpty()) {
+            return;
+        }
+        String script = VOICE_SEARCH_SCRIPT.replace("__QUERY__", JSONObject.quote(query));
+        webView.evaluateJavascript(script, null);
+        handler.postDelayed(this::hideKeyboard, 600);
+        handler.postDelayed(this::hideKeyboard, 1500);
+    }
+
+    private void hideKeyboard() {
+        if (webView == null) {
+            return;
+        }
+        webView.clearFocus();
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(webView.getWindowToken(), 0);
+            }
+        } catch (Exception ignored) {
+            // Keyboard may be controlled by the recognizer dialog.
+        }
+    }
+
+    private void reloadPage() {
+        if (loadedUrl == null) {
+            openSettings();
+            return;
+        }
+        hideError();
+        progressBar.setVisibility(View.VISIBLE);
+        progressBar.setProgress(0);
+        showFloatingButton();
+        showVoiceSearchButton();
+        webView.reload();
+        scheduleLoadTimeout(loadedUrl);
+    }
+
+    private void loadUrl(String url) {
+        cancelLoadTimeout();
+        hideError();
+        loadedUrl = url;
+        progressBar.setVisibility(View.VISIBLE);
+        progressBar.setProgress(0);
+        showFloatingButton();
+        showVoiceSearchButton();
+        webView.loadUrl(url);
+        scheduleLoadTimeout(url);
+    }
+
+    private void goBackOrFinish() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            finish();
+        }
+    }
+
+    private void scheduleLoadTimeout(String url) {
+        cancelLoadTimeout();
+        loadTimeout = () -> {
+            if (loadedUrl != null && errorPanel.getVisibility() != View.VISIBLE) {
+                showError(
+                        getString(R.string.timeout_title),
+                        getString(R.string.timeout_message, url),
+                        true
+                );
+            }
+        };
+        handler.postDelayed(loadTimeout, LOAD_TIMEOUT_MS);
+    }
+
+    private void cancelLoadTimeout() {
+        if (loadTimeout != null) {
+            handler.removeCallbacks(loadTimeout);
+            loadTimeout = null;
+        }
+    }
+
+    private void showNoAddressError() {
+        showError(
+                getString(R.string.no_address_title),
+                getString(R.string.no_address_message),
+                false
+        );
+    }
+
+    private void showError(String title, String message, boolean showRetry) {
+        cancelLoadTimeout();
+        hideFloatingButtonImmediately();
+        hideVoiceSearchButton();
+        pendingVoiceQuery = null;
+        progressBar.setVisibility(View.GONE);
+        errorTitle.setText(title);
+        errorMessage.setText(message);
+        retryButton.setVisibility(showRetry ? View.VISIBLE : View.GONE);
+        errorPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void hideError() {
+        errorPanel.setVisibility(View.GONE);
+    }
+
+    private void showFloatingButton() {
+        if (floatingMenuButton == null) {
+            return;
+        }
+        handler.removeCallbacks(floatingHideRunnable);
+        floatingMenuButton.animate().cancel();
+        floatingMenuButton.setVisibility(View.VISIBLE);
+        floatingMenuButton.setAlpha(1f);
+        handler.postDelayed(floatingHideRunnable, FLOATING_AUTOHIDE_MS);
+    }
+
+    private void hideFloatingButton() {
+        if (floatingMenuButton == null || floatingMenuButton.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        floatingMenuButton.animate().cancel();
+        floatingMenuButton.animate()
+                .alpha(0f)
+                .setDuration(200)
+                .withEndAction(() -> {
+                    if (floatingMenuButton != null
+                            && floatingMenuButton.getVisibility() == View.VISIBLE
+                            && floatingMenuButton.getAlpha() == 0f) {
+                        floatingMenuButton.setVisibility(View.INVISIBLE);
+                    }
+                })
+                .start();
+    }
+
+    private void hideFloatingButtonImmediately() {
+        if (floatingMenuButton == null) {
+            return;
+        }
+        handler.removeCallbacks(floatingHideRunnable);
+        floatingMenuButton.animate().cancel();
+        floatingMenuButton.setAlpha(1f);
+        floatingMenuButton.setVisibility(View.INVISIBLE);
+    }
+
+    private void showVoiceSearchButton() {
+        if (voiceSearchButton != null && errorPanel.getVisibility() != View.VISIBLE) {
+            voiceSearchButton.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void hideVoiceSearchButton() {
+        if (voiceSearchButton != null) {
+            voiceSearchButton.setVisibility(View.GONE);
+        }
+    }
+
+    public final class VoiceOverlayBridge {
+        @JavascriptInterface
+        public void setOverlayOpen(final boolean open) {
+            runOnUiThread(() -> {
+                if (open) {
+                    hideVoiceSearchButton();
+                } else {
+                    showVoiceSearchButton();
+                }
+            });
+        }
+    }
+}

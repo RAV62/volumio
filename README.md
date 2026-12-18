@@ -11,6 +11,7 @@ plugins/
 └── plugin-update/   — общий код обновления (GitHub raw + SHA + откат)
 scripts/
 └── sync-plugin-update.js
+volumio-browser/      — Android-оболочка WebUI Volumio (голосовой поиск)
 ```
 
 ## Установка
@@ -90,6 +91,11 @@ git sparse-checkout set plugins/radio-for-me
 
 `plugins/plugin-update` — канонический исходник общего обновлятора; копии
 внутри плагинов синхронизируются скриптом.
+
+### Android-приложение Volumio Browser
+
+Исходники и инструкция по сборке — в [volumio-browser/README.md](volumio-browser/README.md).
+APK публикуется в GitHub Releases с тегом `volumio-browser-v<версия>`.
 
 ## Обновление
 

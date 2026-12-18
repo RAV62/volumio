@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Volumio Browser</string>
+    <string name="toolbar_title">Volumio Browser</string>
+    <string name="settings_title">Подключение</string>
+    <string name="settings_title_layout">Volumio Browser</string>
+    <string name="settings_button">Настройки</string>
+    <string name="menu">Меню</string>
+    <string name="back">Назад</string>
+    <string name="refresh">Обновить</string>
+    <string name="retry">Повторить</string>
+    <string name="cancel">Отмена</string>
+    <string name="save_and_open">Сохранить и открыть</string>
+    <string name="not_configured">Адрес не задан</string>
+    <string name="address_label">IP-адрес или имя Raspberry Pi</string>
+    <string name="address_hint">192.168.1.22</string>
+    <string name="address_help">Можно указать порт: 192.168.1.22:3000. Протокол http:// добавится автоматически.</string>
+    <string name="settings_description">Введите адрес Raspberry Pi в локальной сети. Приложение откроет веб-интерфейс Volumio.</string>
+    <string name="settings_note">Адрес сохраняется только на этом устройстве. Для работы нужна локальная сеть с Raspberry Pi.</string>
+    <string name="invalid_address">Введите корректный IP-адрес или имя устройства</string>
+    <string name="no_address_title">Укажите адрес Raspberry Pi</string>
+    <string name="no_address_message">Без адреса приложение не знает, какой веб-интерфейс Volumio открыть. Нажмите «Настройки» и введите IP-адрес.</string>
+    <string name="error_title">Нет связи с Volumio</string>
+    <string name="error_message">Не удалось открыть %1$s.\n\n%2$s</string>
+    <string name="timeout_title">Volumio не отвечает</string>
+    <string name="timeout_message">Не удалось открыть %1$s за 15 секунд. Проверьте адрес Raspberry Pi и локальную сеть.</string>
+    <string name="http_error_title">Сервер вернул ошибку</string>
+    <string name="http_error_message">HTTP %1$d при открытии %2$s</string>
+    <string name="unknown_error">неизвестная ошибка</string>
+    <string name="error_panel_icon">Ошибка подключения</string>
+    <string name="voice_search">Голосовой поиск</string>
+    <string name="voice_search_prompt">Назовите трек, исполнителя или альбом</string>
+    <string name="voice_search_unavailable">На устройстве нет сервиса распознавания речи</string>
+    <string name="voice_search_empty">Не удалось распознать запрос</string>
+    <string name="voice_search_permission_denied">Разрешите доступ к микрофону для голосового поиска</string>
+    <string name="voice_search_listening">Говорите…</string>
+    <string name="voice_search_error">Ошибка распознавания: %1$s</string>
+    <string name="voice_search_failed">Ошибка распознавания речи</string>
+    <string name="speechkit_label">API-ключ Yandex SpeechKit (необязательно)</string>
+    <string name="speechkit_hint">Если пусто — системное распознавание Android</string>
+    <string name="speechkit_help">Нужен, если системное распознавание на устройстве не работает. SpeechKit — платный облачный сервис Яндекса; ключ создаётся в Yandex Cloud для сервисного аккаунта с ролью ai.speechkit-stt.user.</string>
+    <string name="speechkit_key_required">Для SpeechKit нужен API-ключ</string>
+    <string name="speechkit_key_missing">Укажите API-ключ Yandex SpeechKit в настройках</string>
+    <string name="voice_provider_label">ГОЛОСОВОЙ ПОИСК</string>
+    <string name="voice_provider_system">Системное распознавание Android / Google / Huawei</string>
+    <string name="voice_provider_speechkit">Yandex SpeechKit (по API-ключу)</string>
+</resources>

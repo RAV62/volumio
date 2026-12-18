@@ -1,0 +1,26 @@
+.gradle/
+.idea/
+local.properties
+build/
+**/build/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Artifacts: APKs belong in GitHub/GitLab Releases, not in the source tree
+dist/*.apk
+dist/*.aab
+*.apk
+
+# Local build/run logs
+build-log.txt
+*.log
+
+# Signing material must not be committed
+*.keystore
+*.jks
+
+# IDE / OS noise
+.DS_Store
+Thumbs.db
