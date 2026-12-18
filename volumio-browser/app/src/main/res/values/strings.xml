@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Volumio Browser</string>
+    <string name="app_name">Volumio Car Browser</string>
     <string name="toolbar_title">Volumio Browser</string>
     <string name="settings_title">Подключение</string>
     <string name="settings_title_layout">Volumio Browser</string>
