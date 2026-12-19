@@ -2,6 +2,8 @@
 
 > **Версия: v0.1.7** — прототип с двусторонней кнопкой, иконками и автозапуском.
 
+![Страница Bluetooth Audio в Volumio](screenshots/plugin.png)
+
 Плагин Volumio 4 для двух направлений Bluetooth-аудио:
 
 - **Приём:** телефон → A2DP → BlueALSA → Volumio/DAC.
