@@ -24,6 +24,13 @@ test('bluetooth-audio: the source tile icon exists at the path served by Volumio
 	assert.ok(fs.statSync(icon).size > 0, 'source icon file is empty');
 });
 
+test('bluetooth-audio: browse item icons are full Font Awesome classes', function () {
+	const source = fs.readFileSync(path.join(pluginDir, 'index.js'), 'utf8');
+	assert.match(source, /function faIcon\(icon\)/);
+	assert.match(source, /icon: faIcon\(icon \|\| 'fa-bluetooth'\)/);
+	assert.doesNotMatch(source, /icon:\s*'fa-/);
+});
+
 test('bluetooth-audio: AAMPP contribution routes to the selected BlueALSA device', function () {
 	const text = util.outputContribution('00:14:41:1D:8F:20');
 	assert.match(text, /pcm\.volumioBt \{/);

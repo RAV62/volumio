@@ -1207,11 +1207,20 @@ BluetoothAudio.prototype.stopOutput = function () {
 // --------------------------------------------------------------- browse UI ---
 
 function item(title, uri, icon) {
-	return { service: SERVICE, type: 'folder', title: title, uri: uri, icon: icon || 'fa-bluetooth' };
+	return { service: SERVICE, type: 'folder', title: title, uri: uri, icon: faIcon(icon || 'fa-bluetooth') };
 }
 
 function infoItem(title, icon) {
-	return { service: SERVICE, type: 'item-no-menu', title: title, uri: BROWSE_URI, icon: icon || 'fa-info-circle' };
+	return { service: SERVICE, type: 'item-no-menu', title: title, uri: BROWSE_URI, icon: faIcon(icon || 'fa-info-circle') };
+}
+
+// Volumio expects full Font Awesome classes (for example "fa fa-phone").
+// A bare "fa-phone" is treated as an unknown icon and renders as "?".
+function faIcon(icon) {
+	var name = String(icon || 'fa-bluetooth').trim();
+	if (name.indexOf('fa ') === 0) return name;
+	if (name.indexOf('fa-') !== 0) name = 'fa-' + name;
+	return 'fa ' + name;
 }
 
 BluetoothAudio.prototype._prefix = function (device) {
@@ -1301,14 +1310,14 @@ BluetoothAudio.prototype._browseRoot = async function () {
 
 	var lists = [{
 		title: 'Bluetooth Audio',
-		icon: 'fa-bluetooth',
+		icon: faIcon('fa-bluetooth'),
 		availableListViews: ['list'],
 		items: actions
 	}];
 	if (phones.length) {
 		lists.push({
 			title: 'Телефоны',
-			icon: 'fa-mobile',
+			icon: faIcon('fa-mobile'),
 			availableListViews: ['list'],
 			items: phones
 		});
@@ -1316,7 +1325,7 @@ BluetoothAudio.prototype._browseRoot = async function () {
 	if (outputs.length) {
 		lists.push({
 			title: 'Наушники и колонки',
-			icon: 'fa-headphones',
+			icon: faIcon('fa-headphones'),
 			availableListViews: ['list'],
 			items: outputs
 		});
@@ -1324,7 +1333,7 @@ BluetoothAudio.prototype._browseRoot = async function () {
 	if (!snap.pairingOpen && !(snap.devices || []).some(function (d) { return d.audioSink; })) {
 		lists.push({
 			title: 'Подсказка',
-			icon: 'fa-info-circle',
+			icon: faIcon('fa-info-circle'),
 			availableListViews: ['list'],
 			items: [infoItem('Включите наушники в режим сопряжения и нажмите «Найти».')]
 		});
@@ -1438,7 +1447,7 @@ BluetoothAudio.prototype.handleBrowseUri = function (uri) {
 					prev: { uri: '/' },
 					lists: [{
 						title: 'Bluetooth Audio',
-						icon: 'fa-bluetooth',
+						icon: faIcon('fa-bluetooth'),
 						availableListViews: ['list'],
 						items: [infoItem(error, 'fa-exclamation-triangle')]
 					}]
@@ -1523,7 +1532,7 @@ BluetoothAudio.prototype._buildSettingsUI = function (cfg, snap) {
 		id: 'bluetooth_audio_status',
 		element: 'section',
 		label: 'Состояние',
-		icon: 'fa-info-circle',
+		icon: faIcon('fa-info-circle'),
 		description: 'Ежедневное управление: плитка «Bluetooth Audio» в сетке Volumio или кнопка Bluetooth в Volumio Browser. Здесь остаются настройки и аварийный возврат на DAC.',
 		content: [this._label('status_text', 'Сейчас', this._statusText(snap))].concat(buttons)
 	});
@@ -1593,7 +1602,7 @@ BluetoothAudio.prototype._buildSettingsUI = function (cfg, snap) {
 		id: 'bluetooth_audio_settings',
 		element: 'section',
 		label: 'Настройки',
-		icon: 'fa-sliders',
+		icon: faIcon('fa-sliders'),
 		description: 'Кодеки приёма определяются BlueALSA и телефоном. Для iPhone в этой версии доступен SBC.',
 		onSave: { type: 'controller', endpoint: ENDPOINT, method: 'saveSettings' },
 		saveButton: {
@@ -1607,7 +1616,7 @@ BluetoothAudio.prototype._buildSettingsUI = function (cfg, snap) {
 		id: UPDATE_SECTION_ID,
 		element: 'section',
 		label: 'Обновления',
-		icon: 'fa-refresh',
+		icon: faIcon('fa-refresh'),
 		description: 'Установлена версия ' + this._pluginVersion() + '.' +
 			(this._lastCheckedVersion ? ' На GitHub: ' + this._lastCheckedVersion + '.' : ''),
 		content: [
@@ -1617,7 +1626,7 @@ BluetoothAudio.prototype._buildSettingsUI = function (cfg, snap) {
 	});
 
 	return {
-		page: { label: 'Bluetooth Audio', icon: 'fa-bluetooth' },
+		page: { label: 'Bluetooth Audio', icon: faIcon('fa-bluetooth') },
 		sections: sections
 	};
 };
