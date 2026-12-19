@@ -1,0 +1,21 @@
+[Unit]
+Description=Volumio Bluetooth Audio controller (A2DP receive and transmit)
+Documentation=https://github.com/RAV62/volumio/tree/main/plugins/bluetooth-audio
+Requires=bluetooth.service
+Wants=bluealsa.service
+After=bluetooth.service bluealsa.service volumio.service sound.target
+
+[Service]
+Type=simple
+ExecStart=@PLUGIN_DIR@/bin/bt-audio-hub
+ExecStopPost=/bin/systemctl stop bluetooth-audio-aplay.service
+Restart=always
+RestartSec=3
+RuntimeDirectory=bluetooth-audio
+RuntimeDirectoryPreserve=yes
+Environment=PYTHONUNBUFFERED=1
+Environment=APLAY_UNIT=bluetooth-audio-aplay.service
+SyslogIdentifier=bluetooth-audio-hub
+
+[Install]
+WantedBy=multi-user.target

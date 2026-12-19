@@ -7,6 +7,7 @@ plugins/
 ├── radio-for-me/    — «Радио для меня» (музыкальный сервис)
 ├── sberzvuk/        — «Звук» (музыкальный сервис)
 ├── boot-tuner/      — тюнер загрузки и сети
+├── bluetooth-audio/ — приём и передача Bluetooth-аудио
 ├── bookworm-catalog/ — каталог официальных плагинов Bookworm (прототип)
 └── plugin-update/   — общий код обновления (GitHub raw + SHA + откат)
 scripts/
@@ -73,6 +74,23 @@ volumio plugin install
 содержит последнюю версию; рядом есть версионные релизы. Подробности и
 обновление — в README соответствующего плагина.
 
+### Bluetooth Audio
+
+```bash
+cd /home/volumio
+PLUGIN=bluetooth-audio node -e "fetch('https://raw.githubusercontent.com/RAV62/volumio/main/scripts/install-release.js').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>eval(t))"
+cd bluetooth-audio
+volumio plugin install
+```
+
+Плагин принимает звук с телефона по A2DP через BlueALSA и передаёт звук
+Volumio на Bluetooth-наушники. Ежедневное управление — плитка **Bluetooth
+Audio** в Volumio и кнопка Bluetooth в Volumio Browser 0.1.33+. Требуется
+Volumio 4 / Bookworm. iPhone должен работать через SBC (физически не
+проверялся); AAC для iPhone и опция LDAC 96 кГц не входят. Подробности и
+ограничения — в
+[plugins/bluetooth-audio/README.md](plugins/bluetooth-audio/README.md).
+
 ### Для разработки
 
 Исходники всех плагинов лежат в одном репозитории:
@@ -99,7 +117,8 @@ APK публикуется в GitHub Releases с тегом `volumio-browser-v<�
 
 ## Обновление
 
-Radio for Me, Звук и Boot Tuner используют общий модуль `plugins/plugin-update`.
+Radio for Me, Звук, Boot Tuner и Bluetooth Audio используют общий модуль
+`plugins/plugin-update`.
 Обновление работает без `.git`: список файлов берётся из GitHub API, файлы —
 из raw, проверяются git-blob SHA-1, JS-синтаксис и JSON, при ошибке файлы
 откатываются. Для каждого плагина задана своя политика: пользовательские
@@ -125,6 +144,8 @@ node --check plugins/radio-for-me/index.js
   node --check plugins/bookworm-catalog/index.js
   node --check plugins/boot-tuner/index.js
   node --check plugins/boot-tuner/lib/boot-tuner.js
+node --check plugins/bluetooth-audio/index.js
+node --check plugins/bluetooth-audio/lib/util.js
 node --check scripts/install-release.js
 node --test tests/*.test.js
 ```
@@ -149,7 +170,8 @@ from the ZIP attached to GitHub Releases (`radio-for-me-latest` or
 folder. The `bookworm-catalog` prototype lists official Bookworm plugins from
 `volumio/volumio-plugins-sources-bookworm` and installs the selected plugin
 without the blocked plugin-store API. Cloning the monorepo is only needed for
-development. Radio for Me and Zvuk use the shared `plugins/plugin-update`
-module, which fetches the GitHub tree and raw files, verifies SHA-1/syntax and
-rolls back on failure. The old repositories remain as archives with a bridge
-release that points here.
+development. Radio for Me, Zvuk, Boot Tuner and Bluetooth Audio use the shared
+`plugins/plugin-update` module, which fetches the GitHub tree and raw files,
+verifies SHA-1/syntax and rolls back on failure. Bluetooth Audio adds A2DP
+receive and transmit for Volumio 4; see its README for limitations. The old
+repositories remain as archives with a bridge release that points here.

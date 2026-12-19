@@ -1,0 +1,21 @@
+[Unit]
+Description=Bluetooth A2DP input through Volumio's ALSA chain
+Documentation=https://github.com/RAV62/volumio/tree/main/plugins/bluetooth-audio
+Requires=bluealsa.service
+After=bluealsa.service sound.target
+PartOf=bluetooth-audio-hub.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bluealsa-aplay --pcm=volumio --pcm-buffer-time=200000 --pcm-period-time=50000 --profile-a2dp --single-audio
+Restart=on-failure
+RestartSec=2
+User=volumio
+Group=audio
+SyslogIdentifier=bluetooth-audio-aplay
+Nice=-5
+KillMode=control-group
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

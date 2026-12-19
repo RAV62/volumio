@@ -1,0 +1,32 @@
+{
+  "name": "bluetooth-audio",
+  "version": "0.1.6",
+  "description": "Bluetooth A2DP input for Volumio and output from Volumio to wireless headphones",
+  "main": "index.js",
+  "category": "music_service",
+  "author": "RAV62",
+  "license": "MIT",
+  "repository": "https://github.com/RAV62/volumio",
+  "dependencies": {},
+  "volumio_info": {
+    "prettyName": "Bluetooth Audio",
+    "icon": "fa-bluetooth",
+    "plugin_type": "music_service",
+    "boot_priority": 60,
+    "architectures": [
+      "armhf",
+      "arm64",
+      "amd64"
+    ],
+    "os": [
+      "bookworm"
+    ],
+    "has_alsa_contribution": true,
+    "details": "Приём звука с телефона по Bluetooth (aptX HD и другие кодеки BlueALSA) и передача звука Volumio на Bluetooth-наушники или колонку. Явный режим приёма, метаданные и обложки в Volumio, плитка-источник и кнопка в Volumio Browser.",
+    "changelog": "0.1.6: кнопка скрывается без подключённых устройств; сообщения о недоступном переключении доставляются в приложение."
+  },
+  "engines": {
+    "node": ">=20",
+    "volumio": ">=4"
+  }
+}

@@ -84,6 +84,69 @@
         </LinearLayout>
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/quickActionsBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical|start"
+        android:layout_marginStart="14dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="invisible">
+
+        <ImageButton
+            android:id="@+id/voiceSearchButton"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:alpha="0.92"
+            android:background="@drawable/bg_floating_button"
+            android:contentDescription="@string/voice_search"
+            android:elevation="10dp"
+            android:padding="16dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_mic"
+            android:tint="@color/accent"
+            android:visibility="invisible" />
+
+        <LinearLayout
+            android:id="@+id/bluetoothInputContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="invisible">
+
+            <ImageButton
+                android:id="@+id/bluetoothInputButton"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:alpha="0.92"
+                android:background="@drawable/bg_floating_button"
+                android:contentDescription="@string/bluetooth_input_off"
+                android:elevation="10dp"
+                android:padding="16dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_bluetooth"
+                android:tint="@color/accent" />
+
+            <TextView
+                android:id="@+id/bluetoothInputLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="-8dp"
+                android:background="@drawable/bg_action_label"
+                android:gravity="center"
+                android:paddingStart="9dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="9dp"
+                android:paddingBottom="2dp"
+                android:text="@string/bluetooth_input_off"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+
     <ImageButton
         android:id="@+id/floatingMenuButton"
         android:layout_width="46dp"
@@ -96,22 +159,6 @@
         android:padding="11dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_settings"
-        android:tint="@color/accent"
-        android:visibility="gone" />
-
-    <ImageButton
-        android:id="@+id/voiceSearchButton"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
-        android:layout_gravity="center_vertical|start"
-        android:layout_margin="14dp"
-        android:alpha="0.92"
-        android:background="@drawable/bg_floating_button"
-        android:contentDescription="@string/voice_search"
-        android:elevation="10dp"
-        android:padding="16dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_mic"
         android:tint="@color/accent"
         android:visibility="gone" />
 </FrameLayout>

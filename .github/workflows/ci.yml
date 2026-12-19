@@ -28,8 +28,16 @@ jobs:
           node --check plugins/bookworm-catalog/index.js
           node --check plugins/boot-tuner/index.js
           node --check plugins/boot-tuner/lib/boot-tuner.js
+          node --check plugins/bluetooth-audio/index.js
+          node --check plugins/bluetooth-audio/lib/util.js
           node --check scripts/sync-plugin-update.js
           node --check scripts/install-release.js
+
+      - name: Проверить синтаксис Python и shell
+        run: |
+          python3 -m py_compile plugins/bluetooth-audio/bin/bt-audio-hub
+          sh -n plugins/bluetooth-audio/install.sh
+          sh -n plugins/bluetooth-audio/uninstall.sh
 
       - name: Запустить тесты
         run: node --test tests/*.test.js

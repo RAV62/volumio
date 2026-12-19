@@ -11,5 +11,7 @@
     <color name="icon">#C5CDE0</color>
     <color name="divider">#1FFFFFFF</color>
     <color name="danger">#FF5C7A</color>
+    <color name="status_active">#4CD98A</color>
+    <color name="status_waiting">#FFC857</color>
     <color name="icon_background">#FFFFFF</color>
 </resources>

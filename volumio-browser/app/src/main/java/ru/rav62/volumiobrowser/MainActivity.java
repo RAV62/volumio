@@ -19,6 +19,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.speech.RecognizerIntent;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
@@ -189,6 +190,23 @@ public class MainActivity extends Activity {
     private Button retryButton;
     private ImageButton floatingMenuButton;
     private ImageButton voiceSearchButton;
+    private View quickActionsBar;
+    private View bluetoothInputContainer;
+    private ImageButton bluetoothInputButton;
+    private TextView bluetoothInputLabel;
+    private boolean bluetoothInputAvailable;
+    private boolean bluetoothInputActive;
+    private boolean bluetoothInputArmed;
+    private boolean bluetoothInputStarting;
+    private boolean bluetoothInputStreamActive;
+    private boolean bluetoothOutputStreamActive;
+    private boolean bluetoothInputOutputActive;
+    private boolean bluetoothInputBusy;
+    private boolean bluetoothInputTargetConnected = true;
+    private String bluetoothInputLastTarget = "input";
+    private String bluetoothInputError = "";
+    private String bluetoothInputLastError = "";
+    private String bluetoothInputLastNotice = "";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable loadTimeout;
@@ -216,6 +234,10 @@ public class MainActivity extends Activity {
         retryButton = findViewById(R.id.retryButton);
         floatingMenuButton = findViewById(R.id.floatingMenuButton);
         voiceSearchButton = findViewById(R.id.voiceSearchButton);
+        quickActionsBar = findViewById(R.id.quickActionsBar);
+        bluetoothInputContainer = findViewById(R.id.bluetoothInputContainer);
+        bluetoothInputButton = findViewById(R.id.bluetoothInputButton);
+        bluetoothInputLabel = findViewById(R.id.bluetoothInputLabel);
 
         Button errorSettingsButton = findViewById(R.id.errorSettingsButton);
 
@@ -229,6 +251,11 @@ public class MainActivity extends Activity {
             showControlMenu();
         });
         voiceSearchButton.setOnClickListener(view -> startVoiceSearch());
+        bluetoothInputButton.setOnClickListener(view -> toggleBluetoothInput());
+        bluetoothInputButton.setOnLongClickListener(view -> {
+            switchBluetoothTarget();
+            return true;
+        });
         retryButton.setOnClickListener(view -> reloadPage());
         errorSettingsButton.setOnClickListener(view -> openSettings());
 
@@ -251,6 +278,9 @@ public class MainActivity extends Activity {
         String savedUrl = getSavedUrl();
         if (savedUrl.isEmpty()) {
             hideVoiceSearchButton();
+            if (bluetoothInputContainer != null) {
+                bluetoothInputContainer.setVisibility(View.INVISIBLE);
+            }
             if (errorPanel.getVisibility() != View.VISIBLE) {
                 showNoAddressError();
             }
@@ -276,6 +306,8 @@ public class MainActivity extends Activity {
         if (errorPanel.getVisibility() != View.VISIBLE) {
             applyUiScale();
         }
+        updateBluetoothButtonVisibility();
+        refreshBluetoothBridge();
     }
 
     @Override
@@ -361,6 +393,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         webView.addJavascriptInterface(new VoiceOverlayBridge(), "VolumioBrowser");
+        webView.addJavascriptInterface(new BluetoothBridge(), "VolumioBrowserBluetoothNative");
 
         webView.setBackgroundColor(getColor(R.color.background));
         webView.setOnTouchListener((view, event) -> {
@@ -391,6 +424,20 @@ public class MainActivity extends Activity {
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 hideError();
                 progressBar.setVisibility(View.VISIBLE);
+                bluetoothInputAvailable = false;
+                bluetoothInputActive = false;
+                bluetoothInputArmed = false;
+                bluetoothInputStarting = false;
+                bluetoothInputStreamActive = false;
+                bluetoothOutputStreamActive = false;
+                bluetoothInputOutputActive = false;
+                bluetoothInputBusy = false;
+                bluetoothInputTargetConnected = true;
+                bluetoothInputLastTarget = "input";
+                bluetoothInputLastNotice = "";
+                if (bluetoothInputContainer != null) {
+                    bluetoothInputContainer.setVisibility(View.INVISIBLE);
+                }
                 if (errorPanel.getVisibility() != View.VISIBLE) {
                     showFloatingButton();
                     showVoiceSearchButton();
@@ -411,6 +458,7 @@ public class MainActivity extends Activity {
                     injectVoiceQuery(query);
                 }
                 applyUiScale();
+                injectBluetoothBridge();
             }
 
             @Override
@@ -1089,6 +1137,9 @@ public class MainActivity extends Activity {
         cancelLoadTimeout();
         hideFloatingButtonImmediately();
         hideVoiceSearchButton();
+        if (quickActionsBar != null) {
+            quickActionsBar.setVisibility(View.INVISIBLE);
+        }
         pendingVoiceQuery = null;
         progressBar.setVisibility(View.GONE);
         errorTitle.setText(title);
@@ -1099,6 +1150,7 @@ public class MainActivity extends Activity {
 
     private void hideError() {
         errorPanel.setVisibility(View.GONE);
+        updateQuickActionsBarVisibility();
     }
 
     private void showFloatingButton() {
@@ -1141,14 +1193,42 @@ public class MainActivity extends Activity {
     }
 
     private void showVoiceSearchButton() {
-        if (voiceSearchButton != null && errorPanel.getVisibility() != View.VISIBLE) {
-            voiceSearchButton.setVisibility(View.VISIBLE);
+        if (voiceSearchButton != null) {
+            boolean visible = errorPanel.getVisibility() != View.VISIBLE
+                    && !bluetoothInputActive && !voiceOverlayOpen;
+            voiceSearchButton.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
         }
+        updateQuickActionsBarVisibility();
     }
 
     private void hideVoiceSearchButton() {
         if (voiceSearchButton != null) {
-            voiceSearchButton.setVisibility(View.GONE);
+            voiceSearchButton.setVisibility(View.INVISIBLE);
+        }
+        updateQuickActionsBarVisibility();
+    }
+
+    public final class BluetoothBridge {
+        @JavascriptInterface
+        public void onState(final String json) {
+            runOnUiThread(() -> applyBluetoothState(json));
+        }
+
+        @JavascriptInterface
+        public void onBusy(final boolean busy) {
+            runOnUiThread(() -> {
+                bluetoothInputBusy = busy;
+                updateBluetoothButtonUi();
+            });
+        }
+
+        @JavascriptInterface
+        public void onError(final String message) {
+            runOnUiThread(() -> {
+                if (message != null && !message.isEmpty()) {
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                }
+            });
         }
     }
 
@@ -1162,8 +1242,8 @@ public class MainActivity extends Activity {
                 } else {
                     showVoiceSearchButton();
                 }
-            });
-        }
+        });
+    }
 
         @JavascriptInterface
         public void onVoicePauseReady(final boolean wasPlaying) {
@@ -1181,4 +1261,221 @@ public class MainActivity extends Activity {
             });
         }
     }
+
+    private void injectBluetoothBridge() {
+        if (webView == null || webView.getUrl() == null) {
+            return;
+        }
+        String script = loadAsset("bluetooth_bridge.js");
+        if (script == null) {
+            return;
+        }
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void refreshBluetoothBridge() {
+        if (webView == null || errorPanel.getVisibility() == View.VISIBLE) {
+            return;
+        }
+        webView.evaluateJavascript(
+                "(function(){try{if(window.VolumioBrowserBluetooth"
+                        + "&&window.VolumioBrowserBluetooth.refresh){"
+                        + "window.VolumioBrowserBluetooth.refresh();}}catch(e){}})()",
+                null);
+    }
+
+    private void toggleBluetoothInput() {
+        if (bluetoothInputButton == null) {
+            return;
+        }
+        if (!bluetoothInputAvailable) {
+            Toast.makeText(this, R.string.bluetooth_input_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (bluetoothInputBusy || bluetoothInputStarting) {
+            return;
+        }
+        if (webView == null) {
+            return;
+        }
+        bluetoothInputBusy = true;
+        updateBluetoothButtonUi();
+        webView.evaluateJavascript(
+                "(function(){try{if(window.VolumioBrowserBluetooth){"
+                        + "window.VolumioBrowserBluetooth.toggle();}}catch(e){}})()",
+                null);
+    }
+
+    private void switchBluetoothTarget() {
+        if (bluetoothInputButton == null) {
+            return;
+        }
+        if (!bluetoothInputAvailable) {
+            Toast.makeText(this, R.string.bluetooth_input_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (bluetoothInputBusy || bluetoothInputStarting) {
+            return;
+        }
+        if (webView == null) {
+            return;
+        }
+        bluetoothInputButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        bluetoothInputBusy = true;
+        updateBluetoothButtonUi();
+        webView.evaluateJavascript(
+                "(function(){try{if(window.VolumioBrowserBluetooth"
+                        + "&&window.VolumioBrowserBluetooth.switchTarget){"
+                        + "window.VolumioBrowserBluetooth.switchTarget();}}catch(e){}})()",
+                null);
+    }
+
+    private void applyBluetoothState(String json) {
+        if (json == null) {
+            return;
+        }
+        try {
+            JSONObject root = new JSONObject(json);
+            if (!root.optBoolean("available", false)) {
+                bluetoothInputAvailable = false;
+                bluetoothInputActive = false;
+                bluetoothInputArmed = false;
+                bluetoothInputStarting = false;
+                bluetoothInputStreamActive = false;
+                bluetoothOutputStreamActive = false;
+                bluetoothInputOutputActive = false;
+                bluetoothInputBusy = false;
+                bluetoothInputTargetConnected = false;
+                bluetoothInputLastTarget = "input";
+                bluetoothInputError = "";
+                bluetoothInputLastNotice = "";
+                updateBluetoothButtonVisibility();
+                updateBluetoothButtonUi();
+                showVoiceSearchButton();
+                return;
+            }
+            bluetoothInputAvailable = true;
+            JSONObject input = root.optJSONObject("input");
+            if (input == null) input = new JSONObject();
+            JSONObject output = root.optJSONObject("output");
+            if (output == null) output = new JSONObject();
+            bluetoothInputActive = input.optBoolean("active", false);
+            bluetoothInputArmed = input.optBoolean("armed", false);
+            bluetoothInputStarting = input.optBoolean("starting", false);
+            bluetoothInputStreamActive = input.optBoolean("streamActive", false);
+            bluetoothInputOutputActive = output.optBoolean("active", false);
+            bluetoothOutputStreamActive = output.optBoolean("streamReady", false);
+            bluetoothInputTargetConnected = root.optBoolean(
+                    "targetConnected", root.optBoolean("targetPaired", true));
+            bluetoothInputLastTarget = root.optString("lastTarget", "input");
+            bluetoothInputBusy = false;
+            String inputError = input.optString("error", "");
+            String outputError = output.optString("error", "");
+            bluetoothInputError = !inputError.isEmpty() ? inputError : outputError;
+            if (!bluetoothInputError.isEmpty()
+                    && !bluetoothInputError.equals(bluetoothInputLastError)) {
+                bluetoothInputLastError = bluetoothInputError;
+                Toast.makeText(this, bluetoothInputError, Toast.LENGTH_LONG).show();
+            } else if (bluetoothInputError.isEmpty()) {
+                bluetoothInputLastError = "";
+            }
+            String notice = root.optString("notice", "");
+            if (!notice.isEmpty() && !notice.equals(bluetoothInputLastNotice)) {
+                bluetoothInputLastNotice = notice;
+                Toast.makeText(this, notice, Toast.LENGTH_SHORT).show();
+            } else if (notice.isEmpty()) {
+                bluetoothInputLastNotice = "";
+            }
+            updateBluetoothButtonVisibility();
+            updateBluetoothButtonUi();
+            if (bluetoothInputActive) {
+                hideVoiceSearchButton();
+            } else {
+                showVoiceSearchButton();
+            }
+        } catch (Exception ex) {
+            bluetoothInputAvailable = false;
+            bluetoothInputBusy = false;
+            updateBluetoothButtonVisibility();
+            updateBluetoothButtonUi();
+        }
+    }
+
+    private void updateBluetoothButtonVisibility() {
+        if (bluetoothInputContainer == null) {
+            return;
+        }
+        SharedPreferences preferences = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE);
+        boolean showInSettings = preferences.getBoolean(
+                SettingsActivity.KEY_SHOW_BLUETOOTH_BUTTON, true);
+        boolean visible = bluetoothInputAvailable && bluetoothInputTargetConnected && showInSettings
+                && errorPanel.getVisibility() != View.VISIBLE;
+        bluetoothInputContainer.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+        updateQuickActionsBarVisibility();
+    }
+
+    private void updateQuickActionsBarVisibility() {
+        if (quickActionsBar == null) {
+            return;
+        }
+        boolean voiceVisible = voiceSearchButton != null
+                && voiceSearchButton.getVisibility() == View.VISIBLE;
+        boolean bluetoothVisible = bluetoothInputContainer != null
+                && bluetoothInputContainer.getVisibility() == View.VISIBLE;
+        boolean visible = errorPanel.getVisibility() != View.VISIBLE
+                && (voiceVisible || bluetoothVisible);
+        quickActionsBar.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private void updateBluetoothButtonUi() {
+        if (bluetoothInputButton == null || bluetoothInputLabel == null) {
+            return;
+        }
+        boolean targetOutput = "output".equals(bluetoothInputLastTarget);
+        int labelRes;
+        int tintRes;
+        if (bluetoothInputBusy || bluetoothInputStarting) {
+            labelRes = R.string.bluetooth_input_busy;
+            tintRes = R.color.status_waiting;
+        } else if (targetOutput) {
+            if (bluetoothInputOutputActive) {
+                if (bluetoothOutputStreamActive) {
+                    labelRes = R.string.bluetooth_input_output;
+                    tintRes = R.color.status_active;
+                } else {
+                    labelRes = R.string.bluetooth_input_waiting;
+                    tintRes = R.color.status_waiting;
+                }
+            } else {
+                labelRes = R.string.bluetooth_input_output;
+                tintRes = R.color.accent;
+            }
+        } else if (bluetoothInputActive) {
+            if (bluetoothInputStreamActive) {
+                labelRes = R.string.bluetooth_input_active;
+                tintRes = R.color.status_active;
+            } else {
+                labelRes = R.string.bluetooth_input_waiting;
+                tintRes = R.color.status_waiting;
+            }
+        } else if (bluetoothInputArmed) {
+            labelRes = R.string.bluetooth_input_waiting;
+            tintRes = R.color.status_waiting;
+        } else if (bluetoothInputStreamActive) {
+            labelRes = R.string.bluetooth_input_ready;
+            tintRes = R.color.status_waiting;
+        } else {
+            labelRes = R.string.bluetooth_input_off;
+            tintRes = R.color.accent;
+        }
+        bluetoothInputLabel.setText(labelRes);
+        bluetoothInputButton.setContentDescription(getString(labelRes));
+        bluetoothInputButton.setImageResource(targetOutput
+                ? R.drawable.ic_headphones : R.drawable.ic_phone);
+        bluetoothInputButton.setImageTintList(ColorStateList.valueOf(getColor(tintRes)));
+        boolean disabled = bluetoothInputBusy || bluetoothInputStarting;
+        bluetoothInputButton.setEnabled(!disabled);
+        bluetoothInputButton.setAlpha(disabled ? 0.55f : 0.92f);
+    }
+
 }

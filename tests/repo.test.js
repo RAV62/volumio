@@ -21,7 +21,9 @@ test('JSON-файлы плагинов корректны', function () {
 		'plugins/sberzvuk/config.json',
 		'plugins/sberzvuk/UIConfig.json',
 		'plugins/bookworm-catalog/package.json',
-		'plugins/bookworm-catalog/config.json'
+		'plugins/bookworm-catalog/config.json',
+		'plugins/bluetooth-audio/package.json',
+		'plugins/bluetooth-audio/config.json'
 	].forEach(function (rel) {
 		assert.doesNotThrow(function () { readJson(rel); }, rel);
 	});
@@ -60,7 +62,8 @@ test('Копии plugin-update внутри плагинов синхрониз�
 	const source = path.join(root, 'plugins/plugin-update');
 	const copies = [
 		path.join(root, 'plugins/radio-for-me/plugin-update'),
-		path.join(root, 'plugins/sberzvuk/plugin-update')
+		path.join(root, 'plugins/sberzvuk/plugin-update'),
+		path.join(root, 'plugins/bluetooth-audio/plugin-update')
 	];
 	['index.js', 'update_guard.js', 'README.md'].forEach(function (name) {
 		const src = fs.readFileSync(path.join(source, name));

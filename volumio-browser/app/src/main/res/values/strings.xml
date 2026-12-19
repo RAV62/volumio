@@ -30,6 +30,7 @@
     <string name="button_gap_label">Расстояние между кнопками: %1$d px</string>
     <string name="mini_shift_label">Сдвиг мини-кнопок влево: %1$d%%</string>
     <string name="hide_audio_output_label">Скрыть правую нижнюю кнопку Volumio</string>
+    <string name="show_bluetooth_button_label">Показывать кнопку Bluetooth поверх Volumio</string>
     <string name="sizes_help">Плитки: 40–100%%, кнопки: 100–200%%, отступ: 0–32 px, сдвиг мини-кнопок: 0–40%%. Изменения применяются после сохранения.</string>
     <string name="settings_description">Введите адрес Raspberry Pi в локальной сети. Приложение откроет веб-интерфейс Volumio.</string>
     <string name="settings_note">Адрес сохраняется только на этом устройстве. Для работы нужна локальная сеть с Raspberry Pi.</string>
@@ -60,4 +61,13 @@
     <string name="voice_provider_label">ГОЛОСОВОЙ ПОИСК</string>
     <string name="voice_provider_system">Системное распознавание Android / Google / Huawei</string>
     <string name="voice_provider_speechkit">Yandex SpeechKit (по API-ключу)</string>
+    <string name="bluetooth_input_off">Телефон</string>
+    <string name="bluetooth_input_waiting">Ждём</string>
+    <string name="bluetooth_input_active">Играет</string>
+    <string name="bluetooth_input_ready">Телефон!</string>
+    <string name="bluetooth_input_output">Наушники</string>
+    <string name="bluetooth_input_busy">Переключение…</string>
+    <string name="bluetooth_input_error">Ошибка</string>
+    <string name="bluetooth_input_description">Приём звука с телефона по Bluetooth</string>
+    <string name="bluetooth_input_unavailable">Сервис Bluetooth Audio не отвечает. Установите или включите плагин.</string>
 </resources>

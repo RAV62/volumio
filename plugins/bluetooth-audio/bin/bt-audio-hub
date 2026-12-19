@@ -1,0 +1,1520 @@
+#!/usr/bin/env python3
+"""
+bt-audio-hub - controller for the Volumio Bluetooth Audio plugin.
+
+The daemon is deliberately one process for both directions:
+
+  * receive: phone A2DP source -> BlueALSA sink -> bluealsa-aplay -> Volumio DAC
+  * transmit: Volumio/MPD -> AAMPP -> BlueALSA source -> headphones
+
+Only one direction may own audio at a time. Receive mode is armed explicitly:
+Volumio keeps playing until a real A2DP sink stream is active; then the DAC is
+handed over. The daemon owns the BlueZ pairing agent and AVRCP metadata and
+never replaces BlueALSA or edits Volumio's ALSA/MPD configuration. The Node
+plugin owns the switchable AAMPP output contribution.
+
+MIT licensed. Parts of the receive state machine are based on
+https://github.com/rxr2/volumio-bluetooth-receiver (MIT).
+"""
+
+import asyncio
+import glob
+import json
+import logging
+import os
+import re
+import signal
+import sys
+import time
+import urllib.request
+import urllib.parse
+
+from dbus_fast import BusType, DBusError, Message, MessageType, Variant
+from dbus_fast.aio import MessageBus
+from dbus_fast.service import ServiceInterface, method
+
+# ---------------------------------------------------------------- config ----
+
+def _env(name, default):
+    return os.environ.get(name, default)
+
+
+def _default_settings():
+    return {
+        "inputKeepCurrentPlaying": True,
+        "inputResumeAfter": True,
+        "inputPreferredMac": "",
+        "inputIdleTimeoutSec": 30,
+        "inputCodecPreference": "aptX-HD,aptX,SBC",
+        "outputPreferredMac": "",
+        "outputCodec": "auto",
+        "outputCodecByDevice": {}
+    }
+
+
+def _read_json_file(path, fallback):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else fallback
+    except (OSError, ValueError):
+        return fallback
+
+
+APLAY_UNIT = _env("APLAY_UNIT", "bluetooth-audio-aplay.service")
+RELEASE_TIMEOUT_SEC = float(_env("RELEASE_TIMEOUT_SEC", "6"))
+VOLUMIO_API = _env("VOLUMIO_API", "http://127.0.0.1:3000/api/v1")
+VOLUMIO_CONFIG = _env(
+    "VOLUMIO_CONFIG",
+    "/data/configuration/audio_interface/alsa_controller/config.json")
+SETTINGS_FILE = _env(
+    "SETTINGS_FILE",
+    "/data/configuration/music_service/bluetooth-audio/config.json")
+RUN_DIR = _env("RUN_DIR", "/run/bluetooth-audio")
+STATE_FILE = os.path.join(RUN_DIR, "state.json")
+PAIRING_FILE = os.path.join(RUN_DIR, "pairing-until")
+HTTP_BIND = _env("HTTP_BIND", "127.0.0.1")
+HTTP_PORT = int(_env("HTTP_PORT", "8090"))
+
+DISCONNECT_RELEASE_SEC = 2.0
+ARM_CONNECT_TIMEOUT_SEC = 8.0
+SCAN_DEFAULT_SEC = 10.0
+
+
+def load_settings():
+    merged = _default_settings()
+    data = _read_json_file(SETTINGS_FILE, {})
+    for key, value in data.items():
+        if key in merged:
+            merged[key] = value
+    for key in ("inputKeepCurrentPlaying", "inputResumeAfter"):
+        merged[key] = bool(merged[key])
+    try:
+        merged["inputIdleTimeoutSec"] = max(5.0, min(600.0, float(merged["inputIdleTimeoutSec"])))
+    except (TypeError, ValueError):
+        merged["inputIdleTimeoutSec"] = 30.0
+    return merged
+
+A2DP_SINK_UUID = "0000110b-0000-1000-8000-00805f9b34fb"
+A2DP_SOURCE_UUID = "0000110a-0000-1000-8000-00805f9b34fb"
+AUDIO_UUIDS = {
+    "0000110a-0000-1000-8000-00805f9b34fb",  # Audio Source
+    "0000110b-0000-1000-8000-00805f9b34fb",  # Audio Sink
+    "0000110c-0000-1000-8000-00805f9b34fb",  # AVRCP Target
+    "0000110d-0000-1000-8000-00805f9b34fb",  # A2DP
+    "0000110e-0000-1000-8000-00805f9b34fb",  # AVRCP Controller
+    "0000110f-0000-1000-8000-00805f9b34fb",  # AVRCP
+}
+AGENT_PATH = "/local/bluetooth_audio_agent"
+
+log = logging.getLogger("bt-audio-switch")
+
+# --------------------------------------------------------------- helpers ----
+
+def pairing_open():
+    try:
+        with open(PAIRING_FILE) as f:
+            return time.time() < float(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return False
+
+
+DSP_FIFO = _env("DSP_FIFO", "/tmp/fusiondspfifo")
+DSP_READERS = ("camilladsp",)
+
+
+def dsp_active():
+    """FusionDsp (CamillaDSP) sits in Volumio's output chain: it keeps the DAC open all
+    the time and the sources write into its FIFO instead."""
+    try:
+        return os.path.exists(DSP_FIFO) and "volumioDsp" in open("/etc/asound.conf").read()
+    except OSError:
+        return False
+
+
+def fifo_writers():
+    """PIDs (other than the DSP itself) that have the DSP FIFO open."""
+    pids = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/comm") as f:
+                if f.read().strip() in DSP_READERS:
+                    continue
+            for fd in os.listdir(f"/proc/{pid}/fd"):
+                if os.readlink(f"/proc/{pid}/fd/{fd}") == DSP_FIFO:
+                    pids.append(int(pid))
+                    break
+        except OSError:
+            continue
+    return pids
+
+
+def volumioconfig_value(data, key, default=None):
+    value = data.get(key, default) if isinstance(data, dict) else default
+    if isinstance(value, dict):
+        value = value.get("value", default)
+    return value
+
+
+def current_audio_card():
+    data = _read_json_file(VOLUMIO_CONFIG, {})
+    return str(volumioconfig_value(data, "outputdevicecardname", "") or "")
+
+
+def pcm_closed():
+    """True when Volumio/MPD no longer holds a playback PCM.
+
+    FusionDsp keeps the physical DAC open and receives audio through a FIFO.
+    In that case a writer into the DSP FIFO is what must disappear.
+    """
+    if dsp_active():
+        return not fifo_writers()
+    card = current_audio_card()
+    if not card:
+        return True
+    paths = glob.glob(f"/proc/asound/{card}/pcm*p/sub*/status")
+    if not paths:
+        return True
+    for path in paths:
+        try:
+            with open(path) as f:
+                if f.readline().strip() != "closed":
+                    return False
+        except OSError:
+            continue
+    return True
+
+
+async def wait_pcm_closed(timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if pcm_closed():
+            return True
+        await asyncio.sleep(0.2)
+    return pcm_closed()
+
+
+async def run(*cmd, timeout=30):
+    proc = await asyncio.create_subprocess_exec(
+        *cmd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT)
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return -1, f"timeout after {timeout} s: {' '.join(cmd)}"
+    return proc.returncode, out.decode(errors="replace").strip()
+
+
+def _last_int(text):
+    try:
+        return int(text.strip().split()[-1])
+    except (ValueError, IndexError):
+        return None
+
+
+def _http_get(url):
+    with urllib.request.urlopen(url, timeout=5) as r:
+        return r.read().decode()
+
+
+async def volumio(cmd_path):
+    try:
+        return await asyncio.to_thread(_http_get, f"{VOLUMIO_API}/{cmd_path}")
+    except Exception as e:  # Volumio may not be up yet (boot) - not fatal
+        log.warning("Volumio API %s failed: %s", cmd_path, e)
+        return None
+
+
+def sbc_rate(config_bytes):
+    try:
+        b = bytes(config_bytes)[0] & 0xF0
+        return {0x80: 16000, 0x40: 32000, 0x20: 44100, 0x10: 48000}.get(b)
+    except Exception:
+        return None
+
+
+def sbc_info(config_bytes):
+    """Decode the negotiated SBC configuration -> rate, mode, max bitpool, bitrate (kbit/s)."""
+    try:
+        c = bytes(config_bytes)
+        rate = {0x80: 16000, 0x40: 32000, 0x20: 44100, 0x10: 48000}[c[0] & 0xF0]
+        mode = {0x08: "Mono", 0x04: "Dual", 0x02: "Stereo", 0x01: "JointStereo"}[c[0] & 0x0F]
+        blocks = {0x80: 4, 0x40: 8, 0x20: 12, 0x10: 16}[c[1] & 0xF0]
+        subbands = {0x08: 4, 0x04: 8}[c[1] & 0x0C]
+        bitpool = c[3]
+        ch = 1 if mode == "Mono" else 2
+        if mode in ("Mono", "Dual"):
+            data = -(-(blocks * ch * bitpool) // 8)
+        else:
+            data = -(-((subbands if mode == "JointStereo" else 0) + blocks * bitpool) // 8)
+        frame = 4 + (4 * subbands * ch) // 8 + data
+        return {"rate": rate, "mode": mode, "bitpool": bitpool,
+                "kbps": round(8 * frame * rate / (subbands * blocks) / 1000)}
+    except Exception:
+        return {}
+
+
+def codec_kbps(codec, rate, sbc=None):
+    if codec == "SBC" and sbc:
+        return sbc.get("kbps")
+    if codec == "aptX" and rate:
+        return round(rate * 16 * 2 / 4 / 1000)     # 4:1 ADPCM, 16 bit
+    if codec == "aptX-HD" and rate:
+        return round(rate * 24 * 2 / 4 / 1000)     # 4:1 ADPCM, 24 bit
+    return None
+
+
+CODECS = {0: "SBC", 1: "MP3", 2: "AAC", 4: "ATRAC", 0xFF: "vendor(aptX/aptX-HD/LDAC/...)"}
+
+# ----------------------------------------------------------------- agent ----
+
+class Agent(ServiceInterface):
+    """BlueZ Agent1: trusted devices only, new ones only in the pairing window."""
+
+    def __init__(self, sw):
+        super().__init__("org.bluez.Agent1")
+        self.sw = sw
+
+    def _check_pairing(self, device, what):
+        if pairing_open():
+            log.info("%s accepted for %s (pairing window open)", what, self.sw.dev_label(device))
+            self.sw.pending_trust.add(device)
+            return
+        log.warning("%s REJECTED for %s (pairing window closed; run: bt-audio pair)",
+                    what, self.sw.dev_label(device))
+        raise DBusError("org.bluez.Error.Rejected", "pairing window closed")
+
+    @method()
+    def Release(self):
+        log.info("agent released by BlueZ")
+
+    @method()
+    def RequestPinCode(self, device: "o") -> "s":
+        self._check_pairing(device, "RequestPinCode")
+        return "0000"
+
+    @method()
+    def RequestPasskey(self, device: "o") -> "u":
+        self._check_pairing(device, "RequestPasskey")
+        return 0
+
+    @method()
+    def DisplayPasskey(self, device: "o", passkey: "u", entered: "q"):
+        pass
+
+    @method()
+    def DisplayPinCode(self, device: "o", pincode: "s"):
+        pass
+
+    @method()
+    def RequestConfirmation(self, device: "o", passkey: "u"):
+        self._check_pairing(device, f"RequestConfirmation({passkey:06d})")
+
+    @method()
+    def RequestAuthorization(self, device: "o"):
+        self._check_pairing(device, "RequestAuthorization")
+
+    @method()
+    def AuthorizeService(self, device: "o", uuid: "s"):
+        uuid = uuid.lower()
+        trusted = self.sw.devices.get(device, {}).get("Trusted", False)
+        if uuid in AUDIO_UUIDS and (trusted or pairing_open()):
+            log.info("AuthorizeService %s for %s", uuid[:8], self.sw.dev_label(device))
+            return
+        hint = ""
+        if self.sw.devices.get(device, {}).get("Paired"):
+            addr = self.sw.devices[device].get("Address", "<MAC>")
+            hint = f" - paired but not trusted: run 'bt-audio pair' and pair again, or 'sudo bluetoothctl trust {addr}'"
+        log.warning("AuthorizeService %s REJECTED for %s%s", uuid[:8], self.sw.dev_label(device), hint)
+        raise DBusError("org.bluez.Error.Rejected", "not allowed")
+
+    @method()
+    def Cancel(self):
+        log.info("pairing cancelled")
+
+# ---------------------------------------------------------------- switch ----
+
+class Switch:
+    def __init__(self, bus):
+        self.bus = bus
+        self.transports = {}   # path -> props (A2DP sink and source transports)
+        self.devices = {}      # path -> Device1 props
+        self.adapters = {}     # path -> Adapter1 props
+        self.players = {}      # path -> MediaPlayer1 props (AVRCP metadata from phones)
+        self.ba_pcm = {}       # BlueALSA PCM of the streaming device: Codec, Sampling, Format, Delay
+        self.codec_checked = set()   # devices whose codec was already optimised on this connection
+        self.pending_trust = set()
+        self.input_armed = False
+        self.input_active = False
+        self.input_starting = False
+        self.input_error = ""
+        self.input_device = None
+        self.was_playing = False
+        self.volumio_stopped = False
+        self.output_active = False
+        self.output_device = None
+        self.output_pcm = ""
+        self.output_codec = ""
+        self.output_error = ""
+        self.pairing_until = 0
+        self.scanning = False
+        self.scan_task = None
+        self.arm_task = None
+        self.last_input_mac = ""
+        self.lock = asyncio.Lock()
+        self.release_task = None
+        self.retry_task = None
+        self.listeners = set()   # asyncio.Queue per /api/events client
+
+    # ---- bookkeeping ------------------------------------------------------
+    def dev_label(self, path):
+        d = self.devices.get(path, {})
+        return f"{d.get('Name', d.get('Alias', '?'))} [{d.get('Address', path)}]"
+
+    def _update(self, path, iface, props):
+        if iface == "org.bluez.MediaTransport1":
+            t = self.transports.get(path, {})
+            t.update(props)
+            if t.get("UUID", "").lower() in (A2DP_SINK_UUID, A2DP_SOURCE_UUID):
+                self.transports[path] = t
+        elif iface == "org.bluez.Device1":
+            self.devices.setdefault(path, {}).update(props)
+        elif iface == "org.bluez.Adapter1":
+            self.adapters.setdefault(path, {}).update(props)
+        elif iface == "org.bluez.MediaPlayer1":
+            self.players.setdefault(path, {}).update(props)
+
+    def player_of(self, dev):
+        for p, pl in self.players.items():
+            if pl.get("Device") == dev or (dev and p.startswith(dev + "/")):
+                return p, pl
+        return None, {}
+
+    def device_by_mac(self, mac):
+        mac = str(mac or "").upper()
+        for path, dev in self.devices.items():
+            if str(dev.get("Address", "")).upper() == mac:
+                return path, dev
+        return None, {}
+
+    def transports_for(self, device_path, uuid=None):
+        out = []
+        for _, transport in self.transports.items():
+            if device_path and transport.get("Device") != device_path:
+                continue
+            if uuid and str(transport.get("UUID", "")).lower() != uuid:
+                continue
+            out.append(transport)
+        return out
+
+    def sink_transports(self):
+        return self.transports_for(None, A2DP_SINK_UUID)
+
+    def active_sink_transports(self):
+        return [t for t in self.sink_transports() if t.get("State") == "active"]
+
+    def source_transports(self):
+        return self.transports_for(None, A2DP_SOURCE_UUID)
+
+    def active_source_transports(self):
+        return [t for t in self.source_transports() if t.get("State") == "active"]
+
+    def device_public(self, path):
+        dev = self.devices.get(path, {})
+        if not dev:
+            return None
+        icon = str(dev.get("Icon", "") or "")
+        uuids = [str(u).lower() for u in (dev.get("UUIDs") or [])]
+        if icon.startswith("phone"):
+            kind = "phone"
+        elif icon.startswith("computer"):
+            kind = "computer"
+        elif icon.startswith("audio-headset") or icon.startswith("audio-headphones"):
+            kind = "headphones"
+        elif icon.startswith("audio-speakers") or icon.startswith("audio-card"):
+            kind = "speaker"
+        elif A2DP_SOURCE_UUID in uuids:
+            kind = "phone"
+        elif A2DP_SINK_UUID in uuids:
+            kind = "headphones"
+        else:
+            kind = "other"
+        return {
+            "name": dev.get("Name") or dev.get("Alias") or dev.get("Address") or "?",
+            "alias": dev.get("Alias") or "",
+            "address": str(dev.get("Address") or "").upper(),
+            "icon": icon,
+            "kind": kind,
+            "paired": bool(dev.get("Paired")),
+            "trusted": bool(dev.get("Trusted")),
+            "connected": bool(dev.get("Connected")),
+            "audioSource": A2DP_SOURCE_UUID in uuids,
+            "audioSink": A2DP_SINK_UUID in uuids,
+            "rssi": dev.get("RSSI")
+        }
+
+    def choose_input_device(self, settings):
+        active = self.active_sink_transports()
+        if active:
+            return active[0].get("Device")
+        if self.input_device:
+            return self.input_device
+        preferred = str(settings.get("inputPreferredMac") or "").upper()
+        if preferred:
+            path, _ = self.device_by_mac(preferred)
+            if path:
+                return path
+        last = str(self.last_input_mac or "").upper()
+        if last:
+            path, _ = self.device_by_mac(last)
+            if path:
+                return path
+        candidates = []
+        for path, dev in self.devices.items():
+            if not dev.get("Paired") or not dev.get("Trusted"):
+                continue
+            if A2DP_SOURCE_UUID not in [str(u).lower() for u in (dev.get("UUIDs") or [])]:
+                continue
+            candidates.append((1 if dev.get("Connected") else 0, path))
+        candidates.sort(reverse=True)
+        return candidates[0][1] if candidates else None
+
+    @staticmethod
+    def _plain(props):
+        return {k: (v.value if isinstance(v, Variant) else v) for k, v in props.items()}
+
+    def snapshot(self):
+        settings = load_settings()
+        now = time.time()
+        until = self.pairing_until if self.pairing_until > now else 0
+        device_path = self.choose_input_device(settings)
+        dev = self.device_public(device_path) if device_path else None
+        stream_active = bool(self.active_sink_transports())
+        if device_path:
+            stream_active = any(t.get("Device") == device_path for t in self.active_sink_transports())
+
+        if self.input_active:
+            state = "active" if stream_active else "waiting"
+        elif self.input_armed:
+            state = "starting" if self.input_starting else "waiting"
+        else:
+            state = "off"
+
+        if self.input_active:
+            mode = "bt-input"
+        elif self.output_active:
+            mode = "bt-output"
+        else:
+            mode = "volumio"
+
+        _, pl = self.player_of(device_path) if device_path else (None, {})
+        track = pl.get("Track") or {}
+        track = {k: (v.value if isinstance(v, Variant) else v) for k, v in track.items()}
+        player = None
+        if pl:
+            player = {
+                "status": pl.get("Status"),
+                "position": pl.get("Position"),
+                "title": track.get("Title"),
+                "artist": track.get("Artist"),
+                "album": track.get("Album"),
+                "duration": track.get("Duration")
+            }
+
+        sink_transport = None
+        if device_path:
+            sink_transport = next(
+                (t for t in self.sink_transports() if t.get("Device") == device_path), None)
+        codec = self.ba_pcm.get("Codec") or ""
+        rate = self.ba_pcm.get("Sampling")
+        bits = (self.ba_pcm.get("Format", 0) & 0xFF) or None
+        sbc = sbc_info(sink_transport.get("Configuration", b"")) \
+            if sink_transport and sink_transport.get("Codec") == 0 else {}
+
+        output_dev = self.device_public(self.output_device) if self.output_device else None
+        output_source_active = bool(self.active_source_transports())
+        devices = []
+        for path in self.devices:
+            item = self.device_public(path)
+            if item:
+                devices.append(item)
+        devices.sort(key=lambda d: (
+            0 if d["connected"] else 1,
+            0 if d["paired"] else 1,
+            (d["name"] or "").lower()))
+
+        return {
+            "now": int(now),
+            "mode": mode,
+            "adapter_name": next(iter(self.adapters.values()), {}).get("Alias")
+                            or next(iter(self.adapters.values()), {}).get("Name") or "Volumio",
+            "pairingOpen": until > 0,
+            "pairingUntil": int(until) if until else None,
+            "scanning": self.scanning,
+            "input": {
+                "state": state,
+                "armed": bool(self.input_armed),
+                "active": bool(self.input_active),
+                "starting": bool(self.input_starting),
+                "streamActive": stream_active,
+                "error": self.input_error,
+                "device": dev,
+                "codec": codec,
+                "bits": bits,
+                "rate": rate,
+                "kbps": codec_kbps(codec, rate, sbc) if codec else None,
+                "sbc": sbc or None,
+                "player": player,
+                "keepCurrentPlaying": bool(settings["inputKeepCurrentPlaying"]),
+                "resumeAfter": bool(settings["inputResumeAfter"]),
+                "idleTimeoutSec": settings["inputIdleTimeoutSec"]
+            },
+            "output": {
+                "active": bool(self.output_active),
+                "streamReady": bool(output_source_active),
+                "codec": self.output_codec if hasattr(self, "output_codec") else "",
+                "error": self.output_error,
+                "device": output_dev,
+                "pcm": self.output_pcm
+            },
+            "devices": devices
+        }
+
+    def publish(self):
+        snap = self.snapshot()
+        try:
+            with open(STATE_FILE + ".tmp", "w") as f:
+                json.dump(snap, f, indent=1)
+            os.replace(STATE_FILE + ".tmp", STATE_FILE)
+        except OSError as e:
+            log.warning("cannot write state: %s", e)
+        for q in list(self.listeners):
+            if q.qsize() < 20:
+                q.put_nowait(snap)
+
+    # ---- D-Bus plumbing -----------------------------------------------------
+    async def call(self, dest, path, iface, member, sig="", body=None):
+        reply = await self.bus.call(Message(destination=dest, path=path, interface=iface,
+                                            member=member, signature=sig, body=body or []))
+        if reply.message_type == MessageType.ERROR:
+            raise DBusError(reply.error_name, str(reply.body[0] if reply.body else ""))
+        return reply.body
+
+    async def setup(self):
+        for rule in (
+            "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.Properties',"
+            "member='PropertiesChanged',path_namespace='/org/bluez'",
+            "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager'",
+            "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'",
+        ):
+            await self.call("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                            "org.freedesktop.DBus", "AddMatch", "s", [rule])
+        self.bus.add_message_handler(self.on_message)
+
+        (objs,) = await self.call("org.bluez", "/", "org.freedesktop.DBus.ObjectManager",
+                                  "GetManagedObjects")
+        for path, ifaces in objs.items():
+            for iface, props in ifaces.items():
+                self._update(path, iface, self._plain(props))
+        self.pairing_until = 0
+        try:
+            os.remove(PAIRING_FILE)
+        except OSError:
+            pass
+
+        self.bus.export(AGENT_PATH, Agent(self))
+        await self.call("org.bluez", "/org/bluez", "org.bluez.AgentManager1",
+                        "RegisterAgent", "os", [AGENT_PATH, "NoInputNoOutput"])
+        await self.call("org.bluez", "/org/bluez", "org.bluez.AgentManager1",
+                        "RequestDefaultAgent", "o", [AGENT_PATH])
+        log.info("pairing agent registered (NoInputNoOutput, trusted devices only)")
+
+        for p, d in self.devices.items():
+            if d.get("Trusted"):
+                log.info("trusted device: %s connected=%s", self.dev_label(p),
+                         d.get("Connected"))
+
+        # Never inherit an old playback route. A stale aplay service would keep
+        # the DAC and make Volumio look broken after a reboot or upgrade.
+        rc, out = await run("systemctl", "is-active", APLAY_UNIT)
+        if out == "active":
+            log.info("stale %s found at start - stopping it", APLAY_UNIT)
+            await run("systemctl", "stop", APLAY_UNIT)
+        self.input_armed = False
+        self.input_active = False
+        self.input_starting = False
+        self.input_error = ""
+        self.publish()
+
+    async def try_connect(self, path):
+        for _ in range(20):   # right after a bluetoothd (re)start the adapter is still powering up
+            if any(a.get("Powered") for a in self.adapters.values()):
+                break
+            await asyncio.sleep(1)
+        try:
+            await asyncio.wait_for(self.call("org.bluez", path, "org.bluez.Device1", "Connect"), 30)
+            log.info("reconnected to %s", self.dev_label(path))
+            return True
+        except Exception as e:
+            log.info("reconnect to %s not possible now (%s)",
+                     self.dev_label(path), getattr(e, "text", e))
+            return False
+
+    def on_message(self, msg):
+        if msg.message_type != MessageType.SIGNAL:
+            return
+        m = msg.member
+        if m == "NameOwnerChanged" and msg.body[0] == "org.bluez" and not msg.body[2]:
+            log.error("bluetoothd disappeared - exiting so systemd restarts us cleanly")
+            asyncio.get_running_loop().call_soon(os.kill, os.getpid(), signal.SIGTERM)
+            return
+        if m == "PropertiesChanged":
+            iface, changed = msg.body[0], self._plain(msg.body[1])
+            if iface == "org.bluez.MediaPlayer1":
+                self._update(msg.path, iface, changed)
+                self.publish()
+                return
+            if iface not in ("org.bluez.MediaTransport1", "org.bluez.Device1"):
+                return
+            self._update(msg.path, iface, changed)
+            if iface == "org.bluez.Device1":
+                if "Connected" in changed:
+                    log.info("device %s %s", self.dev_label(msg.path),
+                             "connected" if changed["Connected"] else "disconnected")
+                    if not changed["Connected"]:
+                        self.codec_checked.discard(msg.path)
+                # "Just Works" pairing (e.g. TVs) completes without asking the agent, so also
+                # trust anything that pairs while the pairing window is open
+                if changed.get("Paired") and (msg.path in self.pending_trust or pairing_open()):
+                    asyncio.create_task(self.trust(msg.path))
+                self.publish()
+                if "Connected" in changed:
+                    asyncio.create_task(self.reconcile())
+                return
+            if msg.path in self.transports and "State" in changed:
+                direction = "sink" if self.transports[msg.path].get("UUID", "").lower() == A2DP_SINK_UUID else "source"
+                log.info("A2DP %s transport %s -> %s", direction,
+                         self.dev_label(self.transports[msg.path].get("Device")),
+                         changed["State"])
+            asyncio.create_task(self.reconcile())
+        elif m == "InterfacesAdded":
+            path, ifaces = msg.body
+            for iface, props in ifaces.items():
+                self._update(path, iface, self._plain(props))
+            if path in self.transports:
+                dev = self.transports[path].get("Device")
+                direction = "sink" if self.transports[path].get("UUID", "").lower() == A2DP_SINK_UUID else "source"
+                log.info("A2DP %s transport added for %s (state %s)", direction,
+                         self.dev_label(dev), self.transports[path].get("State"))
+                if dev and dev not in self.codec_checked:
+                    self.codec_checked.add(dev)
+                    if direction == "sink":
+                        asyncio.create_task(self.ensure_best_codec(dev, "sink"))
+                    elif self.output_active:
+                        asyncio.create_task(self.ensure_best_codec(dev, "source"))
+                asyncio.create_task(self.reconcile())
+        elif m == "InterfacesRemoved":
+            path, ifaces = msg.body
+            if "org.bluez.MediaTransport1" in ifaces and path in self.transports:
+                log.info("A2DP transport removed (%s)", self.dev_label(self.transports[path].get("Device")))
+                del self.transports[path]
+                asyncio.create_task(self.reconcile())
+            if "org.bluez.Device1" in ifaces:
+                self.devices.pop(path, None)
+            if "org.bluez.MediaPlayer1" in ifaces:
+                self.players.pop(path, None)
+
+    async def trust(self, path):
+        self.pending_trust.discard(path)
+        try:
+            await self.call("org.bluez", path, "org.freedesktop.DBus.Properties", "Set", "ssv",
+                            ["org.bluez.Device1", "Trusted", Variant("b", True)])
+            self.devices.setdefault(path, {})["Trusted"] = True
+            log.info("paired and TRUSTED: %s", self.dev_label(path))
+            self.publish()
+        except DBusError as e:
+            log.error("cannot trust %s: %s", self.dev_label(path), e)
+
+    # ---- state machine ----------------------------------------------------
+    async def reconcile(self):
+        async with self.lock:
+            settings = load_settings()
+            active = self.active_sink_transports()
+            if self.output_active:
+                self.publish()
+                return
+            if active:
+                self._cancel("release_task")
+                if self.input_armed:
+                    device = active[0].get("Device")
+                    self.input_starting = False
+                    self.input_error = ""
+                    if not self.input_active:
+                        await self.enter_bt(device)
+                    else:
+                        self.input_device = device
+                        await self.read_bluealsa_pcm()
+            elif self.input_active and not self.release_task:
+                delay = settings["inputIdleTimeoutSec"] if self.sink_transports() \
+                    else DISCONNECT_RELEASE_SEC
+                log.info("no active A2DP input - releasing DAC in %.0f s", delay)
+                self.release_task = asyncio.create_task(self._release_later(delay))
+            self.publish()
+
+    def _cancel(self, name):
+        t = getattr(self, name)
+        if t and t is not asyncio.current_task():
+            t.cancel()
+        setattr(self, name, None)
+
+    async def _release_later(self, delay):
+        try:
+            await asyncio.sleep(delay)
+        except asyncio.CancelledError:
+            return
+        async with self.lock:
+            self.release_task = None
+            if self.input_active and not self.output_active \
+                    and not self.active_sink_transports():
+                await self.leave_bt(disarm=True, resume=None)
+
+    async def _retry_later(self):
+        await asyncio.sleep(3)
+        self.retry_task = None
+        async with self.lock:
+            settings = load_settings()
+            if not self.input_armed or self.input_active or self.output_active:
+                return
+            active = self.active_sink_transports()
+            if active:
+                await self.enter_bt(active[0].get("Device"))
+            elif not settings["inputKeepCurrentPlaying"]:
+                await self.enter_bt(None)
+
+    async def enter_bt(self, device_path=None):
+        if self.output_active or self.input_active:
+            if self.input_active and device_path:
+                self.input_device = device_path
+            return self.input_active
+        settings = load_settings()
+        if not self.input_armed:
+            return False
+        log.info(">>> taking DAC for Bluetooth input%s",
+                 f" ({self.dev_label(device_path)})" if device_path else "")
+
+        st = await volumio("getState")
+        try:
+            self.was_playing = json.loads(st).get("status") == "play" if st else False
+        except ValueError:
+            self.was_playing = False
+        self.volumio_stopped = False
+        if self.was_playing:
+            await volumio("commands/?cmd=stop")
+            self.volumio_stopped = True
+        if not await wait_pcm_closed(RELEASE_TIMEOUT_SEC):
+            log.warning("DAC still open after Volumio stop - trying 'mpc stop'")
+            await run("mpc", "-q", "stop")
+            if not await wait_pcm_closed(3):
+                log.error("DAC is still held by another program - will retry in 5 s")
+                self.input_error = "DAC занят другим процессом"
+                self.input_starting = False
+                if not self.retry_task and self.input_armed:
+                    self.retry_task = asyncio.create_task(self._retry_later())
+                self.publish()
+                return False
+        rc, out = await run("systemctl", "start", APLAY_UNIT)
+        if rc != 0:
+            log.error("cannot start %s: %s", APLAY_UNIT, out)
+            self.input_error = "Не удалось запустить bluealsa-aplay"
+            if self.volumio_stopped and self.was_playing:
+                await volumio("commands/?cmd=play")
+            self.was_playing = False
+            self.volumio_stopped = False
+            self.input_armed = False
+            self.publish()
+            return False
+
+        self.input_active = True
+        self.input_starting = False
+        self.input_device = device_path
+        self.input_error = ""
+        self.ba_pcm = {}
+        if device_path:
+            self.last_input_mac = str(self.devices.get(device_path, {}).get("Address") or "").upper()
+        asyncio.create_task(self.log_bluealsa_pcm())
+        if not self.active_sink_transports():
+            # inputKeepCurrentPlaying=false starts aplay before the phone sends
+            # audio. Keep the DAC reservation for a bounded time.
+            self.release_task = asyncio.create_task(
+                self._release_later(settings["inputIdleTimeoutSec"]))
+        self.publish()
+        log.info("bluealsa-aplay started - Bluetooth input owns the DAC")
+        return True
+
+    async def leave_bt(self, disarm=True, resume=None):
+        settings = load_settings()
+        log.info("<<< releasing Bluetooth input, returning the DAC to Volumio")
+        self._cancel("release_task")
+        self._cancel("retry_task")
+        if self.release_task and self.release_task is not asyncio.current_task():
+            self.release_task.cancel()
+        self.release_task = None
+        await run("systemctl", "stop", APLAY_UNIT)
+        if not await wait_pcm_closed(RELEASE_TIMEOUT_SEC):
+            log.error("DAC not released after stopping %s", APLAY_UNIT)
+        self.input_active = False
+        self.input_starting = False
+        self.input_device = None
+        self.ba_pcm = {}
+        if disarm:
+            self.input_armed = False
+            self.input_error = ""
+        resume_allowed = settings["inputResumeAfter"] if resume is None else bool(resume)
+        should_resume = bool(resume_allowed and self.was_playing)
+        self.publish()
+        if should_resume:
+            # Let the Volumio plugin leave volatile mode before playing. A play
+            # request while still volatile is treated as a user takeover.
+            await asyncio.sleep(0.8)
+            if not self.input_active and not self.output_active:
+                log.info("resuming Volumio playback")
+                await volumio("commands/?cmd=play")
+        self.was_playing = False
+        self.volumio_stopped = False
+        log.info("DAC is back with Volumio/MPD")
+
+    def _pcm_path(self, dev, direction):
+        suffix = "/a2dpsnk/source" if direction == "sink" else "/a2dpsrc/sink"
+        return dev.replace("/org/bluez", "/org/bluealsa", 1) + suffix
+
+    def _codec_priority(self, dev, direction, explicit=None):
+        settings = load_settings()
+        if direction == "sink":
+            raw = settings.get("inputCodecPreference") or "aptX-HD,aptX,SBC"
+            return [c.strip() for c in raw.split(",") if c.strip()], False
+        if explicit:
+            return [explicit], True
+        mac = str(self.devices.get(dev, {}).get("Address") or "").upper()
+        per_device = settings.get("outputCodecByDevice") or {}
+        chosen = per_device.get(mac) or settings.get("outputCodec") or "auto"
+        if str(chosen).lower() == "auto":
+            return ["LDAC", "aptX-HD", "aptX", "SBC"], False
+        return [str(chosen)], True
+
+    async def ensure_best_codec(self, dev, direction="sink", explicit=None):
+        await asyncio.sleep(1.2)   # let BlueALSA finish setting up the PCM
+        path = self._pcm_path(dev, direction)
+        priority, strict = self._codec_priority(dev, direction, explicit)
+        try:
+            (codecs,) = await self.call("org.bluealsa", path, "org.bluealsa.PCM1", "GetCodecs")
+            (cur,) = await self.call("org.bluealsa", path, "org.freedesktop.DBus.Properties", "Get",
+                                     "ss", ["org.bluealsa.PCM1", "Codec"])
+            cur = cur.value if isinstance(cur, Variant) else cur
+            codecs = list(codecs or [])
+            best = None
+            if strict:
+                if priority[0] in codecs:
+                    best = priority[0]
+                else:
+                    self.input_error = f"Кодек {priority[0]} недоступен"
+                    if direction == "source":
+                        self.output_error = f"Кодек {priority[0]} недоступен"
+                    log.warning("requested codec %s is not available for %s (available: %s)",
+                                priority[0], self.dev_label(dev), ", ".join(codecs))
+            else:
+                best = next((c for c in priority if c in codecs), None)
+            rank = {c: i for i, c in enumerate(priority)}
+            if best and best != cur and rank.get(best, 99) < rank.get(cur, 99):
+                log.info("codec %s -> %s for %s (available: %s)", cur, best,
+                         self.dev_label(dev), ", ".join(codecs))
+                await self.call("org.bluealsa", path, "org.bluealsa.PCM1", "SelectCodec",
+                                "sa{sv}", [best, {}])
+                cur = best
+            else:
+                log.info("codec %s kept for %s (available: %s)", cur, self.dev_label(dev),
+                         ", ".join(codecs))
+            if direction == "source":
+                self.output_codec = str(cur or best or "")
+            self.publish()
+            return str(cur or best or "")
+        except Exception as e:
+            log.info("codec selection skipped for %s: %s", self.dev_label(dev), e)
+            if direction == "source":
+                self.output_error = "Не удалось выбрать кодек Bluetooth"
+            return ""
+
+    async def read_bluealsa_pcm(self):
+        device = self.input_device or self.choose_input_device(load_settings())
+        if not device:
+            return
+        path = self._pcm_path(device, "sink")
+        try:
+            (props,) = await self.call("org.bluealsa", path, "org.freedesktop.DBus.Properties",
+                                       "GetAll", "s", ["org.bluealsa.PCM1"])
+            pcm = self._plain(props)
+            pcm = {k: pcm.get(k) for k in ("Codec", "Sampling", "Format", "Delay", "Channels")}
+        except Exception:
+            pcm = {}
+        if pcm != self.ba_pcm:
+            self.ba_pcm = pcm
+            self.publish()
+
+    async def log_bluealsa_pcm(self):
+        await asyncio.sleep(2)
+        await self.read_bluealsa_pcm()
+        snap = self.snapshot()
+        inp = snap.get("input", {})
+        sbc = inp.get("sbc")
+        log.info("input codec %s %s Hz %s bit, %s kbit/s%s",
+                 inp.get("codec"), inp.get("rate"), inp.get("bits"), inp.get("kbps"),
+                 f" (SBC {sbc['mode']} bitpool {sbc['bitpool']})" if sbc else "")
+        try:
+            card = current_audio_card()
+            with open(f"/proc/asound/{card}/pcm0p/sub0/hw_params") as f:
+                hw = dict(l.split(": ", 1) for l in f.read().splitlines() if ": " in l)
+            log.info("DAC hw_params: format=%s rate=%s period=%s buffer=%s", hw.get("format"),
+                     hw.get("rate"), hw.get("period_size"), hw.get("buffer_size"))
+        except OSError:
+            pass
+
+    # ---- manual control (HTTP API / Volumio plugin) ---------------------
+    @staticmethod
+    def normalize_mac(value):
+        mac = str(value or "").strip().upper()
+        if not re.fullmatch(r"[0-9A-F]{2}(?::[0-9A-F]{2}){5}", mac):
+            raise ValueError("Некорректный Bluetooth-адрес")
+        return mac
+
+    def adapter_path(self):
+        return next(iter(self.adapters), None)
+
+    async def ensure_adapter_powered(self):
+        adapter = self.adapter_path()
+        if not adapter:
+            raise RuntimeError("Bluetooth-адаптер не найден")
+        if any(bool(a.get("Powered")) for a in self.adapters.values()):
+            return
+        await self.call("org.bluez", adapter, "org.freedesktop.DBus.Properties", "Set",
+                        "ssv", ["org.bluez.Adapter1", "Powered", Variant("b", True)])
+        self.adapters.setdefault(adapter, {})["Powered"] = True
+
+    async def start_input(self):
+        async with self.lock:
+            if self.output_active:
+                self.input_error = "Сначала выключите передачу на наушники"
+                self.publish()
+                return {"ok": False, "error": self.input_error}
+            if self.input_armed:
+                return {"ok": True, "state": "already"}
+            self.input_armed = True
+            self.input_starting = True
+            self.input_error = ""
+            self._cancel("release_task")
+            self._cancel("retry_task")
+            if self.arm_task and self.arm_task is not asyncio.current_task():
+                self.arm_task.cancel()
+            self.arm_task = asyncio.create_task(self._arm_input())
+            self.publish()
+            return {"ok": True, "state": "starting"}
+
+    async def _arm_input(self):
+        settings = load_settings()
+        try:
+            device_path = self.choose_input_device(settings)
+            if not device_path:
+                async with self.lock:
+                    if not self.input_armed:
+                        return
+                    self.input_starting = False
+                    self.input_error = "Телефон не выбран"
+                    self.input_armed = False
+                    self.publish()
+                return
+            dev = self.devices.get(device_path, {})
+            if not dev.get("Paired"):
+                async with self.lock:
+                    self.input_starting = False
+                    self.input_error = "Телефон не сопряжён"
+                    self.input_armed = False
+                    self.publish()
+                return
+            if not dev.get("Trusted"):
+                await self.trust(device_path)
+            if not dev.get("Connected"):
+                connected = await self.try_connect(device_path)
+                if not connected:
+                    async with self.lock:
+                        if self.input_armed:
+                            self.input_starting = False
+                            self.input_error = "Телефон не подключён"
+                            self.publish()
+                    return
+            async with self.lock:
+                if not self.input_armed:
+                    return
+                active = self.active_sink_transports()
+                if active:
+                    await self.enter_bt(active[0].get("Device"))
+                elif not settings["inputKeepCurrentPlaying"]:
+                    await self.enter_bt(None)
+                else:
+                    self.input_starting = False
+                    self.input_error = ""
+                    self.publish()
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:
+            log.exception("arming Bluetooth input failed")
+            async with self.lock:
+                if self.input_armed:
+                    self.input_starting = False
+                    self.input_error = str(e)
+                    self.publish()
+
+    async def stop_input(self, resume=None, source="api", disconnect=False):
+        async with self.lock:
+            self._cancel("release_task")
+            self._cancel("retry_task")
+            if self.arm_task and self.arm_task is not asyncio.current_task():
+                self.arm_task.cancel()
+            self.arm_task = None
+            self.input_armed = False
+            if self.input_active:
+                await self.leave_bt(disarm=True, resume=resume)
+            else:
+                self.input_starting = False
+                self.input_error = ""
+                self.publish()
+            device = self.input_device or self.choose_input_device(load_settings())
+        if disconnect and device:
+            try:
+                await self.call("org.bluez", device, "org.bluez.Device1", "Disconnect")
+            except Exception as e:
+                log.warning("disconnect %s failed: %s", self.dev_label(device), e)
+        log.info("Bluetooth input stopped (%s)", source)
+        return {"ok": True}
+
+    async def player_cmd(self, cmd):
+        if cmd not in ("Play", "Pause", "Next", "Previous", "Stop"):
+            return {"ok": False, "error": "bad command"}
+        device = self.choose_input_device(load_settings())
+        path, _ = self.player_of(device)
+        if not path:
+            return {"ok": False, "error": "no AVRCP player"}
+        try:
+            await self.call("org.bluez", path, "org.bluez.MediaPlayer1", cmd)
+            return {"ok": True}
+        except DBusError as e:
+            return {"ok": False, "error": str(e)}
+
+    async def open_pairing(self, sec):
+        sec = max(10, min(int(sec), 900))
+        os.makedirs(RUN_DIR, exist_ok=True)
+        until = time.time() + sec
+        self.pairing_until = until
+        with open(PAIRING_FILE, "w") as f:
+            f.write(str(until))
+        try:
+            await self.ensure_adapter_powered()
+            adapter = self.adapter_path()
+            for prop in ("Discoverable", "Pairable"):
+                await self.call("org.bluez", adapter, "org.freedesktop.DBus.Properties", "Set", "ssv",
+                                ["org.bluez.Adapter1", prop, Variant("b", True)])
+        except Exception as e:
+            log.warning("cannot set adapter discoverable: %s", e)
+        log.info("pairing window open for %d s", sec)
+        asyncio.create_task(self._close_pairing_after(until))
+        self.publish()
+        return {"ok": True, "seconds": sec}
+
+    async def _close_pairing_after(self, until):
+        await asyncio.sleep(max(0.0, until - time.time()))
+        if self.pairing_until != until:
+            return
+        await self.close_pairing()
+
+    async def close_pairing(self):
+        self.pairing_until = 0
+        try:
+            os.remove(PAIRING_FILE)
+        except OSError:
+            pass
+        adapter = self.adapter_path()
+        if adapter:
+            for prop in ("Discoverable", "Pairable"):
+                try:
+                    await self.call("org.bluez", adapter, "org.freedesktop.DBus.Properties", "Set",
+                                    "ssv", ["org.bluez.Adapter1", prop, Variant("b", False)])
+                except Exception as e:
+                    log.debug("cannot clear %s: %s", prop, e)
+        self.publish()
+        return {"ok": True}
+
+    async def scan(self, sec=SCAN_DEFAULT_SEC):
+        sec = max(3.0, min(float(sec), 30.0))
+        if self.scanning:
+            return {"ok": True, "scanning": True}
+        try:
+            await self.ensure_adapter_powered()
+            adapter = self.adapter_path()
+            await self.call("org.bluez", adapter, "org.bluez.Adapter1", "StartDiscovery")
+        except Exception as e:
+            self.last_scan_error = str(e)
+            return {"ok": False, "error": str(e)}
+        self.scanning = True
+        self.publish()
+        if self.scan_task and self.scan_task is not asyncio.current_task():
+            self.scan_task.cancel()
+        self.scan_task = asyncio.create_task(self._scan_later(sec))
+        return {"ok": True, "scanning": True, "seconds": sec}
+
+    async def _scan_later(self, sec):
+        await asyncio.sleep(sec)
+        adapter = self.adapter_path()
+        try:
+            if adapter:
+                await self.call("org.bluez", adapter, "org.bluez.Adapter1", "StopDiscovery")
+        except Exception:
+            pass
+        self.scanning = False
+        self.publish()
+
+    async def _set_trusted(self, path):
+        await self.call("org.bluez", path, "org.freedesktop.DBus.Properties", "Set", "ssv",
+                        ["org.bluez.Device1", "Trusted", Variant("b", True)])
+        self.devices.setdefault(path, {})["Trusted"] = True
+
+    async def pair_device(self, mac):
+        try:
+            mac = self.normalize_mac(mac)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        await self.ensure_adapter_powered()
+        path, dev = self.device_by_mac(mac)
+        if not path:
+            return {"ok": False, "error": "Устройство не найдено. Сначала выполните поиск"}
+        if not dev.get("Paired") and not pairing_open():
+            return {"ok": False, "error": "Окно сопряжения закрыто"}
+        try:
+            if not dev.get("Paired"):
+                await asyncio.wait_for(
+                    self.call("org.bluez", path, "org.bluez.Device1", "Pair"), 45)
+                self.devices.setdefault(path, {})["Paired"] = True
+            await self._set_trusted(path)
+            self.publish()
+            return {"ok": True, "mac": mac}
+        except Exception as e:
+            log.warning("pair %s failed: %s", mac, e)
+            self.publish()
+            return {"ok": False, "error": str(e)}
+
+    async def connect_device(self, mac, remember=False):
+        try:
+            mac = self.normalize_mac(mac)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        path, dev = self.device_by_mac(mac)
+        if not path:
+            return {"ok": False, "error": "Устройство не найдено"}
+        try:
+            await self.ensure_adapter_powered()
+            if not dev.get("Connected"):
+                await asyncio.wait_for(
+                    self.call("org.bluez", path, "org.bluez.Device1", "Connect"), 30)
+            if remember:
+                settings_file = SETTINGS_FILE
+                data = _read_json_file(settings_file, {})
+                data["outputPreferredMac" if remember == "output" else "inputPreferredMac"] = mac
+                self._write_settings_file(data)
+            self.publish()
+            return {"ok": True, "mac": mac}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    async def disconnect_device(self, mac):
+        try:
+            mac = self.normalize_mac(mac)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        path, _ = self.device_by_mac(mac)
+        if not path:
+            return {"ok": False, "error": "Устройство не найдено"}
+        try:
+            await self.call("org.bluez", path, "org.bluez.Device1", "Disconnect")
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    async def forget_device(self, mac):
+        try:
+            mac = self.normalize_mac(mac)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        path, _ = self.device_by_mac(mac)
+        adapter = self.adapter_path()
+        if not path or not adapter:
+            return {"ok": False, "error": "Устройство не найдено"}
+        if self.input_active and self.input_device == path:
+            await self.stop_input(resume=None, source="forget", disconnect=True)
+        try:
+            await self.call("org.bluez", adapter, "org.bluez.Adapter1", "RemoveDevice", "o", [path])
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    @staticmethod
+    def _write_settings_file(data):
+        os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+        tmp = SETTINGS_FILE + ".tmp-" + str(os.getpid())
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, SETTINGS_FILE)
+
+    async def _find_source_pcm(self, mac, timeout=ARM_CONNECT_TIMEOUT_SEC):
+        deadline = time.monotonic() + timeout
+        token = "/dev_" + mac.replace(":", "_") + "/"
+        while time.monotonic() < deadline:
+            rc, out = await run("bluealsa-cli", "list-pcms", timeout=5)
+            if rc == 0:
+                for line in out.splitlines():
+                    line = line.strip()
+                    if line.startswith("/org/bluealsa/") and token in line \
+                            and line.endswith("/a2dpsrc/sink"):
+                        return line
+            await asyncio.sleep(0.4)
+        return ""
+
+    async def output_prepare(self, mac, codec="auto"):
+        try:
+            mac = self.normalize_mac(mac)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        codec = str(codec or "auto").strip()
+        async with self.lock:
+            if self.input_active:
+                self.output_error = "Сначала остановите приём с телефона"
+                self.publish()
+                return {"ok": False, "error": self.output_error}
+            if self.output_active:
+                if self.output_device and self.devices.get(self.output_device, {}).get("Address") == mac:
+                    return {"ok": True, "codec": self.output_codec, "already": True}
+                return {"ok": False, "error": "Сначала выключите текущую передачу на наушники"}
+            if self.input_armed:
+                self.input_armed = False
+                self.input_starting = False
+                self.input_error = ""
+                self._cancel("release_task")
+                if self.arm_task and self.arm_task is not asyncio.current_task():
+                    self.arm_task.cancel()
+                self.arm_task = None
+            self.output_error = ""
+            try:
+                await self.ensure_adapter_powered()
+                path, dev = self.device_by_mac(mac)
+                if not path:
+                    raise RuntimeError("Устройство не найдено. Сначала выполните поиск")
+                if not dev.get("Paired"):
+                    if not pairing_open():
+                        raise RuntimeError("Наушники не сопряжены. Откройте окно сопряжения и выполните поиск")
+                    await self.call("org.bluez", path, "org.bluez.Device1", "Pair")
+                    self.devices.setdefault(path, {})["Paired"] = True
+                if not dev.get("Trusted"):
+                    await self._set_trusted(path)
+                if not dev.get("Connected"):
+                    await asyncio.wait_for(
+                        self.call("org.bluez", path, "org.bluez.Device1", "Connect"), 30)
+                pcm = await self._find_source_pcm(mac)
+                if not pcm:
+                    raise RuntimeError("A2DP-поток на наушники не появился")
+                explicit = None
+                if codec.lower() not in ("", "auto"):
+                    explicit = codec
+                selected = await self.ensure_best_codec(path, "source", explicit)
+                if explicit and selected.upper() != explicit.upper():
+                    raise RuntimeError("Кодек " + explicit + " недоступен для этих наушников")
+                self.output_active = True
+                self.output_device = path
+                self.output_pcm = pcm
+                self.output_codec = selected
+                self.output_error = ""
+                self.publish()
+                return {"ok": True, "codec": selected, "pcm": pcm}
+            except Exception as e:
+                self.output_active = False
+                self.output_device = None
+                self.output_pcm = ""
+                self.output_error = str(e)
+                log.warning("output prepare failed: %s", e)
+                self.publish()
+                return {"ok": False, "error": str(e)}
+
+    async def output_release(self):
+        async with self.lock:
+            self.output_active = False
+            self.output_device = None
+            self.output_pcm = ""
+            self.output_codec = ""
+            self.output_error = ""
+            self.publish()
+            return {"ok": True}
+
+    async def shutdown(self):
+        self._cancel("release_task")
+        self._cancel("retry_task")
+        if self.arm_task and self.arm_task is not asyncio.current_task():
+            self.arm_task.cancel()
+        try:
+            await self.call("org.bluez", "/org/bluez", "org.bluez.AgentManager1",
+                            "UnregisterAgent", "o", [AGENT_PATH])
+        except Exception:
+            pass
+        if self.input_active:
+            await run("systemctl", "stop", APLAY_UNIT)
+
+
+# ------------------------------------------------------------------ http ----
+# Tiny dependency-free HTTP server (localhost only) serving the Volumio plugin.
+#   GET  /api/state                 JSON snapshot
+#   GET  /api/events                SSE with one JSON snapshot per change
+#   POST /api/input/start|stop      explicit receive mode
+#   POST /api/player?cmd=...        AVRCP remote control
+#   POST /api/pair/open|close       pairing window
+#   POST /api/scan?sec=N            discover audio devices
+#   POST /api/device/pair|connect|disconnect|forget|trust?mac=...
+#   POST /api/output/prepare|release  headphone output preparation/cleanup
+
+class Http:
+    def __init__(self, sw):
+        self.sw = sw
+
+    async def start(self):
+        self.server = await asyncio.start_server(self.handle, HTTP_BIND, HTTP_PORT)
+        log.info("HTTP API on %s:%d", HTTP_BIND, HTTP_PORT)
+
+    async def handle(self, reader, writer):
+        try:
+            head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
+            line = head.split(b"\r\n", 1)[0].decode(errors="replace")
+            meth, target, _ = line.split(" ", 2)
+            path, _, query = target.partition("?")
+            parsed = urllib.parse.parse_qs(query, keep_blank_values=True)
+            params = {k: v[-1] if v else "" for k, v in parsed.items()}
+            if meth == "GET" and path == "/api/events":
+                return await self.events(writer)
+            status, ctype, body = await self.route(meth, path, params)
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError, ValueError, ConnectionError):
+            writer.close()
+            return
+        except Exception as e:
+            log.exception("http error")
+            status, ctype, body = "500 Internal Server Error", "application/json", json.dumps({"error": str(e)})
+        data = body.encode() if isinstance(body, str) else body
+        writer.write((f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len(data)}\r\n"
+                      "Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\n"
+                      "Connection: close\r\n\r\n").encode() + data)
+        try:
+            await writer.drain()
+        finally:
+            writer.close()
+
+    async def route(self, meth, path, params):
+        js = "application/json"
+        if path == "/api/state" and meth == "GET":
+            return "200 OK", js, json.dumps(self.sw.snapshot())
+        if meth == "OPTIONS":
+            return "204 No Content", "text/plain", ""
+        if meth != "POST":
+            return "405 Method Not Allowed", js, '{"error":"use POST"}'
+        if path == "/api/input/start":
+            return "200 OK", js, json.dumps(await self.sw.start_input())
+        if path == "/api/input/stop":
+            resume = None
+            if "resume" in params:
+                resume = str(params.get("resume", "")).lower() not in ("0", "false", "no")
+            disconnect = str(params.get("disconnect", "")).lower() in ("1", "true", "yes")
+            return "200 OK", js, json.dumps(await self.sw.stop_input(
+                resume=resume, source=params.get("source", "api"), disconnect=disconnect))
+        if path == "/api/player":
+            return "200 OK", js, json.dumps(await self.sw.player_cmd(params.get("cmd", "").capitalize()))
+        if path == "/api/pair" or path == "/api/pair/open":
+            return "200 OK", js, json.dumps(await self.sw.open_pairing(params.get("sec", "120")))
+        if path == "/api/pair/close":
+            return "200 OK", js, json.dumps(await self.sw.close_pairing())
+        if path == "/api/scan":
+            return "200 OK", js, json.dumps(await self.sw.scan(params.get("sec", str(SCAN_DEFAULT_SEC))))
+        if path == "/api/device/pair":
+            return "200 OK", js, json.dumps(await self.sw.pair_device(params.get("mac", "")))
+        if path == "/api/device/connect":
+            return "200 OK", js, json.dumps(await self.sw.connect_device(
+                params.get("mac", ""), remember=params.get("remember", "")))
+        if path == "/api/device/disconnect":
+            return "200 OK", js, json.dumps(await self.sw.disconnect_device(params.get("mac", "")))
+        if path == "/api/device/forget":
+            return "200 OK", js, json.dumps(await self.sw.forget_device(params.get("mac", "")))
+        if path == "/api/device/trust":
+            try:
+                mac = self.sw.normalize_mac(params.get("mac", ""))
+            except ValueError as e:
+                return "400 Bad Request", js, json.dumps({"ok": False, "error": str(e)})
+            path_device, _ = self.sw.device_by_mac(mac)
+            if not path_device:
+                return "404 Not Found", js, json.dumps({"ok": False, "error": "Устройство не найдено"})
+            try:
+                await self.sw._set_trusted(path_device)
+                self.sw.publish()
+                return "200 OK", js, '{"ok":true}'
+            except Exception as e:
+                return "500 Internal Server Error", js, json.dumps({"ok": False, "error": str(e)})
+        if path == "/api/output/prepare":
+            return "200 OK", js, json.dumps(await self.sw.output_prepare(
+                params.get("mac", ""), params.get("codec", "auto")))
+        if path == "/api/output/release":
+            return "200 OK", js, json.dumps(await self.sw.output_release())
+        return "404 Not Found", js, '{"error":"not found"}'
+
+    async def events(self, writer):
+        q = asyncio.Queue()
+        self.sw.listeners.add(q)
+        try:
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n"
+                         b"Access-Control-Allow-Origin: *\r\nConnection: keep-alive\r\n\r\n")
+            q.put_nowait(self.sw.snapshot())
+            while True:
+                try:
+                    snap = await asyncio.wait_for(q.get(), 25)
+                    writer.write(f"data: {json.dumps(snap)}\n\n".encode())
+                except asyncio.TimeoutError:
+                    writer.write(b": ping\n\n")         # keeps proxies/browsers from timing out
+                await writer.drain()
+        except (ConnectionError, asyncio.CancelledError):
+            pass
+        finally:
+            self.sw.listeners.discard(q)
+            writer.close()
+
+
+async def main():
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(levelname)s %(message)s")
+    os.makedirs(RUN_DIR, exist_ok=True)
+    bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+    sw = Switch(bus)
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for s in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(s, stop.set)
+    await sw.setup()
+    if HTTP_PORT:
+        await Http(sw).start()
+    log.info("running (card=%s, idle release %.0f s)", current_audio_card() or "?",
+             load_settings()["inputIdleTimeoutSec"])
+    disc = asyncio.create_task(bus.wait_for_disconnect())
+    await asyncio.wait([asyncio.create_task(stop.wait()), disc], return_when=asyncio.FIRST_COMPLETED)
+    log.info("shutting down")
+    await sw.shutdown()
+    return 1 if disc.done() else 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

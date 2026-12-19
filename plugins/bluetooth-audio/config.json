@@ -1,0 +1,11 @@
+{
+  "inputKeepCurrentPlaying": true,
+  "inputResumeAfter": true,
+  "inputPreferredMac": "",
+  "inputIdleTimeoutSec": 30,
+  "inputCodecPreference": "aptX-HD,aptX,SBC",
+  "outputPreferredMac": "",
+  "outputCodec": "auto",
+  "outputCodecByDevice": {},
+  "lastBluetoothTarget": "input"
+}

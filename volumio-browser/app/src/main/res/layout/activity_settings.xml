@@ -176,6 +176,15 @@
             android:textColor="@color/text_primary"
             android:textSize="15sp" />
 
+        <CheckBox
+            android:id="@+id/showBluetoothButtonCheck"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/show_bluetooth_button_label"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

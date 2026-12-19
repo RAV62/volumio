@@ -7,10 +7,11 @@ on:
       - 'sberzvuk-v*'
       - 'bookworm-catalog-v*'
       - 'boot-tuner-v*'
+      - 'bluetooth-audio-v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag: radio-for-me-vX.Y.Z, sberzvuk-vX.Y.Z, bookworm-catalog-vX.Y.Z или boot-tuner-vX.Y.Z'
+        description: 'Tag: radio-for-me-vX.Y.Z, sberzvuk-vX.Y.Z, bookworm-catalog-vX.Y.Z, boot-tuner-vX.Y.Z или bluetooth-audio-vX.Y.Z'
         required: true
         type: string
 
@@ -55,6 +56,11 @@ jobs:
               PLUGIN=boot-tuner
               VERSION="${TAG#boot-tuner-v}"
               TITLE="Boot Tuner ${VERSION}"
+              ;;
+            bluetooth-audio-v*)
+              PLUGIN=bluetooth-audio
+              VERSION="${TAG#bluetooth-audio-v}"
+              TITLE="Bluetooth Audio ${VERSION}"
               ;;
             *)
               echo "Неизвестный тег: $TAG" >&2

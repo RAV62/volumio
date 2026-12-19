@@ -23,6 +23,7 @@ public class SettingsActivity extends Activity {
     public static final String KEY_BUTTON_GAP = "button_gap";
     public static final String KEY_MINI_SHIFT = "mini_shift";
     public static final String KEY_HIDE_AUDIO_OUTPUT = "hide_audio_output";
+    public static final String KEY_SHOW_BLUETOOTH_BUTTON = "show_bluetooth_button";
     public static final String PROVIDER_SYSTEM = "system";
     public static final String PROVIDER_SPEECHKIT = "speechkit";
 
@@ -41,6 +42,7 @@ public class SettingsActivity extends Activity {
     private TextView buttonGapLabel;
     private TextView miniShiftLabel;
     private CheckBox hideAudioOutputCheck;
+    private CheckBox showBluetoothButtonCheck;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -62,6 +64,7 @@ public class SettingsActivity extends Activity {
         buttonGapLabel = findViewById(R.id.buttonGapLabel);
         miniShiftLabel = findViewById(R.id.miniShiftLabel);
         hideAudioOutputCheck = findViewById(R.id.hideAudioOutputCheck);
+        showBluetoothButtonCheck = findViewById(R.id.showBluetoothButtonCheck);
 
         SharedPreferences preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         String currentUrl = preferences.getString(KEY_URL, "");
@@ -98,6 +101,7 @@ public class SettingsActivity extends Activity {
         bindScaleSeekBar(buttonGapSeek, 0, R.string.button_gap_label, buttonGapLabel);
         bindScaleSeekBar(miniShiftSeek, 0, R.string.mini_shift_label, miniShiftLabel);
         hideAudioOutputCheck.setChecked(preferences.getBoolean(KEY_HIDE_AUDIO_OUTPUT, true));
+        showBluetoothButtonCheck.setChecked(preferences.getBoolean(KEY_SHOW_BLUETOOTH_BUTTON, true));
         updateScaleLabels();
 
         View.OnClickListener saveListener = view -> save();
@@ -128,6 +132,7 @@ public class SettingsActivity extends Activity {
         int buttonGap = buttonGapSeek.getProgress();
         int miniShift = miniShiftSeek.getProgress();
         boolean hideAudioOutput = hideAudioOutputCheck.isChecked();
+        boolean showBluetoothButton = showBluetoothButtonCheck.isChecked();
 
         getSharedPreferences(PREFS, MODE_PRIVATE)
                 .edit()
@@ -140,6 +145,7 @@ public class SettingsActivity extends Activity {
                 .putInt(KEY_BUTTON_GAP, buttonGap)
                 .putInt(KEY_MINI_SHIFT, miniShift)
                 .putBoolean(KEY_HIDE_AUDIO_OUTPUT, hideAudioOutput)
+                .putBoolean(KEY_SHOW_BLUETOOTH_BUTTON, showBluetoothButton)
                 .putInt(KEY_UI_SCALE, fullScale)
                 .apply();
         setResult(RESULT_OK);

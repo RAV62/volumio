@@ -10,8 +10,8 @@ android {
         applicationId "ru.rav62.volumiobrowser"
         minSdk 23
         targetSdk 34
-        versionCode 26
-        versionName "0.1.25"
+        versionCode 34
+        versionName "0.1.33"
     }
 
     buildTypes {
