@@ -56,5 +56,14 @@
   "SEARCH_BEST_SECTION":"Лучшее совпадение",
   "SEARCH_SONGS_SECTION":"Треки",
   "SEARCH_ALBUMS_SECTION":"Альбомы",
-  "SEARCH_ARTISTS_SECTION":"Исполнители"
+  "SEARCH_ARTISTS_SECTION":"Исполнители",
+  "SEARCH_PLAYLISTS_SECTION":"Плейлисты",
+  "SEARCH_PODCASTS_SECTION":"Подкасты и книги",
+  "MY_BOOKS_PODCASTS":"Книги и подкасты",
+  "MY_ARTISTS":"Исполнители",
+  "ARTIST_POPULAR":"Популярные треки",
+  "ARTIST_ALBUMS":"Альбомы",
+  "LIKE_ADD_FAILED":"Не удалось добавить в избранное Яндекс Музыки",
+  "LIKE_REMOVE_FAILED":"Не удалось убрать из избранного Яндекс Музыки",
+  "TRACK_LOCAL_ONLY":"Трек добавлен в избранное Volumio, но не отмечен в Яндекс Музыке"
 }

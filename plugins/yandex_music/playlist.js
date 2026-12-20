@@ -26,8 +26,10 @@ function getCoverUri(uriTemplate, size) {
 }
 
 Playlist.prototype.trackToSong = function(track, album, artist, playlist_id) {
-    var alb = album ? album : (track.albums[0] ? track.albums[0] : false);
-    var art = artist ? artist : (track.artists[0] ? track.artists[0] : false);
+    // У эпизодов подкастов/аудиокниг может не быть исполнителя, а у
+    // результатов поиска/радио — альбома. Не падаем на пустых массивах.
+    var alb = album || ((track.albums && track.albums[0]) ? track.albums[0] : false);
+    var art = artist || ((track.artists && track.artists[0]) ? track.artists[0] : false);
     var id = alb ? (track.id + ':' + alb.id) : track.id;
     if (playlist_id) {
         id = id + '@' + playlist_id;
@@ -40,9 +42,10 @@ Playlist.prototype.trackToSong = function(track, album, artist, playlist_id) {
         title: track.title,
         album: alb ? alb.title : '',
         artist: art ? art.name : '',
-        duration: Math.round(track.durationMs / 1000),
-        albumart: album ? getCoverUri(album.coverUri, 200) : getCoverUri(track.coverUri, 200),
+        duration: track.durationMs ? Math.round(track.durationMs / 1000) : 0,
+        albumart: getCoverUri((album && album.coverUri) || track.coverUri, 200),
         uri: 'yandex_music/track/' + id,
+        favourite: !!track.favourite,
         samplerate: '',
         bitdepth: '',
         trackType: ''
@@ -50,8 +53,8 @@ Playlist.prototype.trackToSong = function(track, album, artist, playlist_id) {
 };
 
 Playlist.prototype.trackToFolder = function(track) {
-    var alb = track.albums[0] ? track.albums[0] : false;
-    var art = track.artists[0] ? track.artists[0] : false;
+    var alb = (track.albums && track.albums[0]) ? track.albums[0] : false;
+    var art = (track.artists && track.artists[0]) ? track.artists[0] : false;
     var id = alb ? (track.id + ':' + alb.id) : track.id;
     return {
         id: id,
@@ -61,9 +64,10 @@ Playlist.prototype.trackToFolder = function(track) {
         title: track.title,
         album: alb ? alb.title : '',
         artist: art ? art.name : '',
-        duration: Math.round(track.durationMs / 1000),
+        duration: track.durationMs ? Math.round(track.durationMs / 1000) : 0,
         albumart: getCoverUri(track.coverUri, 200),
         uri: 'yandex_music/track/' + id,
+        favourite: !!track.favourite,
         samplerate: '',
         bitdepth: '',
         trackType: ''
@@ -72,8 +76,9 @@ Playlist.prototype.trackToFolder = function(track) {
 
 Playlist.prototype.landingToPlaylist = function(landing) {
     var id = landing.uid + ':' + landing.kind;
-    var cover_uri = (landing.cover.uri) ? landing.cover.uri : (
-        (landing.cover.itemsUri && landing.cover.itemsUri[0]) ? landing.cover.itemsUri[0] : ''
+    var cover = landing.cover || {};
+    var cover_uri = (cover.uri) ? cover.uri : (
+        (cover.itemsUri && cover.itemsUri[0]) ? cover.itemsUri[0] : ''
     );
     return {
         id: id,
@@ -84,6 +89,7 @@ Playlist.prototype.landingToPlaylist = function(landing) {
         duration: (landing.durationMs) ? Math.ceil(landing.durationMs / 1000) : 0,
         albumart: (cover_uri) ? getCoverUri(cover_uri, 200) : '/albumart?sourceicon=music_service/yandex_music/icons/playlist.png',
         uri: 'yandex_music/playlist/' + id,
+        favourite: false
     };
 };
 
@@ -96,9 +102,10 @@ Playlist.prototype.albumToAlbum = function(landing) {
         name: landing.title,
         title: landing.title,
         album: landing.title,
-        artist: landing.artists[0] ? landing.artists[0].name : '',
+        artist: (landing.artists && landing.artists[0]) ? landing.artists[0].name : '',
         albumart: getCoverUri(landing.coverUri, 200),
         uri: 'yandex_music/album/' + id,
+        favourite: false
     };
 };
 
@@ -113,6 +120,7 @@ Playlist.prototype.artistToArtist = function(artist) {
         artist: artist.name,
         albumart: (artist.cover) ? getCoverUri(artist.cover.uri, 200) : '',
         uri: 'yandex_music/artist/' + id,
+        favourite: false
     };
 };
 
@@ -215,6 +223,40 @@ Playlist.prototype.fetchArtist = function() {
         self.client.artists.getArtistsDirectAlbums(self.playlist_id, 0, 100, 'year').then(function (resp) {
             self.tracks = resp.result.albums.map(function (x) { return self.albumToAlbum(x); });
             defer.resolve(self.tracks);
+        }).catch(function (err) {
+            defer.reject(new Error(err));
+        });
+    }).catch(function (err) {
+        defer.reject(new Error(err));
+    });
+
+    return defer.promise;
+};
+
+// Короткий список популярных треков для страницы исполнителя. API сначала
+// возвращает только id, поэтому сами треки запрашиваем одним пакетом.
+Playlist.prototype.fetchArtistTopTracks = function() {
+    var self = this;
+    var defer = libQ.defer();
+
+    self.client.artists.getPopularTracks(self.playlist_id).then(function (resp) {
+        var ids = (resp.result.tracks || []).slice(0, 10).map(String);
+        if (!ids.length) {
+            defer.resolve([]);
+            return;
+        }
+        self.client.tracks.getTracks({
+            'track_ids': ids.join(','),
+            'with_positions': false
+        }).then(function (tracks) {
+            var byId = {};
+            (tracks.result || []).forEach(function (track) {
+                byId[String(track.id)] = track;
+            });
+            var result = ids.map(function (id) { return byId[id]; })
+                .filter(function (track) { return !!track; })
+                .map(function (track) { return self.trackToSong(track, false, false, false); });
+            defer.resolve(result);
         }).catch(function (err) {
             defer.reject(new Error(err));
         });
