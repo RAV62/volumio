@@ -26,13 +26,16 @@ const MP3_LIST = [
 function mp3Client(options) {
   const opts = options || {};
   const calls = { lossless: 0, download: 0 };
+  const losslessRequests = [];
   return {
     calls,
+    losslessRequests,
     client: {
       request: {
         config: { HEADERS: {} },
-        request: async function () {
+        request: async function (requestOptions) {
           calls.lossless++;
+          losslessRequests.push(requestOptions);
           if (opts.losslessError) throw opts.losslessError;
           return {
             result: {
@@ -86,6 +89,16 @@ test('Yandex track: auto получает FLAC через loopback-прокси'
   });
   assert.equal(mock.calls.lossless, 1);
   assert.equal(mock.calls.download, 0);
+  // Яндекс подписывает кодеки без запятых, хотя в query они идут через запятую.
+  // Сверяем с точной строкой из оригинального track.js (Chaa), иначе API даёт 403.
+  const query = mock.losslessRequests[0].query;
+  const expectedSign = crypto.createHmac('sha256', 'kzqU4XhfCaY6B6JTHODeq5')
+    .update('1700000000103220504losslessflacmp3flac-mp4raw')
+    .digest('base64').replace(/=/g, '');
+  assert.equal(query.codecs, 'flac,mp3,flac-mp4');
+  assert.equal(query.sign, expectedSign);
+  assert.equal(query.quality, 'lossless');
+  assert.equal(query.transports, 'raw');
   assert.equal(data.codec, 'flac-mp4');
   assert.equal(data.lossless, true);
   assert.equal(data.bitrate, 0);

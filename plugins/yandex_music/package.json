@@ -1,6 +1,6 @@
 {
 	"name": "yandex_music",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Yandex Music plugin for Volumio, improved fork of Chaa's original plugin",
 	"main": "index.js",
 	"scripts": {

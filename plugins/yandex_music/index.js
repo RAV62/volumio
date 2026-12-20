@@ -33,7 +33,7 @@ function yandexMusic(context) {
         branch: 'main',
         root: __dirname,
         logger: self.logger,
-        userAgent: 'YandexMusicVolumio/0.2.0',
+        userAgent: 'YandexMusicVolumio/0.2.1',
         skipFiles: ['config.json', '.gitignore', '.gitattributes'],
         // Пользовательские данные, иконки и крупные бинарники не тянем из git.
         skipPrefixes: ['icons/', 'screenshots/'],

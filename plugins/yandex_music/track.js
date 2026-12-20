@@ -8,7 +8,11 @@ var Quality = require('./quality.js');
 // V2 (lossless) возвращает исходник во FLAC/FLAC-in-MP4. MPD понимает его
 // только с правильным Content-Type и, для encraw, после AES-расшифровки —
 // поэтому такие ссылки всегда идут через локальный loopback-прокси.
-var LOSSLESS_CODECS = 'flac,mp3,flac-mp4';
+// В запросе кодеки перечисляются через запятую, а в подписываемой строке
+// Яндекс склеивает их без разделителей: flacmp3flac-mp4. Запятые в подписи
+// меняют HMAC, и API отвечает 403 Forbidden даже при доступном FLAC.
+var LOSSLESS_QUERY_CODECS = 'flac,mp3,flac-mp4';
+var LOSSLESS_SIGN_CODECS = 'flacmp3flac-mp4';
 var DOWNLOAD_INFO_TIMEOUT_MS = 10000;
 
 function requestJson(url, headers) {
@@ -80,7 +84,7 @@ async function getLossless(client, trackId, logger, deps) {
 	var now = deps.now ? deps.now() : Date.now();
 	// Подпись и алгоритм — из оригинального плагина Chaa; запрос только
 	// разрешает получить ссылку на уже доступный пользователю поток.
-	var signed = String(now) + id + 'lossless' + LOSSLESS_CODECS + 'raw';
+	var signed = String(now) + id + 'lossless' + LOSSLESS_SIGN_CODECS + 'raw';
 	var sign = crypto.createHmac('sha256', 'kzqU4XhfCaY6B6JTHODeq5').update(signed).digest('base64').replace(/=/g, '');
 	var resp = await client.request.request({
 		method: 'GET',
@@ -89,7 +93,7 @@ async function getLossless(client, trackId, logger, deps) {
 			ts: now,
 			trackId: id,
 			quality: 'lossless',
-			codecs: LOSSLESS_CODECS,
+			codecs: LOSSLESS_QUERY_CODECS,
 			transports: 'raw',
 			sign: sign
 		}
