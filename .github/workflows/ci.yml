@@ -25,6 +25,12 @@ jobs:
           node --check plugins/plugin-update/update_guard.js
           node --check plugins/radio-for-me/index.js
           node --check plugins/sberzvuk/index.js
+          node --check plugins/yandex_music/index.js
+          node --check plugins/yandex_music/proxy.js
+          node --check plugins/yandex_music/quality.js
+          node --check plugins/yandex_music/track.js
+          node --check plugins/yandex_music/stream-info.js
+          node --check plugins/yandex_music/plugin-update/index.js
           node --check plugins/bookworm-catalog/index.js
           node --check plugins/boot-tuner/index.js
           node --check plugins/boot-tuner/lib/boot-tuner.js

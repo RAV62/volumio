@@ -10,8 +10,8 @@
 	const path = require('path');
 	const zlib = require('zlib');
 	const plugin = String(process.env.PLUGIN || '').trim();
-	if (!/^[a-z0-9-]+$/.test(plugin)) {
-		throw new Error('Укажите PLUGIN=radio-for-me или PLUGIN=sberzvuk');
+	if (!/^[a-z0-9_-]+$/.test(plugin)) {
+		throw new Error('Укажите PLUGIN=radio-for-me, sberzvuk, yandex_music, boot-tuner, bluetooth-audio или bookworm-catalog');
 	}
 	const url = 'https://github.com/RAV62/volumio/releases/download/' +
 		plugin + '-latest/' + plugin + '.zip';

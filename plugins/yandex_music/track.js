@@ -1,0 +1,139 @@
+'use strict';
+
+var crypto = require('crypto');
+var https = require('https');
+var Proxy = require('./proxy.js');
+var Quality = require('./quality.js');
+
+// V2 (lossless) возвращает исходник во FLAC/FLAC-in-MP4. MPD понимает его
+// только с правильным Content-Type и, для encraw, после AES-расшифровки —
+// поэтому такие ссылки всегда идут через локальный loopback-прокси.
+var LOSSLESS_CODECS = 'flac,mp3,flac-mp4';
+var DOWNLOAD_INFO_TIMEOUT_MS = 10000;
+
+function requestJson(url, headers) {
+	return new Promise(function (resolve, reject) {
+		var req;
+		try {
+			req = https.get(url, { headers: headers || {} }, function (res) {
+				if (res.statusCode < 200 || res.statusCode >= 300) {
+					res.resume();
+					reject(new Error('download info HTTP ' + res.statusCode));
+					return;
+				}
+				var chunks = [];
+				var total = 0;
+				res.on('data', function (chunk) {
+					total += chunk.length;
+					if (total > 1024 * 1024) {
+						req.destroy(new Error('download info too large'));
+						return;
+					}
+					chunks.push(chunk);
+				});
+				res.on('end', function () {
+					try {
+						resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+					} catch (e) {
+						reject(new Error('download info is not JSON'));
+					}
+				});
+				res.on('error', reject);
+			});
+		} catch (e) {
+			reject(e);
+			return;
+		}
+		req.setTimeout(DOWNLOAD_INFO_TIMEOUT_MS, function () {
+			req.destroy(new Error('download info timeout'));
+		});
+		req.on('error', reject);
+	});
+}
+
+function trackKey(trackId) {
+	return String(trackId || '').split('@')[0].split(':')[0];
+}
+
+async function getMp3(client, trackId, quality, logger, deps) {
+	var id = trackKey(trackId);
+	var resp = await client.tracks.getDownloadInfo(id);
+	var variant = Quality.selectMp3Variant(resp && resp.result, quality);
+	var getJson = deps.requestJson || requestJson;
+	var info = await getJson(String(variant.downloadInfoUrl) + '&format=json', client.request.config.HEADERS);
+	if (!info || !info.host || !info.path || !info.s) {
+		throw new Error('download info is incomplete');
+	}
+	var source = 'XGRlBW9FXlekgbPrRHuSiA' + String(info.path).substr(1) + String(info.s);
+	var hash = crypto.createHash('md5').update(source).digest('hex');
+	return {
+		uri: 'https://' + info.host + '/get-mp3/' + hash + '/' + info.ts + info.path,
+		codec: 'mp3',
+		bitrate: Number(variant.bitrateInKbps),
+		transport: 'raw',
+		lossless: false
+	};
+}
+
+async function getLossless(client, trackId, logger, deps) {
+	var id = trackKey(trackId);
+	var now = deps.now ? deps.now() : Date.now();
+	// Подпись и алгоритм — из оригинального плагина Chaa; запрос только
+	// разрешает получить ссылку на уже доступный пользователю поток.
+	var signed = String(now) + id + 'lossless' + LOSSLESS_CODECS + 'raw';
+	var sign = crypto.createHmac('sha256', 'kzqU4XhfCaY6B6JTHODeq5').update(signed).digest('base64').replace(/=/g, '');
+	var resp = await client.request.request({
+		method: 'GET',
+		url: '/get-file-info',
+		query: {
+			ts: now,
+			trackId: id,
+			quality: 'lossless',
+			codecs: LOSSLESS_CODECS,
+			transports: 'raw',
+			sign: sign
+		}
+	});
+	var info = resp && resp.result && resp.result.downloadInfo;
+	if (!info || !info.codec || !info.url) {
+		throw new Error('lossless is unavailable');
+	}
+	if (!Proxy.isAllowedUpstreamUrl(info.url)) {
+		throw new Error('unexpected stream host');
+	}
+	if (!Quality.isLosslessCodec(info.codec) && info.codec !== 'mp3') {
+		throw new Error('unsupported codec: ' + info.codec);
+	}
+	info.ext = Quality.isLosslessCodec(info.codec) ? '.flac' : '.mp3';
+	return {
+		uri: Proxy.buildProxyUrl(Proxy.PORT, info),
+		codec: String(info.codec).toLowerCase(),
+		bitrate: Number(info.bitrate) > 0 ? Number(info.bitrate) : 0,
+		transport: info.transport || 'raw',
+		lossless: Quality.isLosslessCodec(info.codec)
+	};
+}
+
+async function getTrackUrl(client, trackId, qualityOrLegacyHq, logger, deps) {
+	var options = deps || {};
+	var requested = Quality.normalizeQuality(qualityOrLegacyHq);
+	if (requested === Quality.QUALITY_AUTO) {
+		try {
+			return await getLossless(client, trackId, logger, options);
+		} catch (e) {
+			// 403 not-allowed означает, что у аккаунта/трека нет FLAC. Это
+			// штатная ситуация, а не ошибка воспроизведения: сразу идём в MP3.
+			if (logger && typeof logger.warn === 'function') {
+				logger.warn('YANDEX_MUSIC: FLAC недоступен, выбираю MP3: ' +
+					(e && e.message ? e.message : 'unknown error'));
+			}
+			return getMp3(client, trackId, Quality.QUALITY_MP3, logger, options);
+		}
+	}
+	return getMp3(client, trackId, requested === Quality.QUALITY_ECONOMY ? Quality.QUALITY_ECONOMY : Quality.QUALITY_MP3, logger, options);
+}
+
+getTrackUrl.trackKey = trackKey;
+getTrackUrl.selectMp3Variant = Quality.selectMp3Variant;
+
+module.exports = getTrackUrl;

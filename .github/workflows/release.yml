@@ -5,13 +5,14 @@ on:
     tags:
       - 'radio-for-me-v*'
       - 'sberzvuk-v*'
+      - 'yandex_music-v*'
       - 'bookworm-catalog-v*'
       - 'boot-tuner-v*'
       - 'bluetooth-audio-v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag: radio-for-me-vX.Y.Z, sberzvuk-vX.Y.Z, bookworm-catalog-vX.Y.Z, boot-tuner-vX.Y.Z или bluetooth-audio-vX.Y.Z'
+        description: 'Tag: radio-for-me-vX.Y.Z, sberzvuk-vX.Y.Z, yandex_music-vX.Y.Z, bookworm-catalog-vX.Y.Z, boot-tuner-vX.Y.Z или bluetooth-audio-vX.Y.Z'
         required: true
         type: string
 
@@ -46,6 +47,11 @@ jobs:
               PLUGIN=sberzvuk
               VERSION="${TAG#sberzvuk-v}"
               TITLE="SberZvuk ${VERSION}"
+              ;;
+            yandex_music-v*)
+              PLUGIN=yandex_music
+              VERSION="${TAG#yandex_music-v}"
+              TITLE="Yandex Music for Volumio ${VERSION}"
               ;;
             bookworm-catalog-v*)
               PLUGIN=bookworm-catalog

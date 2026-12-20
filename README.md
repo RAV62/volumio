@@ -6,6 +6,7 @@
 plugins/
 ├── radio-for-me/    — «Радио для меня» (музыкальный сервис)
 ├── sberzvuk/        — «Звук» (музыкальный сервис)
+├── yandex_music/    — Яндекс Музыка (улучшенный форк плагина Chaa)
 ├── boot-tuner/      — тюнер загрузки и сети
 ├── bluetooth-audio/ — приём и передача Bluetooth-аудио
 ├── bookworm-catalog/ — каталог официальных плагинов Bookworm (прототип)
@@ -40,6 +41,24 @@ PLUGIN=sberzvuk node -e "fetch('https://raw.githubusercontent.com/RAV62/volumio/
 cd sberzvuk
 volumio plugin install
 ```
+
+### Яндекс Музыка (форк RAV62)
+
+Оригинальный плагин написал **Chaa**:
+[achechulin/volumio-plugins-sources → yandex_music](https://github.com/achechulin/volumio-plugins-sources/tree/master/yandex_music).
+Это чужой проект; RAV62 только улучшил его и упаковал в свои релизы.
+
+```bash
+cd /home/volumio
+PLUGIN=yandex_music node -e "fetch('https://raw.githubusercontent.com/RAV62/volumio/main/scripts/install-release.js').then(r=>r.ok?r.text():Promise.reject(new Error('HTTP '+r.status))).then(t=>eval(t))"
+cd yandex_music
+volumio plugin install
+```
+
+В форке: «Авто» (FLAC → MP3 320), MP3 320 и «Экономия»; локальный прокси для
+lossless, замер характеристик через `ffprobe`, скрытый токен в WebUI и
+самообновление. Подробности и ограничения — в
+[plugins/yandex_music/README.md](plugins/yandex_music/README.md).
 
 ### Каталог плагинов Bookworm (прототип)
 
@@ -117,7 +136,7 @@ APK публикуется в GitHub Releases с тегом `volumio-browser-v<�
 
 ## Обновление
 
-Radio for Me, Звук, Boot Tuner и Bluetooth Audio используют общий модуль
+Radio for Me, Звук, Яндекс Музыка, Boot Tuner и Bluetooth Audio используют общий модуль
 `plugins/plugin-update`.
 Обновление работает без `.git`: список файлов берётся из GitHub API, файлы —
 из raw, проверяются git-blob SHA-1, JS-синтаксис и JSON, при ошибке файлы
@@ -141,6 +160,11 @@ node scripts/sync-plugin-update.js --check
 node scripts/sync-plugin-update.js --check
 node --check plugins/radio-for-me/index.js
   node --check plugins/sberzvuk/index.js
+  node --check plugins/yandex_music/index.js
+  node --check plugins/yandex_music/proxy.js
+  node --check plugins/yandex_music/quality.js
+  node --check plugins/yandex_music/track.js
+  node --check plugins/yandex_music/stream-info.js
   node --check plugins/bookworm-catalog/index.js
   node --check plugins/boot-tuner/index.js
   node --check plugins/boot-tuner/lib/boot-tuner.js
@@ -152,7 +176,8 @@ node --test tests/*.test.js
 
 GitHub Actions запускает эти проверки при каждом push в `main` и при pull
 request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-update`,
-`update_guard`, ZIP-валидацию, проверку живости, атомарную запись и
+`update_guard`, ZIP-валидацию, проверку живости, атомарную запись, выбор
+качества и прокси Яндекс Музыки и
 согласованность версий/копий модуля, каталог плагинов Bookworm и
 чистые функции Boot Tuner.
 
@@ -165,13 +190,17 @@ request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-updat
 ## English
 
 This is the RAV62 monorepo for Volumio plugins. Users install one plugin only,
-from the ZIP attached to GitHub Releases (`radio-for-me-latest` or
-`sberzvuk-latest`), then run `volumio plugin install` from the extracted
+from the ZIP attached to GitHub Releases (`radio-for-me-latest`,
+`sberzvuk-latest` or `yandex_music-latest`), then run `volumio plugin install` from the extracted
 folder. The `bookworm-catalog` prototype lists official Bookworm plugins from
 `volumio/volumio-plugins-sources-bookworm` and installs the selected plugin
 without the blocked plugin-store API. Cloning the monorepo is only needed for
-development. Radio for Me, Zvuk, Boot Tuner and Bluetooth Audio use the shared
+development. Radio for Me, Zvuk, Yandex Music, Boot Tuner and Bluetooth Audio use the shared
 `plugins/plugin-update` module, which fetches the GitHub tree and raw files,
 verifies SHA-1/syntax and rolls back on failure. Bluetooth Audio adds A2DP
 receive and transmit for Volumio 4; see its README for limitations. The old
 repositories remain as archives with a bridge release that points here.
+Yandex Music is an improved fork of Chaa's plugin
+(https://github.com/achechulin/volumio-plugins-sources/tree/master/yandex_music):
+lossless FLAC with MP3 fallback, a local stream proxy, ffprobe-measured
+format details, hidden token and self-updates.

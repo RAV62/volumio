@@ -1,0 +1,14 @@
+{
+  "token": {
+    "type": "string",
+    "value": ""
+  },
+  "quality": {
+    "type": "string",
+    "value": "auto"
+  },
+  "hq": {
+    "type": "boolean",
+    "value": false
+  }
+}
