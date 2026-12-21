@@ -130,7 +130,7 @@ Proxy.prototype._handle = function (req, res) {
 	}
 
 	var headers = {
-            'User-Agent': 'YandexMusicVolumio/0.3.0',
+      'User-Agent': 'YandexMusicVolumio/0.4.2',
 		'Accept': '*/*'
 	};
 	// Range нужен ffprobe и MPD для перемотки/чтения заголовка потока.

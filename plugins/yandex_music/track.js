@@ -5,14 +5,18 @@ var https = require('https');
 var Proxy = require('./proxy.js');
 var Quality = require('./quality.js');
 
-// V2 (lossless) возвращает исходник во FLAC/FLAC-in-MP4. MPD понимает его
-// только с правильным Content-Type и, для encraw, после AES-расшифровки —
-// поэтому такие ссылки всегда идут через локальный loopback-прокси.
+// V2 (lossless) возвращает лучший доступный исходник: FLAC/FLAC-in-MP4,
+// AAC-in-MP4 или MP3. MPD понимает его только с правильным Content-Type
+// и, для encraw, после AES-расшифровки — поэтому такие ссылки всегда идут
+// через локальный loopback-прокси.
 // В запросе кодеки перечисляются через запятую, а в подписываемой строке
 // Яндекс склеивает их без разделителей: flacmp3flac-mp4. Запятые в подписи
 // меняют HMAC, и API отвечает 403 Forbidden даже при доступном FLAC.
-var LOSSLESS_QUERY_CODECS = 'flac,mp3,flac-mp4';
-var LOSSLESS_SIGN_CODECS = 'flacmp3flac-mp4';
+// Важно перечислять и AAC: иначе при отсутствии FLAC сервер отдаёт MP3 192,
+// хотя для этого же трека доступен AAC 256. С полным списком API сам выбирает
+// FLAC, затем AAC, затем MP3 (проверено на реальных ответах get-file-info).
+var BEST_QUERY_CODECS = 'flac-mp4,flac,aac-mp4,mp3';
+var BEST_SIGN_CODECS = 'flac-mp4flacaac-mp4mp3';
 var DOWNLOAD_INFO_TIMEOUT_MS = 10000;
 
 function requestJson(url, headers) {
@@ -79,12 +83,12 @@ async function getMp3(client, trackId, quality, logger, deps) {
 	};
 }
 
-async function getLossless(client, trackId, logger, deps) {
+async function getBestAvailable(client, trackId, logger, deps) {
 	var id = trackKey(trackId);
 	var now = deps.now ? deps.now() : Date.now();
 	// Подпись и алгоритм — из оригинального плагина Chaa; запрос только
 	// разрешает получить ссылку на уже доступный пользователю поток.
-	var signed = String(now) + id + 'lossless' + LOSSLESS_SIGN_CODECS + 'raw';
+	var signed = String(now) + id + 'lossless' + BEST_SIGN_CODECS + 'raw';
 	var sign = crypto.createHmac('sha256', 'kzqU4XhfCaY6B6JTHODeq5').update(signed).digest('base64').replace(/=/g, '');
 	var resp = await client.request.request({
 		method: 'GET',
@@ -93,7 +97,7 @@ async function getLossless(client, trackId, logger, deps) {
 			ts: now,
 			trackId: id,
 			quality: 'lossless',
-			codecs: LOSSLESS_QUERY_CODECS,
+			codecs: BEST_QUERY_CODECS,
 			transports: 'raw',
 			sign: sign
 		}
@@ -105,16 +109,22 @@ async function getLossless(client, trackId, logger, deps) {
 	if (!Proxy.isAllowedUpstreamUrl(info.url)) {
 		throw new Error('unexpected stream host');
 	}
-	if (!Quality.isLosslessCodec(info.codec) && info.codec !== 'mp3') {
+	var codec = String(info.codec).toLowerCase();
+	var lossless = Quality.isLosslessCodec(codec);
+	var aac = Quality.isAacCodec(codec);
+	if (!lossless && !aac && codec !== 'mp3') {
 		throw new Error('unsupported codec: ' + info.codec);
 	}
-	info.ext = Quality.isLosslessCodec(info.codec) ? '.flac' : '.mp3';
+	if (info.preview) {
+		throw new Error('preview is not allowed for playback');
+	}
+	info.ext = lossless ? '.flac' : (aac ? (codec === 'aac-mp4' ? '.m4a' : '.aac') : '.mp3');
 	return {
 		uri: Proxy.buildProxyUrl(Proxy.PORT, info),
-		codec: String(info.codec).toLowerCase(),
+		codec: codec,
 		bitrate: Number(info.bitrate) > 0 ? Number(info.bitrate) : 0,
 		transport: info.transport || 'raw',
-		lossless: Quality.isLosslessCodec(info.codec)
+		lossless: lossless
 	};
 }
 
@@ -123,7 +133,12 @@ async function getTrackUrl(client, trackId, qualityOrLegacyHq, logger, deps) {
 	var requested = Quality.normalizeQuality(qualityOrLegacyHq);
 	if (requested === Quality.QUALITY_AUTO) {
 		try {
-			return await getLossless(client, trackId, logger, options);
+			var best = await getBestAvailable(client, trackId, logger, options);
+			if (!best.lossless && logger && typeof logger.info === 'function') {
+				logger.info('YANDEX_MUSIC: FLAC недоступен, выбран ' + best.codec +
+					(best.bitrate ? ' ' + best.bitrate + ' кбит/с' : ''));
+			}
+			return best;
 		} catch (e) {
 			// 403 not-allowed означает, что у аккаунта/трека нет FLAC. Это
 			// штатная ситуация, а не ошибка воспроизведения: сразу идём в MP3.

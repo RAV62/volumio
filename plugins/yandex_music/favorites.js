@@ -54,18 +54,19 @@ function requestOptions(uid, type, id, liked) {
     return options;
 }
 
-function parseLiked(type, result) {
-    var set = {};
+function likedRows(type, result) {
     var rows;
     if (type === 'tracks') {
         rows = (result && result.library && result.library.tracks) || [];
     } else {
         rows = (result && Array.isArray(result) ? result : (result && result.result)) || [];
     }
-    rows.forEach(function (row) {
-        if (!row) {
-            return;
-        }
+    return Array.isArray(rows) ? rows.filter(function (row) { return !!row; }) : [];
+}
+
+function parseLiked(type, result) {
+    var set = {};
+    likedRows(type, result).forEach(function (row) {
         if (type === 'playlists') {
             var playlist = row.playlist || row;
             if (playlist.uid !== undefined && playlist.kind !== undefined) {
@@ -83,11 +84,78 @@ function parseLiked(type, result) {
     return set;
 }
 
+// В likes/tracks API отдаёт только id и albumId. Для пакетного запроса
+// полных треков нужна пара id:albumId; без неё часть треков не находится.
+function likedTrackRefs(rows) {
+    var seen = {};
+    var refs = [];
+    (Array.isArray(rows) ? rows : []).forEach(function (row) {
+        if (!row || row.id === undefined || row.id === null) {
+            return;
+        }
+        var id = String(row.id);
+        if (seen[id]) {
+            return;
+        }
+        seen[id] = true;
+        refs.push({
+            id: id,
+            albumId: row.albumId !== undefined && row.albumId !== null ? String(row.albumId) : ''
+        });
+    });
+    return refs;
+}
+
+function likedAlbumRefs(rows) {
+    var seen = {};
+    var ids = [];
+    (Array.isArray(rows) ? rows : []).forEach(function (row) {
+        if (!row || row.id === undefined || row.id === null) {
+            return;
+        }
+        var id = String(row.id);
+        if (!seen[id]) {
+            seen[id] = true;
+            ids.push(id);
+        }
+    });
+    return ids;
+}
+
+// Книги и подкасты в Яндекс Музыке приходят в likes/albums как обычные
+// альбомы, а их выпуски — в likes/tracks как треки с особым type.
+function albumSection(album) {
+    var type = String((album && album.type) || '').toLowerCase();
+    if (type === 'audiobook') {
+        return 'books';
+    }
+    if (type === 'podcast') {
+        return 'podcasts';
+    }
+    return 'albums';
+}
+
+function trackSection(track) {
+    var type = String((track && track.type) || '').toLowerCase();
+    if (type === 'audiobook') {
+        return 'books';
+    }
+    if (type === 'podcast-episode' || type === 'podcast') {
+        return 'podcasts';
+    }
+    return 'tracks';
+}
+
 module.exports = {
     PLURALS: PLURALS,
     emptySets: emptySets,
     targetFromUri: targetFromUri,
     isOwnLikesPlaylist: isOwnLikesPlaylist,
     requestOptions: requestOptions,
-    parseLiked: parseLiked
+    likedRows: likedRows,
+    parseLiked: parseLiked,
+    likedTrackRefs: likedTrackRefs,
+    likedAlbumRefs: likedAlbumRefs,
+    albumSection: albumSection,
+    trackSection: trackSection
 };

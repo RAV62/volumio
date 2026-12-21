@@ -27,6 +27,10 @@ function mp3Client(options) {
   const opts = options || {};
   const calls = { lossless: 0, download: 0 };
   const losslessRequests = [];
+  const stream = Object.assign({
+    codec: 'flac-mp4', bitrate: 0, transport: 'raw',
+    url: 'https://strm-mar-158.strm.yandex.net/path/track.flac?token=x'
+  }, opts.streamInfo || {});
   return {
     calls,
     losslessRequests,
@@ -39,10 +43,7 @@ function mp3Client(options) {
           if (opts.losslessError) throw opts.losslessError;
           return {
             result: {
-              downloadInfo: {
-                codec: 'flac-mp4', bitrate: 0, transport: 'raw',
-                url: 'https://strm-mar-158.strm.yandex.net/path/track.flac?token=x'
-              }
+              downloadInfo: Object.assign({}, stream)
             }
           };
         }
@@ -78,8 +79,11 @@ test('Yandex quality: MP3 выбирает 320/economy 192 и отбрасыва
     Quality.selectMp3Variant([MP3_LIST[2]], 'mp3');
   }, /no_mp3/);
   assert.equal(Quality.displayCodec('flac-mp4'), 'flac');
+  assert.equal(Quality.displayCodec('aac-mp4'), 'aac');
   assert.equal(Quality.isLosslessCodec('FLAC'), true);
   assert.equal(Quality.isLosslessCodec('mp3'), false);
+  assert.equal(Quality.isAacCodec('AAC-MP4'), true);
+  assert.equal(Quality.isAacCodec('mp3'), false);
 });
 
 test('Yandex track: auto получает FLAC через loopback-прокси', async function () {
@@ -93,9 +97,9 @@ test('Yandex track: auto получает FLAC через loopback-прокси'
   // Сверяем с точной строкой из оригинального track.js (Chaa), иначе API даёт 403.
   const query = mock.losslessRequests[0].query;
   const expectedSign = crypto.createHmac('sha256', 'kzqU4XhfCaY6B6JTHODeq5')
-    .update('1700000000103220504losslessflacmp3flac-mp4raw')
+    .update('1700000000103220504losslessflac-mp4flacaac-mp4mp3raw')
     .digest('base64').replace(/=/g, '');
-  assert.equal(query.codecs, 'flac,mp3,flac-mp4');
+  assert.equal(query.codecs, 'flac-mp4,flac,aac-mp4,mp3');
   assert.equal(query.sign, expectedSign);
   assert.equal(query.quality, 'lossless');
   assert.equal(query.transports, 'raw');
@@ -108,6 +112,53 @@ test('Yandex track: auto получает FLAC через loopback-прокси'
   assert.equal(parsed.codec, 'flac-mp4');
   assert.equal(Proxy.contentTypeFor(parsed.codec), 'audio/mp4');
   assert.equal(parsed.upstreamUrl, 'https://strm-mar-158.strm.yandex.net/path/track.flac?token=x');
+});
+
+test('Yandex track: без FLAC auto выбирает AAC 256 из ответа API и не идёт в MP3 192', async function () {
+  const mock = mp3Client({
+    streamInfo: {
+      codec: 'aac-mp4', bitrate: 256,
+      url: 'https://strm-mar-158.strm.yandex.net/path/track.m4a?token=x'
+    }
+  });
+  const info = [];
+  const data = await getTrackUrl(mock.client, '159811491', 'auto', {
+    info: function (message) { info.push(message); }
+  }, {
+    now: function () { return 1700000000; }
+  });
+  assert.equal(mock.calls.lossless, 1);
+  assert.equal(mock.calls.download, 0);
+  assert.equal(info.length, 1);
+  assert.match(info[0], /FLAC недоступен.*aac-mp4 256/);
+  assert.equal(data.codec, 'aac-mp4');
+  assert.equal(data.lossless, false);
+  assert.equal(data.bitrate, 256);
+  assert.equal(new URL(data.uri).searchParams.get('ext'), '.m4a');
+  const parsed = Proxy.parseStreamRequest(data.uri.replace('http://127.0.0.1:6601', ''), 'GET');
+  assert.equal(parsed.error, undefined);
+  assert.equal(parsed.codec, 'aac-mp4');
+  assert.equal(Proxy.contentTypeFor(parsed.codec), 'audio/mp4');
+});
+
+test('Yandex track: превью AAC не выдаётся за полный трек, auto уходит в MP3', async function () {
+  const mock = mp3Client({
+    streamInfo: {
+      codec: 'aac-mp4', bitrate: 256, preview: true,
+      url: 'https://strm-mar-158.strm.yandex.net/path/preview.m4a?token=x'
+    }
+  });
+  const warnings = [];
+  const data = await getTrackUrl(mock.client, '159811491', 'auto', {
+    warn: function (message) { warnings.push(message); }
+  }, {
+    requestJson: async function (url) { return mp3Info(url); }
+  });
+  assert.equal(mock.calls.lossless, 1);
+  assert.equal(mock.calls.download, 1);
+  assert.match(warnings[0], /FLAC недоступен.*preview/);
+  assert.equal(data.codec, 'mp3');
+  assert.equal(data.bitrate, 320);
 });
 
 test('Yandex track: auto при отказе FLAC уходит в MP3 320 и строит ссылку', async function () {
@@ -291,17 +342,32 @@ test('Yandex state: замер применяется и к потоку, кот
 });
 
 const Favorites = require('../plugins/yandex_music/favorites');
+const Pages = require('../plugins/yandex_music/pages');
 
 function kewStub() {
+  // Volumio местами вызывает .fail() на результате .then(). Повторяем это
+  // свойство kew только у возвращаемых плагином промисов, не трогая
+  // глобальный Promise: иначе тест перестал бы ловить исходный краш backend.
+  function kewify(promise) {
+    if (!promise || typeof promise.then !== 'function' || promise.fail) return promise;
+    const nativeThen = promise.then;
+    promise.then = function (onFulfilled, onRejected) {
+      return kewify(nativeThen.call(this, onFulfilled, onRejected));
+    };
+    promise.fail = function (onRejected) {
+      return kewify(nativeThen.call(this, undefined, onRejected));
+    };
+    return promise;
+  }
   return {
     defer: function () {
       let resolve;
       let reject;
-      const promise = new Promise(function (yes, no) { resolve = yes; reject = no; });
+      const promise = kewify(new Promise(function (yes, no) { resolve = yes; reject = no; }));
       return { promise: promise, resolve: resolve, reject: reject };
     },
-    resolve: function (value) { return Promise.resolve(value); },
-    reject: function (err) { return Promise.reject(err); }
+    resolve: function (value) { return kewify(Promise.resolve(value)); },
+    reject: function (err) { return kewify(Promise.reject(err)); }
   };
 }
 
@@ -328,6 +394,7 @@ function loadYandexMusic() {
     if (name === 'kew') return kew;
     if (name === './playlist.js') return playlist;
     if (name === './favorites.js') return Favorites;
+    if (name === './pages.js') return Pages;
     if (name === 'v-conf' || name === 'node-cache') return function () {};
     if (name === 'yandex-music-client') return { YandexMusicClient: function () {} };
     if (name === './track.js') return getTrackUrl;
@@ -343,7 +410,7 @@ function loadYandexMusic() {
     clearTimeout: clearTimeout, Promise: Promise
   };
   vm.runInNewContext(source, sandbox, { filename: 'yandex_music/index.js' });
-  return { YandexMusic: sandbox.module.exports, Playlist: playlist };
+  return { YandexMusic: sandbox.module.exports, Playlist: playlist, kew: kew };
 }
 
 test('Yandex favorites: URI, API payload and liked-set parsing', function () {
@@ -382,6 +449,18 @@ test('Yandex favorites: URI, API payload and liked-set parsing', function () {
   for (const type of Object.keys(Favorites.PLURALS)) {
     assert.deepEqual(Favorites.parseLiked(Favorites.PLURALS[type], null), {});
   }
+  assert.deepEqual(Favorites.likedTrackRefs([
+    { id: '1', albumId: 'a1' }, { id: '1', albumId: 'a1' }, { id: '2' }
+  ]), [{ id: '1', albumId: 'a1' }, { id: '2', albumId: '' }]);
+  assert.deepEqual(Favorites.likedAlbumRefs([{ id: 3 }, { id: '3' }, { id: 4 }]), ['3', '4']);
+  assert.equal(Favorites.trackSection({ type: 'music' }), 'tracks');
+  assert.equal(Favorites.trackSection({ type: 'audiobook' }), 'books');
+  assert.equal(Favorites.trackSection({ type: 'podcast-episode' }), 'podcasts');
+  assert.equal(Favorites.albumSection({ type: 'audiobook' }), 'books');
+  assert.equal(Favorites.albumSection({ type: 'podcast' }), 'podcasts');
+  assert.equal(Favorites.albumSection({ type: 'compilation' }), 'albums');
+  assert.equal(Favorites.albumSection({ type: 'single' }), 'albums');
+  assert.equal(Favorites.albumSection({}), 'albums');
 });
 
 test('Yandex playlist: книги и подкасты без исполнителя, популярные треки исполнителя', async function () {
@@ -429,7 +508,7 @@ test('Yandex playlist: книги и подкасты без исполните�
   assert.match(top[0].album, /^Альбом$/);
 });
 
-test('Yandex plugin: лайки синхронизируются, трек попадает и в локальное избранное', async function () {
+test('Yandex plugin: лайки синхронизируются только с Яндексом, локальное избранное Volumio не меняется', async function () {
   const YandexMusic = loadYandexMusic().YandexMusic;
   const plugin = Object.create(YandexMusic.prototype);
   const uid = '982870753';
@@ -439,6 +518,9 @@ test('Yandex plugin: лайки синхронизируются, трек по�
   plugin.uid = uid;
   plugin._likedSets = null;
   plugin._likedSetsAt = 0;
+  plugin._likedRowsStale = false;
+  plugin._favoritesData = null;
+  plugin._favoritesDataAt = 0;
   plugin._likedArtists = [];
   plugin.playlists = {};
   plugin.titles = {};
@@ -482,17 +564,22 @@ test('Yandex plugin: лайки синхронизируются, трек по�
   const item = { type: 'song', uri: 'yandex_music/track/63750572:10170467@982870753:3' };
   plugin._decorateItems([item]);
   assert.equal(item.favourite, true);
+  assert.equal(item.favorite, true);
   await plugin._getLikedSets();
   assert.equal(requests.length, 4);
 
   const trackUri = 'yandex_music/track/63750572:10170467@982870753:3';
   plugin.playlists[uid + ':3'] = { tracks: [{ uri: trackUri }] };
-  await plugin.addToFavourites({ uri: trackUri });
+  const adding = plugin.addToFavourites({ uri: trackUri });
+  // Volumio делает returnedData.then(...).fail(...), поэтому наружу должен
+  // уходить kew-совместимый Promise, а не нативный.
+  assert.equal(typeof adding.fail, 'function');
+  assert.equal(typeof adding.then(function () {}).fail, 'function');
+  await adding;
   assert.equal(requests[4].method, 'POST');
   assert.equal(requests[4].url, '/users/{userId}/likes/tracks/add-multiple');
   assert.deepEqual(requests[4].formData, { 'track-ids': '63750572' });
-  assert.equal(local.length, 1);
-  assert.deepEqual(local[0], ['favorites', 'favourites', 'yandex_music', trackUri]);
+  assert.equal(local.length, 0);
   assert.equal(plugin._likedSets.tracks['63750572'], true);
   assert.equal(plugin.playlists[uid + ':3'].tracks.length, 0);
   assert.equal(item.favourite, true);
@@ -504,7 +591,8 @@ test('Yandex plugin: лайки синхронизируются, трек по�
   assert.equal(plugin._likedSets.tracks['63750572'], undefined);
   plugin._decorateItems([item]);
   assert.equal(item.favourite, false);
-  assert.equal(local.length, 1);
+  assert.equal(item.favorite, false);
+  assert.equal(local.length, 0);
 
   const artistUri = 'yandex_music/artist/3758';
   await plugin.removeFromFavourites({ uri: artistUri });
@@ -512,10 +600,256 @@ test('Yandex plugin: лайки синхронизируются, трек по�
   assert.deepEqual(requests[6].formData, { 'artist-ids': '3758' });
   await plugin.addToFavourites({ uri: artistUri });
   assert.equal(requests[7].url, '/users/{userId}/likes/artists/add-multiple');
-  assert.equal(local.length, 1);
+  assert.equal(local.length, 0);
   await plugin.addToFavourites({ uri: 'yandex_music/playlist/982870753:3' });
   await plugin.removeFromFavourites({ uri: 'not-yandex' });
   assert.equal(requests.length, 8);
+  assert.equal(plugin._likedRowsStale, true);
+  assert.equal(plugin._favoritesData, null);
+});
+
+test('Yandex plugin: сердечко добавляется на альбомы, плейлисты, исполнителей, книги и подкасты', function () {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  plugin._likedSets = null;
+  const items = [
+    { type: 'song', uri: 'yandex_music/track/t1' },
+    { type: 'folder', uri: 'yandex_music/album/al1' },
+    { type: 'folder', uri: 'yandex_music/artist/ar1' },
+    { type: 'playlist', uri: 'yandex_music/playlist/1:2' },
+    { type: 'folder', uri: 'yandex_music/album/book1' },
+    { type: 'folder', uri: 'yandex_music/album/pod1' },
+    { type: 'playlist', uri: 'yandex_music/radio/genre:rock' },
+    { type: 'folder', uri: 'yandex_music/page/collection' }
+  ];
+
+  // Тип меняется и до загрузки списка лайков, иначе сердечко не появится
+  // на карточке, пока фоновая проверка лайков ещё не завершилась.
+  plugin._decorateItems(items);
+  assert.deepEqual(Array.from(items, function (x) { return x.type; }), [
+    'song', 'folder-with-favourites', 'folder-with-favourites', 'folder-with-favourites',
+    'folder-with-favourites', 'folder-with-favourites', 'playlist', 'folder'
+  ]);
+  assert.equal(items[0].favourite, undefined);
+
+  plugin._likedSets = {
+    tracks: { t1: true }, albums: { al1: true, book1: true }, artists: { ar1: true }, playlists: { '1:2': true }
+  };
+  plugin._decorateItems(items);
+  assert.deepEqual(Array.from(items, function (x) { return !!x.favourite; }), [
+    true, true, true, true, true, false, false, false
+  ]);
+});
+
+test('Yandex plugin: снятие сердечка не запускает локальное удаление и переброс Volumio', async function () {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  plugin._favouriteHook = null;
+  const removed = [];
+  const originalCalls = [];
+  let coreCallbackCalls = 0;
+  function originalRemove(name, service, uri) {
+    originalCalls.push([name, service, uri]);
+    return Promise.resolve({ local: true });
+  }
+  const manager = { removeFromFavourites: originalRemove };
+  plugin.commandRouter = { playListManager: manager };
+  plugin.removeFromFavourites = async function (data) {
+    removed.push(data);
+    return { service: 'yandex_music', uri: data.uri, favourite: false };
+  };
+
+  plugin._installFavouriteHook();
+  const wrapped = manager.removeFromFavourites;
+  plugin._installFavouriteHook();
+  assert.equal(manager.removeFromFavourites, wrapped);
+  const trackUri = 'yandex_music/track/63750572:10170467@982870753:3';
+  const pending = manager.removeFromFavourites('Favourites', 'yandex_music', trackUri);
+  // Websocket ядра делает returnedData.then(...).fail(...); промис должен быть
+  // kew-совместимым и НИКОГДА не запускать его локальный обработчик.
+  assert.equal(typeof pending.fail, 'function');
+  pending.then(function () { coreCallbackCalls++; });
+
+  await new Promise(function (resolve) { setImmediate(resolve); });
+  assert.equal(removed.length, 1);
+  assert.equal(removed[0].uri, trackUri);
+  assert.equal(removed[0].service, 'yandex_music');
+  assert.equal(originalCalls.length, 0);
+  assert.equal(coreCallbackCalls, 0);
+
+  const foreign = await manager.removeFromFavourites('Favourites', 'other_service', 'other/track/1');
+  assert.equal(foreign.local, true);
+  assert.deepEqual(Array.from(originalCalls), [['Favourites', 'other_service', 'other/track/1']]);
+  plugin._uninstallFavouriteHook();
+  assert.equal(manager.removeFromFavourites, originalRemove);
+});
+
+test('Yandex plugin: после лайка плеер получает состояние, а открытая страница — свежий список', async function () {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  const uid = '982870753';
+  const messages = [];
+  const favourites = [];
+  plugin.uid = uid;
+  plugin._likedSets = { tracks: {}, albums: {}, artists: {}, playlists: {} };
+  plugin._likedSetsAt = Date.now();
+  plugin._likedRowsStale = false;
+  plugin._favoritesData = null;
+  plugin._favoritesDataAt = 0;
+  plugin._likedArtists = [];
+  plugin.playlists = {};
+  plugin.titles = {};
+  plugin._currentBrowseUri = 'yandex_music/page/collection';
+  plugin.logger = { warn: function () {}, error: function () {} };
+  plugin.getI18n = function (key) { return key; };
+  plugin.checkUid = async function () { return uid; };
+  plugin.browseCache = { get: function () { return undefined; }, set: function () {} };
+  plugin.client = { request: { request: async function (options) {
+    if (options.method === 'GET') return { result: { library: { tracks: [] } } };
+    return { result: 'ok' };
+  } } };
+  plugin.commandRouter = {
+    pushToastMessage: function () {},
+    broadcastMessage: function () { messages.push(Array.prototype.slice.call(arguments)); },
+    emitFavourites: function (state) { favourites.push(state); }
+  };
+  let pageTitle = 'Коллекция после добавления';
+  plugin.handleBrowseUri = async function (uri) {
+    return { navigation: { lists: [{ title: pageTitle, items: [{ uri: uri, title: 'Текущая страница' }] }] } };
+  };
+
+  const trackUri = 'yandex_music/track/63750572:10170467@982870753:3';
+  const added = await plugin.addToFavourites({ uri: trackUri });
+  assert.equal(added.service, 'yandex_music');
+  assert.equal(added.uri, trackUri);
+  assert.equal(added.favourite, true);
+  // urifavourites для добавления backend отправляет по возвращённому состоянию.
+  assert.equal(favourites.length, 0);
+  await new Promise(function (resolve) { setImmediate(resolve); });
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0][0], 'pushBrowseLibrary');
+  assert.equal(messages[0][1].navigation.lists[0].title, 'Коллекция после добавления');
+
+  pageTitle = 'Коллекция после удаления';
+  const removed = await plugin.removeFromFavourites({ uri: trackUri });
+  assert.equal(removed.favourite, false);
+  assert.equal(favourites.length, 1);
+  assert.equal(favourites[0].uri, trackUri);
+  assert.equal(favourites[0].favourite, false);
+  await new Promise(function (resolve) { setImmediate(resolve); });
+  assert.equal(messages.length, 2);
+  assert.equal(messages[1][0], 'pushBrowseLibrary');
+  assert.equal(messages[1][1].navigation.lists[0].title, 'Коллекция после удаления');
+});
+
+test('Yandex plugin: полное избранное делится на треки, альбомы, артистов, плейлисты, книги и подкасты', async function () {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  plugin.uid = '1';
+  plugin.titles = {};
+  plugin.playlists = {};
+  plugin.logger = { warn: function () {}, error: function () {} };
+  plugin._likedSets = {
+    tracks: { tm: true, tb: true, tp: true },
+    albums: { am: true, ab: true, ap: true },
+    artists: { ar: true },
+    playlists: { '1:3': true, '5:7': true }
+  };
+  plugin._likedSetsAt = Date.now();
+  plugin._likedRowsStale = false;
+  plugin._likedRows = {
+    tracks: [
+      { id: 'tm', albumId: 'am' },
+      { id: 'tb', albumId: 'ab' },
+      { id: 'tp', albumId: 'ap' }
+    ],
+    albums: [{ id: 'am' }, { id: 'ab' }, { id: 'ap' }],
+    artists: [{ id: 'ar', name: 'Artist', cover: { uri: 'avatars/ar-%%' } }],
+    playlists: [
+      { playlist: { uid: 1, kind: 3, title: 'Мне нравится' } },
+      { playlist: { uid: 5, kind: 7, title: 'Mix' } }
+    ]
+  };
+  plugin._favoritesData = null;
+  plugin._favoritesDataAt = 0;
+  plugin._getLikedSets = async function () { return plugin._likedSets; };
+  const trackCalls = [];
+  const albumCalls = [];
+  plugin.client = {
+    tracks: {
+      getTracks: async function (params) {
+        trackCalls.push(params);
+        return { result: [
+          { id: 'tm', title: 'Song', type: 'music', durationMs: 1000, coverUri: 'covers/tm-%%',
+            albums: [{ id: 'am', title: 'Album' }], artists: [{ name: 'Singer' }] },
+          { id: 'tb', title: 'Chapter', type: 'audiobook' },
+          { id: 'tp', title: 'Episode', type: 'podcast-episode' }
+        ] };
+      }
+    },
+    albums: {
+      getAlbumsByIds: async function (params) {
+        albumCalls.push(params);
+        return { result: [
+          { id: 'am', title: 'Album', type: 'compilation', coverUri: 'covers/am-%%',
+            artists: [{ name: 'Artist' }] },
+          { id: 'ab', title: 'Book', type: 'audiobook' },
+          { id: 'ap', title: 'Show', type: 'podcast' }
+        ] };
+      }
+    }
+  };
+
+  const data = await plugin._getFavorites();
+  assert.deepEqual(JSON.parse(JSON.stringify(trackCalls)),
+    [{ track_ids: 'tm:am,tb:ab,tp:ap', with_positions: false }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(albumCalls)), [{ 'album-ids': 'am,ab,ap' }]);
+  assert.deepEqual(Array.from(data.tracks, function (x) { return [x.title, x.type, x.favourite]; }),
+    [['Song', 'song', true]]);
+  assert.deepEqual(Array.from(data.books, function (x) { return x.title; }), ['Chapter', 'Book']);
+  assert.deepEqual(Array.from(data.podcasts, function (x) { return x.title; }), ['Episode', 'Show']);
+  assert.deepEqual(Array.from(data.albums, function (x) { return x.title; }), ['Album']);
+  assert.deepEqual(Array.from(data.artists, function (x) { return x.title; }), ['Artist']);
+  assert.deepEqual(Array.from(data.playlists, function (x) { return x.title; }), ['Mix']);
+  assert.equal(data.albums[0].uri, 'yandex_music/album/am');
+  assert.equal(data.books[1].uri, 'yandex_music/album/ab');
+  assert.equal(data.playlists[0].uri, 'yandex_music/playlist/5:7');
+  assert.equal(data.podcasts[0].favourite, true);
+
+  await plugin._getFavorites();
+  assert.equal(trackCalls.length, 1);
+  assert.equal(albumCalls.length, 1);
+
+  plugin._updateLikedState({ type: 'album', id: 'am' }, false);
+  assert.equal(plugin._favoritesData, null);
+  assert.equal(plugin._likedRowsStale, true);
+});
+
+test('Yandex plugin: «Мои плейлисты» не дублируют сердечки из «Мне нравится»', async function () {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  plugin.uid = 'u1';
+  plugin.titles = {};
+  plugin.playlists = {};
+  plugin.logger = { warn: function () {}, error: function () {} };
+  plugin.getI18n = function (key) { return key; };
+  plugin._getLikedSets = async function () { return {}; };
+  plugin._decorateItems = function (items) { return items; };
+  plugin.client = {
+    user: {
+      getPlayLists: async function () {
+        return { result: [
+          { uid: 'u1', kind: 3, title: 'Мне нравится', cover: {} },
+          { uid: 'u1', kind: 5, title: 'Мой плейлист', cover: {} }
+        ] };
+      }
+    }
+  };
+
+  const response = await plugin.browseMyPlaylists();
+  const items = response.navigation.lists[0].items;
+  assert.deepEqual(Array.from(items, function (x) { return x.title; }), ['Мой плейлист']);
+  assert.equal(items.some(function (x) { return x.id === 'u1:3'; }), false);
 });
 
 test('Yandex plugin: сердечко альбома сохраняется в кэше главной страницы', function () {
@@ -546,75 +880,36 @@ test('Yandex plugin: сердечко альбома сохраняется в �
   assert.equal(plugin.browseCache.get('root').navigation.lists[0].items[0].favourite, false);
 });
 
-test('Yandex plugin: корневой каталог собирает релизы, плейлисты, подкасты и исполнителей', async function () {
+test('Yandex plugin: корневой каталог — семь тематических папок без отдельного избранного', async function () {
   const YandexMusic = loadYandexMusic().YandexMusic;
   const plugin = Object.create(YandexMusic.prototype);
   plugin.uid = 'u1';
-  plugin.titles = {};
-  plugin.playlists = {};
-  plugin._likedArtists = [{ id: 'a1', name: 'Любимый', cover: { uri: 'covers/liked-%%' } }];
-  plugin.browseCache = { get: function () { return undefined; } };
-  plugin._getLikedSets = async function () {
-    plugin._likedSets = {
-      tracks: { 't1': true }, albums: { '1': true }, artists: { 'a1': true }, playlists: { '5:7': true }
-    };
-    return plugin._likedSets;
-  };
-  plugin.logger = { warn: function () {}, error: function () {} };
   plugin.getI18n = function (key) { return key; };
-  plugin.client = {
-    landing: {
-      getNewReleases: async function () { return { result: { newReleases: [1, 2] } }; },
-      getNewPlaylists: async function () { return { result: { newPlaylists: [{ uid: 5, kind: 7 }, { uid: 8, kind: 9 }] } }; },
-      getNewPodcasts: async function () { return { result: { podcasts: ['3'] } }; }
-    },
-    rotor: {
-      getRotorStationsDashboard: async function () {
-        return { result: { stations: [{ station: {
-          id: { type: 'genre', tag: 'rock' }, name: 'Рок', fullImageUrl: 'covers/rock-%%'
-        } }] } };
-      }
-    },
-    albums: {
-      getAlbumsByIds: async function (params) {
-        if (params['album-ids'] === '3') {
-          return { result: [{ id: 3, title: 'Подкаст', artists: [], coverUri: 'covers/podcast-%%' }] };
-        }
-        assert.equal(params['album-ids'], '1,2');
-        return { result: [
-          { id: 1, title: 'Релиз', coverUri: 'covers/release-%%',
-            artists: [{ id: 'a2', name: 'Новый', cover: { uri: 'covers/new-%%' } }] },
-          { id: 2, title: 'Без исполнителя', artists: [], coverUri: 'covers/release2-%%' }
-        ] };
-      }
-    },
-    playlists: {
-      getPlaylistsByIds: async function (params) {
-        assert.deepEqual(params.playlistIds, ['5:7', '8:9']);
-        return { result: [
-          { uid: 5, kind: 7, title: 'Микс 1', cover: { uri: 'covers/mix1-%%' } },
-          { uid: 8, kind: 9, title: 'Микс 2', cover: {} }
-        ] };
-      }
-    }
-  };
+  plugin.checkUid = async function () { return 'u1'; };
+  plugin.client = { request: { request: async function () { throw new Error('корень не должен ходить в сеть'); } } };
 
   const root = await plugin.listRoot();
   const lists = root.navigation.lists;
-  assert.deepEqual(Array.from(lists, function (x) { return x.title; }), [
-    'MY_WAVE', 'MY_NEW_RELEASES', 'MY_POP_PLAYLISTS', 'MY_BOOKS_PODCASTS', 'MY_ARTISTS'
+  assert.equal(lists.length, 1);
+  assert.equal(lists[0].title, 'YM');
+  assert.deepEqual(Array.from(lists[0].items, function (x) { return x.title; }), [
+    'MY_WAVE', 'PAGE_FOR_YOU', 'PAGE_TRENDS', 'PAGE_BOOKS', 'PAGE_PODCASTS', 'PAGE_COLLECTION', 'PAGE_KIDS'
   ]);
-  assert.deepEqual(Array.from(lists[0].items, function (x) { return x.uri; }),
-    ['yandex_music/myplaylists', 'yandex_music/radio/genre:rock']);
-  assert.deepEqual(Array.from(lists[1].items, function (x) { return x.id; }), [1, 2]);
-  assert.deepEqual(Array.from(lists[1].items, function (x) { return x.favourite; }), [true, false]);
-  assert.deepEqual(Array.from(lists[2].items, function (x) { return x.favourite; }), [true, false]);
-  assert.equal(lists[2].items[0].uri, 'yandex_music/playlist/5:7');
-  assert.equal(plugin.titles['5:7'], 'Микс 1');
-  assert.equal(lists[3].items[0].uri, 'yandex_music/album/3');
-  assert.equal(lists[3].items[0].title, 'Подкаст');
-  assert.deepEqual(Array.from(lists[4].items, function (x) { return x.id; }), ['a1', 'a2']);
-  assert.deepEqual(Array.from(lists[4].items, function (x) { return x.favourite; }), [true, false]);
+  assert.deepEqual(Array.from(lists[0].items, function (x) { return x.uri; }), [
+    'yandex_music/page/wave', 'yandex_music/page/foryou',
+    'yandex_music/page/trends', 'yandex_music/page/books', 'yandex_music/page/podcasts',
+    'yandex_music/page/collection', 'yandex_music/page/kids'
+  ]);
+  assert.ok(lists[0].items.every(function (x) { return x.type === 'folder'; }));
+  const icons = ['my_wave.png', 'for_you.png', 'trends.png', 'books.png',
+    'podcasts.png', 'collection.png', 'for_kids.png'];
+  assert.deepEqual(Array.from(lists[0].items, function (x) {
+    return x.albumart.split('/').pop();
+  }), icons);
+  icons.forEach(function (icon) {
+    assert.ok(fs.existsSync(path.join(__dirname, '../plugins/yandex_music/icons', icon)), icon);
+  });
+  assert.equal(lists[0].items.some(function (x) { return x.uri.indexOf('/favorites') >= 0; }), false);
 });
 
 test('Yandex plugin: страница исполнителя показывает популярные треки и альбомы', async function () {
@@ -700,9 +995,275 @@ test('Yandex plugin: поиск показывает плейлисты, под�
   assert.equal(song.favourite, true);
   assert.equal(song.artist, '');
   const best = response.items.find(function (x) { return x.title === 'Лучший плейлист'; });
-  assert.equal(best.type, 'playlist');
+  // Карточка плейлиста остаётся открываемой, но получает сердечко Volumio.
+  assert.equal(best.type, 'folder-with-favourites');
   assert.equal(best.uri, 'yandex_music/playlist/1:2');
   assert.equal(best.favourite, true);
   assert.equal(plugin.titles['1:2'], 'Лучший плейлист');
   assert.ok(response.items.some(function (x) { return x.title === 'Подкаст' && x.uri === 'yandex_music/album/p1'; }));
+});
+
+function pagePlugin() {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  plugin.uid = 'u1';
+  plugin.titles = {};
+  plugin.logger = { warn: function () {}, error: function () {} };
+  plugin.getI18n = function (key) { return key; };
+  plugin.checkUid = async function () { return 'u1'; };
+  plugin._decorateItems = async function () {};
+  plugin._getLikedSets = async function () { return { tracks: {}, albums: {}, artists: {}, playlists: {} }; };
+  return plugin;
+}
+
+test('Yandex plugin: «Моя Волна» открывается как папка с волнами по категориям', async function () {
+  const plugin = pagePlugin();
+  const requests = [];
+  plugin.client = { request: { request: async function (options) {
+    requests.push(options.url);
+    assert.equal(options.method, 'GET');
+    assert.equal(options.url, '/landing-blocks/waves');
+    return { result: { waves: [
+      { id: 'mix', items: [{ title: 'Русский рок', stationId: 'genre:rusrock', compactImageUrl: 'covers/rock-%%' }] },
+      { id: 'mood', items: [{ title: 'Спокойное', stationId: 'mood:calm', compactImageUrl: 'covers/calm-%%' }] }
+    ] } };
+  } } };
+  const response = await plugin.browsePage('wave');
+  assert.deepEqual(requests, ['/landing-blocks/waves']);
+  const lists = response.navigation.lists;
+  assert.deepEqual(Array.from(lists, function (x) { return x.title; }),
+    ['MY_WAVE', 'WAVE_POPULAR', 'WAVE_MOOD']);
+  assert.equal(lists[0].items[0].uri, 'yandex_music/radio/user:onyourwave');
+  assert.equal(lists[1].items[0].uri, 'yandex_music/radio/genre:rusrock');
+  assert.equal(lists[1].items[0].albumart, 'https://covers/rock-200x200');
+  assert.equal(lists[1].items[0].title, 'Русский рок');
+});
+
+test('Yandex plugin: разделы книг и подкастов собирают альбомы с обложками', async function () {
+  const plugin = pagePlugin();
+  plugin.client = { request: { request: async function (options) {
+    if (options.url.indexOf('top100_podcasts') >= 0) {
+      return { result: { items: [{ data: {
+        album: { id: 'p1', title: 'Подкаст', cover: { uri: 'covers/podcast-%%' } },
+        artists: [{ id: 'a1', name: 'Ведущий' }]
+      } }] } };
+    }
+    if (options.url.indexOf('new_episodes_web') >= 0) {
+      return { playlist: { uid: 7, kind: 8, title: 'Новые выпуски', cover: {} } };
+    }
+    return { items: [] };
+  } } };
+  const response = await plugin.browsePage('podcasts');
+  const lists = response.navigation.lists;
+  assert.deepEqual(Array.from(lists, function (x) { return x.title; }), ['PODCASTS_TOP', 'PODCASTS_NEW']);
+  assert.equal(lists[0].items[0].uri, 'yandex_music/album/p1');
+  assert.equal(lists[0].items[0].type, 'folder');
+  assert.equal(lists[0].items[0].artist, 'Ведущий');
+  assert.equal(lists[0].items[0].albumart, 'https://covers/podcast-200x200');
+  assert.equal(lists[1].items[0].uri, 'yandex_music/playlist/7:8');
+  assert.equal(plugin.titles['7:8'], 'Новые выпуски');
+});
+
+test('Yandex plugin: «Детям» объединяет две подборки и не падает без одной секции', async function () {
+  const plugin = pagePlugin();
+  const warnings = [];
+  plugin.logger.warn = function (text) { warnings.push(text); };
+  plugin.client = { request: { request: async function (options) {
+    if (options.url.indexOf('Promotions_main_child') >= 0) {
+      return { promotions: [{ title: 'Мультфильмы', action: { weblink: '/album/42' }, imageUrl: 'covers/cartoon-%%' }] };
+    }
+    if (options.url.indexOf('ITOGI_KIDS_PROMOTION') >= 0) {
+      return { promotions: [{ title: 'Сказки', action: { weblink: '/playlist/7:8' }, imageUrl: 'covers/tales-%%' }] };
+    }
+    if (options.url.indexOf('kids_songs_new') >= 0) {
+      return { items: [{ data: { album: { id: 's1', title: 'Песенка', cover: { uri: 'covers/song-%%' } }, artists: [] } }] };
+    }
+    if (options.url.indexOf('kids_playlist_winter') >= 0) {
+      return { items: [{ data: { playlist: { uid: 2, kind: 3, title: 'Зимние сказки', cover: {} } } }] };
+    }
+    if (options.url.indexOf('2026_editors_choice_kids') >= 0) {
+      throw new Error('сервис недоступен');
+    }
+    return {};
+  } } };
+  const response = await plugin.browsePage('kids');
+  const lists = response.navigation.lists;
+  assert.deepEqual(Array.from(lists, function (x) { return x.title; }),
+    ['KIDS_BEST', 'KIDS_SONGS', 'KIDS_PLAYLISTS']);
+  assert.deepEqual(Array.from(lists[0].items, function (x) { return x.uri; }),
+    ['yandex_music/album/42', 'yandex_music/playlist/7:8']);
+  assert.equal(lists[0].items[0].albumart, 'https://covers/cartoon-400x400');
+  assert.equal(lists[1].items[0].album, 'Песенка');
+  assert.equal(lists[2].items[0].uri, 'yandex_music/playlist/2:3');
+  assert.equal(warnings.length, 1);
+});
+
+test('Yandex plugin: «Тренды» заменяют превью чарта полным плейлистом', async function () {
+  const plugin = pagePlugin();
+  plugin.client = {
+    request: { request: async function (options) {
+      if (options.url === '/landing/block/chart') {
+        return { chart: { uid: 414787002, kind: 1076, tracks: [{ track: { id: 'p', title: 'Превью' } }] } };
+      }
+      return {};
+    } },
+    playlists: { getPlaylistById: async function (uid, kind) {
+      assert.equal(uid, 414787002);
+      assert.equal(kind, 1076);
+      return { result: { tracks: [{ id: 'full', title: 'Полный чарт', durationMs: 120000 }] } };
+    } }
+  };
+  const response = await plugin.browsePage('trends');
+  assert.equal(response.navigation.lists.length, 1);
+  const chart = response.navigation.lists[0];
+  assert.equal(chart.title, 'CHART_TITLE');
+  assert.equal(chart.items.length, 1);
+  assert.equal(chart.items[0].title, 'Полный чарт');
+  assert.equal(chart.items[0].duration, 120);
+});
+
+test('Yandex plugin: «Коллекция» собирает все разделы сердечек по отдельности и убирает дубль «Мне нравится»', async function () {
+  const plugin = pagePlugin();
+  plugin._getFavorites = async function () {
+    return {
+      tracks: [{ uri: 'yandex_music/track/t1', title: 'Трек' }],
+      artists: [{ uri: 'yandex_music/artist/a1', title: 'Артист' }],
+      playlists: [{ uri: 'yandex_music/playlist/5:7', title: 'Любимый плейлист' }],
+      albums: [{ uri: 'yandex_music/album/al1', title: 'Альбом' }],
+      books: [{ uri: 'yandex_music/album/b1', title: 'Книга' }],
+      podcasts: [{ uri: 'yandex_music/album/p1', title: 'Подкаст' }]
+    };
+  };
+  plugin.client = { user: { getPlayLists: async function (uid) {
+    assert.equal(uid, 'u1');
+    return { result: [
+      { uid: 'u1', kind: 3, title: 'Мне нравится', cover: {} },
+      { uid: 'u1', kind: 5, title: 'Мой плейлист', cover: {} }
+    ] };
+  } } };
+  const response = await plugin.browsePage('collection');
+  const lists = response.navigation.lists;
+  assert.deepEqual(Array.from(lists, function (x) { return x.title; }), [
+    'COLLECTION_TRACKS', 'FAVORITE_ARTISTS', 'MY_PLAYLISTS', 'FAVORITE_PLAYLISTS',
+    'FAVORITE_ALBUMS', 'FAVORITE_BOOKS', 'FAVORITE_PODCASTS'
+  ]);
+  assert.deepEqual(Array.from(lists[2].items, function (x) { return x.title; }), ['Мой плейлист']);
+  assert.deepEqual(Array.from(lists[3].items, function (x) { return x.title; }), ['Любимый плейлист']);
+  assert.deepEqual(Array.from(lists[5].items, function (x) { return x.title; }), ['Книга']);
+  assert.deepEqual(Array.from(lists[6].items, function (x) { return x.title; }), ['Подкаст']);
+});
+
+test('Yandex plugin: разделы требуют вход и отклоняют неизвестный адрес', async function () {
+  const plugin = pagePlugin();
+  plugin.checkUid = async function () { return false; };
+  const login = await plugin.browsePage('books');
+  assert.equal(login.navigation.lists[0].title, 'PAGE_LOGIN');
+  assert.equal(login.navigation.lists[0].items.length, 0);
+  await assert.rejects(plugin.browsePage('unknown'), /unknown_page/);
+});
+
+test('Yandex plugin: скрытые переключателями разделы исчезают из корня, остальные остаются', async function () {
+  const plugin = pagePlugin();
+  const values = { show_section_kids: false, show_section_collection: 'false', show_section_books: 0 };
+  plugin.config = { get: function (key) { return values[key]; } };
+  const root = await plugin.listRoot();
+  assert.deepEqual(Array.from(root.navigation.lists[0].items, function (x) { return x.title; }), [
+    'MY_WAVE', 'PAGE_FOR_YOU', 'PAGE_TRENDS', 'PAGE_PODCASTS'
+  ]);
+  // Отсутствие ключей в старых установках и нестандартные булевы значения.
+  for (const value of [undefined, null, true, 'true', 1, '1']) {
+    assert.equal(Pages.sectionVisible(value), true);
+  }
+  for (const value of [false, 'false', 0, '0']) {
+    assert.equal(Pages.sectionVisible(value), false);
+  }
+  assert.equal(Pages.sectionSetting('kids'), 'show_section_kids');
+});
+
+test('Yandex plugin: скрытый раздел нельзя открыть по прямой ссылке без запроса к Яндексу', async function () {
+  const plugin = pagePlugin();
+  plugin.config = { get: function (key) {
+    return key === 'show_section_kids' || key === 'show_section_books' ? false : undefined;
+  } };
+  let requests = 0;
+  plugin.client = { request: { request: async function () { requests++; throw new Error('сеть не нужна'); } } };
+  await assert.rejects(plugin.browsePage('kids'), /section_disabled/);
+  await assert.rejects(plugin.handleBrowseUri('yandex_music/page/books'), /section_disabled/);
+  assert.equal(requests, 0);
+});
+
+test('Yandex plugin: сохранение разделов приводит значения к boolean, сбрасывает кэш и обновляет главную', async function () {
+  const plugin = pagePlugin();
+  const values = { show_section_wave: true, show_section_kids: true };
+  plugin.config = {
+    get: function (key) { return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined; },
+    set: function (key, value) { values[key] = value; }
+  };
+  const cleared = [];
+  plugin.browseCache = { del: function (key) { cleared.push(key); } };
+  const toasts = [];
+  plugin.commandRouter = { pushToastMessage: function () { toasts.push(Array.from(arguments)); } };
+  let refreshes = 0;
+  plugin._refreshCurrentPage = function () { refreshes++; };
+
+  await plugin.configSectionsSave({
+    show_section_kids: false,
+    show_section_books: 'false',
+    show_section_wave: 'true',
+    show_section_podcasts: 1,
+    show_section_collection: true
+  });
+  assert.equal(values.show_section_kids, false);
+  assert.equal(values.show_section_books, false);
+  assert.equal(values.show_section_wave, true);
+  assert.equal(values.show_section_podcasts, true);
+  assert.equal(values.show_section_collection, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(values, 'show_section_foryou'), false);
+  assert.equal(typeof values.show_section_podcasts, 'boolean');
+  assert.deepEqual(cleared, ['root']);
+  assert.deepEqual(refreshes, 1);
+  assert.deepEqual(toasts, [['success', 'YM', 'SECTIONS_SAVED']]);
+
+  const root = await plugin.listRoot();
+  assert.deepEqual(Array.from(root.navigation.lists[0].items, function (x) { return x.title; }), [
+    'MY_WAVE', 'PAGE_FOR_YOU', 'PAGE_TRENDS', 'PAGE_PODCASTS', 'PAGE_COLLECTION'
+  ]);
+});
+
+test('Yandex UI: в настройках есть секция с семью переключателями разделов и их текущими значениями', async function () {
+  const loaded = loadYandexMusic();
+  const plugin = Object.create(loaded.YandexMusic.prototype);
+  plugin.config = { get: function (key, fallback) {
+    if (key === 'show_section_kids') return false;
+    return fallback;
+  } };
+  const uiTemplate = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/yandex_music/UIConfig.json'), 'utf8'));
+  plugin.commandRouter = {
+    sharedVars: { get: function () { return 'ru'; } },
+    i18nJson: function () { return loaded.kew.resolve(uiTemplate); }
+  };
+  plugin.logger = { warn: function () {}, error: function () {} };
+  plugin.quality = 'auto';
+  plugin.i18n = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/yandex_music/i18n/strings_ru.json'), 'utf8'));
+  plugin.i18nDefaults = plugin.i18n;
+
+  const conf = await plugin.getUIConfig();
+  assert.deepEqual(Array.from(conf.sections, function (x) { return x.id; }), [
+    'section_account', 'section_playback', 'yandex_music_sections', 'yandex_music_updates'
+  ]);
+  const section = conf.sections.find(function (x) { return x.id === 'yandex_music_sections'; });
+  assert.equal(section.label, 'Разделы на главной');
+  assert.equal(section.onSave.method, 'configSectionsSave');
+  assert.equal(section.onSave.endpoint, 'music_service/yandex_music');
+  assert.equal(section.saveButton.label, 'Сохранить');
+  assert.deepEqual(Array.from(section.saveButton.data), Array.from(Pages.ROOT_PAGES, function (x) {
+    return 'show_section_' + x.id;
+  }));
+  assert.equal(section.content.length, 7);
+  assert.ok(section.content.every(function (x) { return x.type === 'boolean' && x.element === 'switch'; }));
+  assert.deepEqual(Array.from(section.content, function (x) { return x.label; }), [
+    'Моя Волна', 'Для Вас', 'Тренды', 'Книги', 'Подкасты', 'Коллекция', 'Детям'
+  ]);
+  assert.deepEqual(Array.from(section.content, function (x) { return x.value; }),
+    [true, true, true, true, true, true, false]);
 });

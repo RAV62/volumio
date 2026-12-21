@@ -16,6 +16,7 @@ var proxy = require('./proxy.js');
 var Quality = require('./quality.js');
 var StreamInfo = require('./stream-info.js');
 var favorites = require('./favorites.js');
+var pages = require('./pages.js');
 var PluginUpdater = require('./plugin-update');
 var util = require('util');
 
@@ -40,11 +41,12 @@ function yandexMusic(context) {
         branch: 'main',
         root: __dirname,
         logger: self.logger,
-        userAgent: 'YandexMusicVolumio/0.3.0',
+        userAgent: 'YandexMusicVolumio/0.4.3',
         skipFiles: ['config.json', '.gitignore', '.gitattributes'],
-        // Пользовательские данные, иконки и крупные бинарники не тянем из git.
-        skipPrefixes: ['icons/', 'screenshots/'],
-        binaryPrefixes: ['yandex_music.png'],
+        // Пользовательский конфиг и крупные скриншоты не тянем из git.
+        // Иконки разделов — часть релиза, их обновляем как бинарные файлы.
+        skipPrefixes: ['screenshots/'],
+        binaryPrefixes: ['icons/', 'yandex_music.png'],
         optionalPrefixes: ['yandex_music.png'],
         // install.sh оригинального плагина только печатает plugininstallend;
         // зависимости обновятся при обычной установке/переустановке.
@@ -68,6 +70,12 @@ function yandexMusic(context) {
     self._likedSets = null;
     self._likedSetsAt = 0;
     self._likedArtists = [];
+    self._likedRows = null;
+    self._likedRowsStale = false;
+    self._favoritesData = null;
+    self._favoritesDataAt = 0;
+    self._currentBrowseUri = null;
+    self._favouriteHook = null;
 
     self.proxy = new proxy(self.logger);
 }
@@ -99,6 +107,7 @@ yandexMusic.prototype.onStart = function() {
     // он слушает только 127.0.0.1 и не зависит от выбранного качества.
     self.quality = Quality.normalizeQuality(self.config.get('quality'), self.config.get('hq'));
     self.proxy.start();
+    self._installFavouriteHook();
 
     return libQ.resolve();
 };
@@ -106,6 +115,8 @@ yandexMusic.prototype.onStart = function() {
 yandexMusic.prototype.onStop = function() {
     var self = this;
 
+    self._uninstallFavouriteHook();
+    self._currentBrowseUri = null;
     self.removeFromBrowseSources();
 
     self.proxy.stop();
@@ -221,6 +232,7 @@ yandexMusic.prototype.getUIConfig = function() {
             }
             uiconf.sections[1].content[0].value.value = self.quality;
             uiconf.sections[1].content[0].value.label = self.getI18n('QUALITY_' + self.quality.toUpperCase());
+            uiconf.sections.push(self._sectionsUIConfig());
             uiconf.sections.push({
                 id: 'yandex_music_updates',
                 label: self.getI18n('UPDATES'),
@@ -251,6 +263,44 @@ yandexMusic.prototype.getUIConfig = function() {
         });
 
     return defer.promise;
+};
+
+yandexMusic.prototype._sectionVisible = function(id) {
+    if (!this.config || typeof this.config.get !== 'function') {
+        return true;
+    }
+    return pages.sectionVisible(this.config.get(pages.sectionSetting(id)));
+};
+
+yandexMusic.prototype._sectionsUIConfig = function() {
+    var self = this;
+    return {
+        id: 'yandex_music_sections',
+        element: 'section',
+        label: self.getI18n('SECTIONS'),
+        icon: 'fa-list',
+        description: self.getI18n('SECTIONS_TIP'),
+        onSave: {
+            type: 'controller',
+            endpoint: 'music_service/yandex_music',
+            method: 'configSectionsSave'
+        },
+        saveButton: {
+            label: self.getI18n('SAVE'),
+            data: pages.ROOT_PAGES.map(function (page) {
+                return pages.sectionSetting(page.id);
+            })
+        },
+        content: pages.ROOT_PAGES.map(function (page) {
+            return {
+                id: pages.sectionSetting(page.id),
+                type: 'boolean',
+                element: 'switch',
+                label: self.getI18n(page.titleKey),
+                value: self._sectionVisible(page.id)
+            };
+        })
+    };
 };
 
 yandexMusic.prototype.getConfigurationFiles = function() {
@@ -332,6 +382,24 @@ yandexMusic.prototype.configPlaybackSave = function(data) {
     self.config.set('hq', quality === Quality.QUALITY_AUTO);
     self.commandRouter.pushToastMessage('success', self.getI18n('PLAYBACK'), self.getI18n('PLAYBACK_UPDATED'));
 
+    return libQ.resolve();
+};
+
+yandexMusic.prototype.configSectionsSave = function(data) {
+    var self = this;
+    pages.ROOT_PAGES.forEach(function (page) {
+        var key = pages.sectionSetting(page.id);
+        if (!data || data[key] === undefined) {
+            return;
+        }
+        var value = data[key];
+        self.config.set(key, value === true || value === 'true' || value === 1 || value === '1');
+    });
+    // Главная кэшируется на час: без сброса скрытая папка оставалась бы
+    // в списке до перезапуска, а включённая — не появлялась.
+    self.browseCache.del('root');
+    self.commandRouter.pushToastMessage('success', self.getI18n('YM'), self.getI18n('SECTIONS_SAVED'));
+    self._refreshCurrentPage();
     return libQ.resolve();
 };
 
@@ -439,12 +507,15 @@ yandexMusic.prototype.handleBrowseUri = function (curUri) {
 
     var response;
     var uriParts = curUri.split('/');
+    self._currentBrowseUri = curUri.startsWith('yandex_music') ? curUri : null;
 
     if (curUri.startsWith('yandex_music')) {
         if (curUri == 'yandex_music') {
             response = self.browseRoot();
         } else if (curUri == 'yandex_music/myplaylists') {
             response = self.browseMyPlaylists();
+        } else if (curUri.startsWith('yandex_music/page/')) {
+            response = self.browsePage(uriParts[2].split(/[?#]/)[0]);
         } else if (curUri.startsWith('yandex_music/radio/')) {
             response = self.browseRadio(uriParts.pop());
         } else if (curUri.startsWith('yandex_music/playlist/')) {
@@ -523,6 +594,10 @@ yandexMusic.prototype.browseRoot = function () {
 yandexMusic.prototype._invalidateLikedSets = function () {
     this._likedSets = null;
     this._likedSetsAt = 0;
+    this._likedRows = null;
+    this._likedRowsStale = false;
+    this._favoritesData = null;
+    this._favoritesDataAt = 0;
 };
 
 // Отметки «сердечко» из личной коллекции Яндекса. GET-списки лайков не
@@ -530,7 +605,7 @@ yandexMusic.prototype._invalidateLikedSets = function () {
 yandexMusic.prototype._getLikedSets = function (force) {
     var self = this;
     var now = Date.now();
-    if (!force && self._likedSets && (now - (self._likedSetsAt || 0)) < 30000) {
+    if (!force && self._likedSets && !self._likedRowsStale && (now - (self._likedSetsAt || 0)) < 30000) {
         return Promise.resolve(self._likedSets);
     }
     return Promise.resolve(self.checkUid()).then(function (uid) {
@@ -546,13 +621,18 @@ yandexMusic.prototype._getLikedSets = function (force) {
             });
         })).then(function (responses) {
             var sets = favorites.emptySets();
+            var rows = {};
             types.forEach(function (type, index) {
                 sets[type] = favorites.parseLiked(type, responses[index].result);
+                rows[type] = favorites.likedRows(type, responses[index].result);
             });
-            var artistRows = Array.isArray(responses[2].result) ? responses[2].result : [];
-            self._likedArtists = artistRows.map(function (row) { return row.artist || row; });
+            self._likedArtists = rows.artists.map(function (row) { return row.artist || row; });
             self._likedSets = sets;
             self._likedSetsAt = Date.now();
+            self._likedRows = rows;
+            self._likedRowsStale = false;
+            self._favoritesData = null;
+            self._favoritesDataAt = 0;
             return sets;
         });
     }).catch(function (err) {
@@ -564,9 +644,194 @@ yandexMusic.prototype._getLikedSets = function (force) {
     });
 };
 
+// Полные объекты для страницы «Избранное». Лайки треков и альбомов
+// возвращают только id, поэтому подгружаем их пакетами и раскладываем
+// музыкальные релизы, книги и подкасты по отдельным подразделам.
+yandexMusic.prototype._getFavorites = function (force) {
+    var self = this;
+    if (!force && self._favoritesData && (Date.now() - (self._favoritesDataAt || 0)) < 30000) {
+        return Promise.resolve(self._favoritesData);
+    }
+    var chunk = function (items, size) {
+        var chunks = [];
+        for (var i = 0; i < items.length; i += size) {
+            chunks.push(items.slice(i, i + size));
+        }
+        return chunks;
+    };
+    var warn = function (label, err) {
+        if (self.logger) {
+            self.logger.warn('YANDEX_MUSIC: избранное, ' + label + ': ' +
+                (err && err.message ? err.message : err));
+        }
+    };
+    return Promise.resolve(self._getLikedSets(force)).then(function () {
+        var rows = self._likedRows || {};
+        var trackRefs = favorites.likedTrackRefs(rows.tracks);
+        var albumIds = favorites.likedAlbumRefs(rows.albums);
+        var trackIds = trackRefs.map(function (ref) {
+            return ref.albumId ? ref.id + ':' + ref.albumId : ref.id;
+        });
+        var safeRequest = function (factory, label) {
+            return Promise.resolve().then(factory).then(function (resp) {
+                return (resp && resp.result) || [];
+            }, function (err) {
+                warn(label, err);
+                return [];
+            });
+        };
+        var trackRequests = chunk(trackIds, 100).map(function (ids) {
+            return safeRequest(function () {
+                return self.client.tracks.getTracks({
+                    'track_ids': ids.join(','),
+                    'with_positions': false
+                });
+            }, 'треки');
+        });
+        var albumRequests = chunk(albumIds, 100).map(function (ids) {
+            return safeRequest(function () {
+                return self.client.albums.getAlbumsByIds({ 'album-ids': ids.join(',') });
+            }, 'альбомы');
+        });
+        return Promise.all([Promise.all(trackRequests), Promise.all(albumRequests)]).then(function (results) {
+            var fullTracks = [];
+            var fullAlbums = [];
+            results[0].forEach(function (part) {
+                if (Array.isArray(part)) {
+                    fullTracks = fullTracks.concat(part);
+                }
+            });
+            results[1].forEach(function (part) {
+                if (Array.isArray(part)) {
+                    fullAlbums = fullAlbums.concat(part);
+                }
+            });
+            var tracksById = {};
+            fullTracks.forEach(function (track) {
+                if (track && track.id !== undefined && track.id !== null) {
+                    tracksById[String(track.id)] = track;
+                }
+            });
+            var albumsById = {};
+            fullAlbums.forEach(function (album) {
+                if (album && album.id !== undefined && album.id !== null) {
+                    albumsById[String(album.id)] = album;
+                }
+            });
+
+            var p = new playlist(self.client, self.uid);
+            var data = { tracks: [], albums: [], artists: [], playlists: [], books: [], podcasts: [] };
+            trackRefs.forEach(function (ref) {
+                var track = tracksById[ref.id];
+                if (track) {
+                    data[favorites.trackSection(track)].push(p.trackToSong(track, false, false, false));
+                }
+            });
+            albumIds.forEach(function (id) {
+                var album = albumsById[id];
+                if (album) {
+                    var item = p.albumToAlbum(album);
+                    self.titles[item.id] = item.title;
+                    data[favorites.albumSection(album)].push(item);
+                }
+            });
+            (rows.artists || []).forEach(function (row) {
+                var artist = row && (row.artist || row);
+                if (artist && artist.id !== undefined && artist.id !== null) {
+                    data.artists.push(p.artistToArtist(artist));
+                }
+            });
+            (rows.playlists || []).forEach(function (row) {
+                var likedPlaylist = row && (row.playlist || row);
+                if (likedPlaylist && likedPlaylist.uid !== undefined && likedPlaylist.kind !== undefined) {
+                    if (String(likedPlaylist.uid) + ':' + String(likedPlaylist.kind) === String(self.uid) + ':3') {
+                        return;
+                    }
+                    var item = p.landingToPlaylist(likedPlaylist);
+                    self.titles[item.id] = item.title;
+                    data.playlists.push(item);
+                }
+            });
+            Object.keys(data).forEach(function (key) { self._decorateItems(data[key]); });
+            self._favoritesData = data;
+            self._favoritesDataAt = Date.now();
+            return data;
+        });
+    });
+};
+
+// Volumio после снятия сердечка всегда удаляет запись из локального избранного
+// и присылает эту страницу в UI. Для Яндекса лайк живёт только на сервере,
+// поэтому для его URI перехватываем именно финальную часть ядра. Плагин снимает
+// лайк сам, а ядру возвращаем никогда не завершающийся kew-промис: так его
+// `.then` не удалит чужую запись и не откроет локальное «Избранное» Volumio.
+yandexMusic.prototype._installFavouriteHook = function () {
+    var self = this;
+    var manager = self.commandRouter && self.commandRouter.playListManager;
+    if (!manager || typeof manager.removeFromFavourites !== 'function') {
+        return;
+    }
+    if (self._favouriteHook && self._favouriteHook.manager === manager &&
+        manager.removeFromFavourites === self._favouriteHook.wrapper) {
+        return;
+    }
+    self._uninstallFavouriteHook();
+    var original = manager.removeFromFavourites;
+    var wrapper = function (name, service, uri) {
+        if (service === 'yandex_music' && favorites.targetFromUri(uri)) {
+            var pending = libQ.defer();
+            Promise.resolve().then(function () {
+                return self.removeFromFavourites({ uri: uri, service: service });
+            }).catch(function (err) {
+                if (self.logger) {
+                    self.logger.warn('YANDEX_MUSIC: снятие лайка: ' +
+                        (err && err.message ? err.message : err));
+                }
+            });
+            return pending.promise;
+        }
+        return original.apply(this, arguments);
+    };
+    self._favouriteHook = { manager: manager, original: original, wrapper: wrapper };
+    manager.removeFromFavourites = wrapper;
+};
+
+yandexMusic.prototype._uninstallFavouriteHook = function () {
+    var hook = this._favouriteHook;
+    if (!hook) {
+        return;
+    }
+    if (hook.manager.removeFromFavourites === hook.wrapper) {
+        hook.manager.removeFromFavourites = hook.original;
+    }
+    this._favouriteHook = null;
+};
+
+yandexMusic.prototype._refreshCurrentPage = function () {
+    var self = this;
+    var uri = self._currentBrowseUri;
+    if (!uri || typeof self.handleBrowseUri !== 'function') {
+        return;
+    }
+    Promise.resolve().then(function () {
+        return self.handleBrowseUri(uri);
+    }).then(function (response) {
+        if (!response || self._currentBrowseUri !== uri ||
+            !self.commandRouter || typeof self.commandRouter.broadcastMessage !== 'function') {
+            return;
+        }
+        self.commandRouter.broadcastMessage('pushBrowseLibrary', response);
+    }).catch(function (err) {
+        if (self.logger) {
+            self.logger.warn('YANDEX_MUSIC: обновление страницы после лайка: ' +
+                (err && err.message ? err.message : err));
+        }
+    });
+};
+
 yandexMusic.prototype._decorateItems = function (items) {
     var self = this;
-    if (!self._likedSets || !Array.isArray(items)) {
+    if (!Array.isArray(items)) {
         return items;
     }
     items.forEach(function (item) {
@@ -577,8 +842,23 @@ yandexMusic.prototype._decorateItems = function (items) {
         if (!target) {
             return;
         }
+        // В Volumio сердечко на карточке рисуется только у song и
+        // folder-with-favourites. Песни остаются song, а обложки
+        // альбомов/исполнителей/плейлистов/книг/подкастов получают
+        // folder-with-favourites: переход по ним по-прежнему открывает карточку.
+        if (target.type !== 'track') {
+            item.type = 'folder-with-favourites';
+        }
+        if (!self._likedSets) {
+            return;
+        }
         var set = self._likedSets[favorites.PLURALS[target.type]] || {};
-        item.favourite = !!set[target.id];
+        var liked = !!set[target.id];
+        // Ядро Volumio проверяет британское favourite в меню и условия
+        // показа кнопки, а его CSS красит зелёным американское favorite.
+        // Передаём оба: так состояние сердечка одинаково для обоих механизмов.
+        item.favourite = liked;
+        item.favorite = liked;
     });
     return items;
 };
@@ -630,6 +910,11 @@ yandexMusic.prototype._updateLikedState = function (target, liked) {
         delete set[target.id];
     }
     self._likedSetsAt = Date.now();
+    // Списки id и полные объекты для страницы «Избранное» могли устареть.
+    // Следующее открытие раздела перечитает их с учётом нового лайка.
+    self._likedRowsStale = true;
+    self._favoritesData = null;
+    self._favoritesDataAt = 0;
     if (target.type === 'track') {
         // Состав «Мне нравится» изменился на стороне Яндекса. Заставляем
         // кэш плейлиста перечитаться при следующем открытии.
@@ -641,199 +926,88 @@ yandexMusic.prototype._updateLikedState = function (target, liked) {
     self._refreshFavouriteItems();
 };
 
-yandexMusic.prototype._addLocalFavourite = function (uri) {
-    var self = this;
-    var pm = self.commandRouter && self.commandRouter.playListManager;
-    if (!pm || !pm.favouritesPlaylistFolder || typeof pm.commonAddToPlaylist !== 'function') {
-        return Promise.resolve();
-    }
-    try {
-        return Promise.resolve(pm.commonAddToPlaylist(pm.favouritesPlaylistFolder, 'favourites', 'yandex_music', uri))
-            .catch(function (err) {
-                if (self.logger) {
-                    self.logger.warn('YANDEX_MUSIC: локальное избранное не обновлено: ' +
-                        (err && err.message ? err.message : err));
-                }
-            });
-    } catch (err) {
-        if (self.logger) {
-            self.logger.warn('YANDEX_MUSIC: локальное избранное не обновлено: ' + err);
-        }
-        return Promise.resolve();
-    }
-};
-
 yandexMusic.prototype.addToFavourites = function (data) {
     var self = this;
     var uri = data && data.uri;
     var target = favorites.targetFromUri(uri);
     if (!target || favorites.isOwnLikesPlaylist(target, self.uid)) {
-        return Promise.resolve();
+        return libQ.resolve();
     }
-    if (target.type !== 'track') {
-        // У альбомов, исполнителей и плейлистов в локальном избранном Volumio
-        // нет подходящего представления — синхронизируем только с Яндексом.
-        return self._setLikeOnYandex(target, true).then(function () {
-            self._updateLikedState(target, true);
-        }).catch(function (err) {
-            if (self.logger) {
-                self.logger.error('YANDEX_MUSIC: лайк ' + target.type + ' ' + target.id + ' не отправлен: ' + err);
-            }
-            self.commandRouter.pushToastMessage('error', self.getI18n('YM'),
-                self.getI18n('LIKE_ADD_FAILED') + ': ' + (err && err.message ? err.message : err));
-        });
-    }
-    return self._setLikeOnYandex(target, true).then(function () {
+    // Volumio ждёт от плагина kew-совместимый Promise (с .fail).
+    // Нативный Promise после then() валит backend с
+    // "returnedData.then(...).fail is not a function".
+    var defer = libQ.defer();
+    // Избранное Яндекс Музыки — единственное место для сердечек плагина.
+    // В локальное избранное Volumio больше не пишем: иначе один и тот же
+    // трек появляется ещё и в «Мне нравится», а после снятия сердечка
+    // остаётся там навсегда.
+    self._setLikeOnYandex(target, true).then(function () {
+        var state = { service: 'yandex_music', uri: uri, favourite: true };
         self._updateLikedState(target, true);
-        return self._addLocalFavourite(uri);
-    }).catch(function (err) {
+        self._refreshCurrentPage();
+        // Websocket Volumio сам отправит это значение в UI событием
+        // urifavourites; второй раз отсюда его отправлять не нужно.
+        defer.resolve(state);
+    }, function (err) {
         if (self.logger) {
-            self.logger.error('YANDEX_MUSIC: лайк трека ' + target.id + ' не отправлен: ' + err);
+            self.logger.error('YANDEX_MUSIC: лайк ' + target.type + ' ' + target.id + ' не отправлен: ' + err);
         }
         self.commandRouter.pushToastMessage('error', self.getI18n('YM'),
-            self.getI18n('TRACK_LOCAL_ONLY') + ': ' + (err && err.message ? err.message : err));
-        return self._addLocalFavourite(uri);
+            self.getI18n('LIKE_ADD_FAILED') + ': ' + (err && err.message ? err.message : err));
+        defer.resolve();
     });
+    return defer.promise;
 };
 
 yandexMusic.prototype.removeFromFavourites = function (data) {
     var self = this;
     var target = favorites.targetFromUri(data && data.uri);
     if (!target || favorites.isOwnLikesPlaylist(target, self.uid)) {
-        return Promise.resolve();
+        return libQ.resolve();
     }
-    return self._setLikeOnYandex(target, false).then(function () {
+    var defer = libQ.defer();
+    self._setLikeOnYandex(target, false).then(function () {
+        var state = { service: 'yandex_music', uri: data.uri, favourite: false };
         self._updateLikedState(target, false);
-    }).catch(function (err) {
+        self._refreshCurrentPage();
+        // Для снятия ядро не вызывает свой emitFavourites: его локальный
+        // обработчик отключён перехватом. Сообщаем плееру о сердечке сами.
+        if (self.commandRouter && typeof self.commandRouter.emitFavourites === 'function') {
+            self.commandRouter.emitFavourites(state);
+        }
+        defer.resolve(state);
+    }, function (err) {
         if (self.logger) {
             self.logger.error('YANDEX_MUSIC: снятие лайка ' + target.type + ' ' + target.id + ' не отправлено: ' + err);
         }
         self.commandRouter.pushToastMessage('error', self.getI18n('YM'),
             self.getI18n('LIKE_REMOVE_FAILED') + ': ' + (err && err.message ? err.message : err));
+        defer.resolve();
     });
+    return defer.promise;
 };
 
 yandexMusic.prototype.listRoot = function () {
     var self = this;
     var defer = libQ.defer();
-    var safe = function (promise, fallback, label) {
-        return Promise.resolve(promise).catch(function (err) {
-            if (self.logger) {
-                self.logger.warn('YANDEX_MUSIC: корневой каталог, ' + label + ': ' +
-                    (err && err.message ? err.message : err));
+
+    // Корень теперь такой же, как в приложении Яндекс Музыки: избранное
+    // и семь тематических папок. Никаких запросов к лентам при открытии
+    // корня — раздел загружает свой набор блоков только по нажатию.
+    Promise.resolve(self.checkUid()).then(function () {
+        var items = pages.rootItems(function (key) { return self.getI18n(key); }, function (id) {
+            return self._sectionVisible(id);
+        });
+        return {
+            navigation: {
+                lists: [{
+                    availableListViews: ['grid', 'list'],
+                    type: 'title',
+                    title: self.getI18n('YM'),
+                    items: items
+                }]
             }
-            return fallback;
-        });
-    };
-
-    self._getLikedSets().then(function () {
-        var p = new playlist(self.client, self.uid);
-        var feeds = [
-            safe(self.client.landing.getNewReleases(), { result: { newReleases: [] } }, 'новые релизы'),
-            safe(self.client.landing.getNewPlaylists(), { result: { newPlaylists: [] } }, 'популярные плейлисты'),
-            safe(self.client.landing.getNewPodcasts(), { result: { podcasts: [] } }, 'книги и подкасты'),
-            safe(self.client.rotor.getRotorStationsDashboard(), { result: { stations: [] } }, 'моя волна')
-        ];
-        return Promise.all(feeds).then(function (responses) {
-            var releaseIds = ((responses[0].result && responses[0].result.newReleases) || []).slice(0, ROOT_SECTION_LIMIT);
-            var playlistRefs = ((responses[1].result && responses[1].result.newPlaylists) || []).slice(0, ROOT_SECTION_LIMIT);
-            var podcastIds = ((responses[2].result && responses[2].result.podcasts) || []).slice(0, ROOT_SECTION_LIMIT);
-            var stations = (responses[3].result && responses[3].result.stations) || [];
-
-            var albumsRequest = releaseIds.length
-                ? self.client.albums.getAlbumsByIds({ 'album-ids': releaseIds.join(',') })
-                : Promise.resolve({ result: [] });
-            var playlistsRequest = playlistRefs.length
-                ? self.client.playlists.getPlaylistsByIds({
-                    playlistIds: playlistRefs.map(function (x) { return x.uid + ':' + x.kind; })
-                })
-                : Promise.resolve({ result: [] });
-            var podcastsRequest = podcastIds.length
-                ? self.client.albums.getAlbumsByIds({ 'album-ids': podcastIds.join(',') })
-                : Promise.resolve({ result: [] });
-
-            return Promise.all([
-                safe(albumsRequest, { result: [] }, 'альбомы'),
-                safe(playlistsRequest, { result: [] }, 'плейлисты'),
-                safe(podcastsRequest, { result: [] }, 'книги и подкасты')
-            ]).then(function (details) {
-                var albums = details[0].result || [];
-                var playlistItems = (details[1].result || []).map(function (x) { return p.landingToPlaylist(x); });
-                var podcastItems = (details[2].result || []).map(function (x) { return p.albumToAlbum(x); });
-                playlistItems.forEach(function (x) { self.titles[x.id] = x.title; });
-
-                var myWaveItems = [{
-                    service: 'yandex_music',
-                    type: 'playlist',
-                    title: self.getI18n('MY_PLAYLISTS'),
-                    artist: '',
-                    album: '',
-                    albumart: '/albumart?sourceicon=music_service/yandex_music/icons/playlist.png',
-                    uri: 'yandex_music/myplaylists'
-                }];
-                stations.forEach(function (row) {
-                    if (!row || !row.station) {
-                        return;
-                    }
-                    var item = p.stationToRadio(row.station);
-                    self.titles[item.id] = item.title;
-                    myWaveItems.push(item);
-                });
-
-                var seenArtists = {};
-                var artistItems = [];
-                var addArtist = function (artist) {
-                    if (!artist || artist.id === undefined || artist.id === null || artistItems.length >= ROOT_ARTIST_LIMIT) {
-                        return;
-                    }
-                    var id = String(artist.id);
-                    if (seenArtists[id]) {
-                        return;
-                    }
-                    seenArtists[id] = true;
-                    artistItems.push(p.artistToArtist(artist));
-                };
-                (self._likedArtists || []).slice(0, 12).forEach(addArtist);
-                albums.forEach(function (album) {
-                    (album.artists || []).forEach(addArtist);
-                });
-
-                var lists = [
-                    {
-                        availableListViews: ['grid', 'list'],
-                        type: 'title',
-                        title: self.getI18n('MY_WAVE'),
-                        items: myWaveItems
-                    },
-                    {
-                        availableListViews: ['grid', 'list'],
-                        type: 'title',
-                        title: self.getI18n('MY_NEW_RELEASES'),
-                        items: albums.map(function (x) { return p.albumToAlbum(x); })
-                    },
-                    {
-                        availableListViews: ['grid', 'list'],
-                        type: 'title',
-                        title: self.getI18n('MY_POP_PLAYLISTS'),
-                        items: playlistItems
-                    },
-                    {
-                        availableListViews: ['grid', 'list'],
-                        type: 'title',
-                        title: self.getI18n('MY_BOOKS_PODCASTS'),
-                        items: podcastItems
-                    },
-                    {
-                        availableListViews: ['grid', 'list'],
-                        type: 'title',
-                        title: self.getI18n('MY_ARTISTS'),
-                        items: artistItems
-                    }
-                ];
-                lists.forEach(function (list) { self._decorateItems(list.items); });
-                return { navigation: { lists: lists } };
-            });
-        });
+        };
     }).then(function (response) {
         defer.resolve(response);
     }).catch(function (err) {
@@ -845,6 +1019,144 @@ yandexMusic.prototype.listRoot = function () {
     });
 
     return defer.promise;
+};
+
+yandexMusic.prototype._fetchPageBlock = function (url) {
+    return this.client.request.request({
+        method: 'GET',
+        url: url
+    }).then(function (response) {
+        return pages.unwrap(response);
+    });
+};
+
+yandexMusic.prototype._pageLogin = function (key) {
+    return {
+        navigation: { lists: [{
+            availableListViews: ['list'],
+            type: 'title',
+            title: this.getI18n(key),
+            items: []
+        }] }
+    };
+};
+
+yandexMusic.prototype.browsePage = function (id) {
+    var self = this;
+    var defer = libQ.defer();
+    var spec = pages.PAGES[id];
+    if (!spec) {
+        return libQ.reject(new Error('unknown_page'));
+    }
+    if (!self._sectionVisible(id)) {
+        return libQ.reject(new Error('section_disabled'));
+    }
+
+    Promise.resolve(self.checkUid()).then(function (uid) {
+        if (!uid) {
+            return self._pageLogin('PAGE_LOGIN');
+        }
+        if (id === 'collection') {
+            return self._browseCollection();
+        }
+        var payload = {};
+        var label = function (key) { return self.getI18n(key); };
+        var safe = function (block) {
+            if (block.kind === 'myWave') {
+                return Promise.resolve();
+            }
+            var requests = block.urls ? block.urls.map(function (url, index) {
+                return { url: url, key: block.keys[index] };
+            }) : [{ url: block.url, key: block.key }];
+            return Promise.all(requests.map(function (request) {
+                return self._fetchPageBlock(request.url).then(function (data) {
+                    payload[request.key] = data;
+                }, function (err) {
+                    if (self.logger) {
+                        self.logger.warn('YANDEX_MUSIC: раздел ' + id + ', ' + request.url + ': ' +
+                            (err && err.message ? err.message : err));
+                    }
+                });
+            }));
+        };
+        return Promise.all(spec.map(safe)).then(function () {
+            // В ленте чарта приходит только 10 позиций, хотя в плейлисте
+            // 20 треков. Достаём полный чарт, а при сбое оставляем превью.
+            if (id === 'trends') {
+                var chart = pages.unwrap(payload.chart);
+                var info = chart && chart.chart;
+                if (info && info.uid !== undefined && info.kind !== undefined) {
+                    return Promise.resolve(self.client.playlists.getPlaylistById(info.uid, info.kind)).then(function (full) {
+                        payload.chartFull = pages.unwrap(full);
+                    }, function (err) {
+                        if (self.logger) {
+                            self.logger.warn('YANDEX_MUSIC: полный чарт: ' +
+                                (err && err.message ? err.message : err));
+                        }
+                    }).then(function () {
+                        return self._finishPage(id, payload, label);
+                    });
+                }
+            }
+            return self._finishPage(id, payload, label);
+        });
+    }).then(function (response) {
+        if (response) {
+            defer.resolve(response);
+        }
+    }).catch(function (err) {
+        if (self.logger) {
+            self.logger.error('YANDEX_MUSIC: не удалось открыть раздел ' + id + ': ' +
+                (err && err.message ? err.message : err));
+        }
+        defer.reject(err instanceof Error ? err : new Error('page_failed'));
+    });
+
+    return defer.promise;
+};
+
+yandexMusic.prototype._finishPage = function (id, payload, label) {
+    var p = new playlist(this.client, this.uid);
+    var response = pages.buildPage(id, payload, p, label);
+    var self = this;
+    response.navigation.lists.forEach(function (section) {
+        section.items.forEach(function (item) {
+            if (item && item.uri && (item.uri.indexOf('yandex_music/playlist/') === 0 ||
+                item.uri.indexOf('yandex_music/radio/') === 0)) {
+                self.titles[item.id] = item.title;
+            }
+        });
+        self._decorateItems(section.items);
+    });
+    if (id === 'wave' && !response.navigation.lists.length) {
+        response.navigation.lists.push({
+            availableListViews: ['list'], type: 'title', title: label('MY_WAVE'), items: []
+        });
+    }
+    return response;
+};
+
+yandexMusic.prototype._browseCollection = function () {
+    var self = this;
+    var warn = function (label, err) {
+        if (self.logger) {
+            self.logger.warn('YANDEX_MUSIC: коллекция, ' + label + ': ' +
+                (err && err.message ? err.message : err));
+        }
+    };
+    var ownRequest = Promise.resolve(self.client.user.getPlayLists(self.uid)).catch(function (err) {
+        warn('мои плейлисты', err);
+        return { result: [] };
+    });
+    return Promise.all([self._getFavorites(), ownRequest]).then(function (results) {
+        var p = new playlist(self.client, self.uid);
+        var own = pages.ownPlaylistItems(results[1], p).filter(function (item) {
+            return item.id !== self.uid + ':3';
+        });
+        own.forEach(function (item) { self.titles[item.id] = item.title; });
+        self._decorateItems(own);
+        return pages.buildCollection(results[0], own, function (key) { return self.getI18n(key); });
+    });
 };
 
 yandexMusic.prototype.browseMyPlaylists = function () {
@@ -863,27 +1175,19 @@ yandexMusic.prototype.browseMyPlaylists = function () {
                         ],
                         "type": "title",
                         "title": self.getI18n('MY_PLAYLISTS'),
-                        "items": [
-                            {
-                                id: self.uid + ':3',
-                                service: 'yandex_music',
-                                type: 'playlist',
-                                name: self.getI18n('MY_LIKES'),
-                                title: self.getI18n('MY_LIKES'),
-                                albumart: 'https://avatars.yandex.net/get-music-user-playlist/11418140/favorit-playlist-cover.bb48fdb9b9f4/200x200',
-                                uri: 'yandex_music/playlist/' + self.uid + ':3',
-                            },
-                        ],
+                        // Собственный плейлист Яндекса «Мне нравится» (kind=3)
+                        // намеренно не показываем: те же сердечки теперь
+                        // собраны в корневой папке «Избранное».
+                        "items": [],
                     }
                 ]
             }
         };
 
-        // Likes playlist: kind=3
-        self.titles[self.uid + ':3'] = self.getI18n('MY_LIKES');
-
         var p = new playlist(self.client, self.uid);
-        var blocks = resp.result.map(function (x) { return p.landingToPlaylist(x); });
+        var blocks = (resp.result || []).map(function (x) { return p.landingToPlaylist(x); }).filter(function (item) {
+            return item.id !== self.uid + ':3';
+        });
         for (var i = 0; i < blocks.length; ++i) {
             self.titles[blocks[i].id] = blocks[i].title;
             response.navigation.lists[0].items.push(blocks[i]);

@@ -1,7 +1,7 @@
 'use strict';
 
 // Три режима вместо старого переключателя «High quality».
-// auto — сначала пробуем FLAC, при отказе API или подписки — лучший MP3.
+// auto — запрашиваем лучший доступный формат: FLAC, AAC 256 или MP3.
 // mp3 — только MP3, максимальный доступный битрейт.
 // economy — самый низкий доступный MP3 (обычно 192, у некоторых треков 128).
 const QUALITY_AUTO = 'auto';
@@ -37,10 +37,18 @@ function isLosslessCodec(codec) {
 	return c === 'flac' || c === 'flac-mp4';
 }
 
+function isAacCodec(codec) {
+	var c = String(codec || '').toLowerCase();
+	return c === 'aac' || c === 'aac-mp4';
+}
+
 function displayCodec(codec) {
 	var c = String(codec || '').toLowerCase();
 	if (isLosslessCodec(c)) {
 		return 'flac';
+	}
+	if (isAacCodec(c)) {
+		return 'aac';
 	}
 	return c || 'mp3';
 }
@@ -53,5 +61,6 @@ module.exports = {
 	normalizeQuality: normalizeQuality,
 	selectMp3Variant: selectMp3Variant,
 	isLosslessCodec: isLosslessCodec,
+	isAacCodec: isAacCodec,
 	displayCodec: displayCodec
 };
