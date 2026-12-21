@@ -2,6 +2,8 @@ package ru.rav62.volumiobrowser;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
@@ -22,10 +24,13 @@ public class SettingsActivity extends Activity {
     public static final String KEY_UI_SCALE_MINI = "ui_scale_mini";
     public static final String KEY_BUTTON_GAP = "button_gap";
     public static final String KEY_MINI_SHIFT = "mini_shift";
+    public static final String KEY_BOTTOM_CLEARANCE = "screen_bottom_clearance";
     public static final String KEY_HIDE_AUDIO_OUTPUT = "hide_audio_output";
     public static final String KEY_SHOW_BLUETOOTH_BUTTON = "show_bluetooth_button";
     public static final String PROVIDER_SYSTEM = "system";
     public static final String PROVIDER_SPEECHKIT = "speechkit";
+    public static final int DEFAULT_BOTTOM_CLEARANCE_DP = 48;
+    public static final int MAX_BOTTOM_CLEARANCE_DP = 160;
 
     private EditText hostInput;
     private EditText speechKitKeyInput;
@@ -36,11 +41,13 @@ public class SettingsActivity extends Activity {
     private SeekBar miniScaleSeek;
     private SeekBar buttonGapSeek;
     private SeekBar miniShiftSeek;
+    private SeekBar bottomClearanceSeek;
     private TextView tileScaleLabel;
     private TextView fullScaleLabel;
     private TextView miniScaleLabel;
     private TextView buttonGapLabel;
     private TextView miniShiftLabel;
+    private TextView bottomClearanceLabel;
     private CheckBox hideAudioOutputCheck;
     private CheckBox showBluetoothButtonCheck;
 
@@ -58,11 +65,13 @@ public class SettingsActivity extends Activity {
         miniScaleSeek = findViewById(R.id.miniScaleSeek);
         buttonGapSeek = findViewById(R.id.buttonGapSeek);
         miniShiftSeek = findViewById(R.id.miniShiftSeek);
+        bottomClearanceSeek = findViewById(R.id.bottomClearanceSeek);
         tileScaleLabel = findViewById(R.id.tileScaleLabel);
         fullScaleLabel = findViewById(R.id.fullScaleLabel);
         miniScaleLabel = findViewById(R.id.miniScaleLabel);
         buttonGapLabel = findViewById(R.id.buttonGapLabel);
         miniShiftLabel = findViewById(R.id.miniShiftLabel);
+        bottomClearanceLabel = findViewById(R.id.bottomClearanceLabel);
         hideAudioOutputCheck = findViewById(R.id.hideAudioOutputCheck);
         showBluetoothButtonCheck = findViewById(R.id.showBluetoothButtonCheck);
 
@@ -90,16 +99,22 @@ public class SettingsActivity extends Activity {
         int miniScale = clamp(preferences.getInt(KEY_UI_SCALE_MINI, legacyScale), 100, 200);
         int buttonGap = clamp(preferences.getInt(KEY_BUTTON_GAP, 8), 0, 32);
         int miniShift = clamp(preferences.getInt(KEY_MINI_SHIFT, 20), 0, 40);
+        int bottomClearance = clamp(
+                preferences.getInt(KEY_BOTTOM_CLEARANCE, DEFAULT_BOTTOM_CLEARANCE_DP),
+                0,
+                MAX_BOTTOM_CLEARANCE_DP);
         tileScaleSeek.setProgress(tileScale - 40);
         fullScaleSeek.setProgress(fullScale - 100);
         miniScaleSeek.setProgress(miniScale - 100);
         buttonGapSeek.setProgress(buttonGap);
         miniShiftSeek.setProgress(miniShift);
+        bottomClearanceSeek.setProgress(bottomClearance);
         bindScaleSeekBar(tileScaleSeek, 40, R.string.tile_scale_label, tileScaleLabel);
         bindScaleSeekBar(fullScaleSeek, 100, R.string.full_scale_label, fullScaleLabel);
         bindScaleSeekBar(miniScaleSeek, 100, R.string.mini_scale_label, miniScaleLabel);
         bindScaleSeekBar(buttonGapSeek, 0, R.string.button_gap_label, buttonGapLabel);
         bindScaleSeekBar(miniShiftSeek, 0, R.string.mini_shift_label, miniShiftLabel);
+        bindScaleSeekBar(bottomClearanceSeek, 0, R.string.bottom_clearance_label, bottomClearanceLabel);
         hideAudioOutputCheck.setChecked(preferences.getBoolean(KEY_HIDE_AUDIO_OUTPUT, true));
         showBluetoothButtonCheck.setChecked(preferences.getBoolean(KEY_SHOW_BLUETOOTH_BUTTON, true));
         updateScaleLabels();
@@ -107,6 +122,19 @@ public class SettingsActivity extends Activity {
         View.OnClickListener saveListener = view -> save();
         findViewById(R.id.saveButton).setOnClickListener(saveListener);
         findViewById(R.id.cancelButton).setOnClickListener(view -> finish());
+
+        TextView versionText = findViewById(R.id.versionText);
+        versionText.setText(getString(R.string.app_version, getVersionName()));
+    }
+
+    private String getVersionName() {
+        try {
+            PackageManager manager = getPackageManager();
+            PackageInfo info = manager.getPackageInfo(getPackageName(), 0);
+            return info.versionName == null ? "" : info.versionName;
+        } catch (PackageManager.NameNotFoundException exception) {
+            return "";
+        }
     }
 
     private void save() {
@@ -131,6 +159,7 @@ public class SettingsActivity extends Activity {
         int miniScale = 100 + miniScaleSeek.getProgress();
         int buttonGap = buttonGapSeek.getProgress();
         int miniShift = miniShiftSeek.getProgress();
+        int bottomClearance = bottomClearanceSeek.getProgress();
         boolean hideAudioOutput = hideAudioOutputCheck.isChecked();
         boolean showBluetoothButton = showBluetoothButtonCheck.isChecked();
 
@@ -144,6 +173,7 @@ public class SettingsActivity extends Activity {
                 .putInt(KEY_UI_SCALE_MINI, miniScale)
                 .putInt(KEY_BUTTON_GAP, buttonGap)
                 .putInt(KEY_MINI_SHIFT, miniShift)
+                .putInt(KEY_BOTTOM_CLEARANCE, bottomClearance)
                 .putBoolean(KEY_HIDE_AUDIO_OUTPUT, hideAudioOutput)
                 .putBoolean(KEY_SHOW_BLUETOOTH_BUTTON, showBluetoothButton)
                 .putInt(KEY_UI_SCALE, fullScale)
@@ -175,6 +205,7 @@ public class SettingsActivity extends Activity {
         miniScaleLabel.setText(getString(R.string.mini_scale_label, 100 + miniScaleSeek.getProgress()));
         buttonGapLabel.setText(getString(R.string.button_gap_label, buttonGapSeek.getProgress()));
         miniShiftLabel.setText(getString(R.string.mini_shift_label, miniShiftSeek.getProgress()));
+        bottomClearanceLabel.setText(getString(R.string.bottom_clearance_label, bottomClearanceSeek.getProgress()));
     }
 
     private int clamp(int value, int min, int max) {

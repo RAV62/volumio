@@ -8,6 +8,9 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $project = Split-Path -Parent $PSScriptRoot
+# Windows aapt2 fails to open absolute paths containing non-ASCII characters.
+# Run the tools from the project directory and pass relative paths to aapt2.
+Set-Location -LiteralPath $project
 $manifestSource = Join-Path $project 'app\src\main\AndroidManifest.xml'
 $resDir = Join-Path $project 'app\src\main\res'
 $javaDir = Join-Path $project 'app\src\main\java'
@@ -117,14 +120,14 @@ Set-Content -LiteralPath $manifest -Value $manifestText -Encoding UTF8
 
 Write-Host '1/6 Compile resources (aapt2 compile)'
 $compiledRes = Join-Path $buildDir 'compiled-res.zip'
-& $aapt2 compile --dir $resDir -o $compiledRes
+& $aapt2 compile --dir 'app\src\main\res' -o 'build\manual\compiled-res.zip'
 if ($LASTEXITCODE -ne 0) { throw "aapt2 compile failed with code $LASTEXITCODE" }
 
 Write-Host '2/6 Link resources and R.java (aapt2 link)'
 $baseApk = Join-Path $buildDir 'base.apk'
 $assetArgs = @()
-if (Test-Path -LiteralPath $assetsDir) { $assetArgs = @('-A', $assetsDir) }
-& $aapt2 link -o $baseApk -I $androidJar --manifest $manifest --java $genDir --auto-add-overlay @assetArgs $compiledRes
+if (Test-Path -LiteralPath $assetsDir) { $assetArgs = @('-A', 'app\src\main\assets') }
+& $aapt2 link -o 'build\manual\base.apk' -I $androidJar --manifest 'build\manual\AndroidManifest.xml' --java 'build\manual\gen' --auto-add-overlay @assetArgs 'build\manual\compiled-res.zip'
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed with code $LASTEXITCODE" }
 
 Write-Host '3/6 Compile Java'

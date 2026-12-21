@@ -225,6 +225,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        applyBottomClearance();
 
         webView = findViewById(R.id.webView);
         progressBar = findViewById(R.id.progressBar);
@@ -274,6 +275,7 @@ public class MainActivity extends Activity {
         if (webView == null) {
             return;
         }
+        applyBottomClearance();
 
         String savedUrl = getSavedUrl();
         if (savedUrl.isEmpty()) {
@@ -896,6 +898,20 @@ public class MainActivity extends Activity {
         }
         script = script.replace("__QUERY__", JSONObject.quote(query));
         webView.evaluateJavascript(script, null);
+    }
+
+    private void applyBottomClearance() {
+        View root = findViewById(R.id.root);
+        if (root == null) {
+            return;
+        }
+        int dp = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE)
+                .getInt(
+                        SettingsActivity.KEY_BOTTOM_CLEARANCE,
+                        SettingsActivity.DEFAULT_BOTTOM_CLEARANCE_DP);
+        dp = clamp(dp, 0, SettingsActivity.MAX_BOTTOM_CLEARANCE_DP);
+        int px = Math.round(dp * getResources().getDisplayMetrics().density);
+        root.setPadding(root.getPaddingLeft(), root.getPaddingTop(), root.getPaddingRight(), px);
     }
 
     private void applyUiScale() {
