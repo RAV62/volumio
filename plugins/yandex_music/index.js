@@ -41,7 +41,7 @@ function yandexMusic(context) {
         branch: 'main',
         root: __dirname,
         logger: self.logger,
-        userAgent: 'YandexMusicVolumio/0.4.3',
+        userAgent: 'YandexMusicVolumio/0.4.4',
         skipFiles: ['config.json', '.gitignore', '.gitattributes'],
         // Пользовательский конфиг и крупные скриншоты не тянем из git.
         // Иконки разделов — часть релиза, их обновляем как бинарные файлы.
@@ -69,6 +69,9 @@ function yandexMusic(context) {
     self._streamProbeSeq = {};
     self._likedSets = null;
     self._likedSetsAt = 0;
+    // Снимок каталога «Моей Волны» нужен только для списка переключателей
+    // в настройках. Он не заменяет свежую загрузку самой страницы.
+    self._waveCatalog = null;
     self._likedArtists = [];
     self._likedRows = null;
     self._likedRowsStale = false;
@@ -213,6 +216,10 @@ yandexMusic.prototype.getUIConfig = function() {
         __dirname + '/UIConfig.json')
         .then(function(uiconf)
         {
+            // Список станций берём у Яндекса, чтобы в настройках были именно
+            // актуальные названия. Без сети/входа настройки всё равно
+            // открываются: останутся переключатели групп.
+            self._waveCatalogForSettings().then(function(catalog) {
             var token = self.config.get('token', 'none');
             if (!token || token == 'none') {
                 uiconf.sections[0].content[0].value.value = 1;
@@ -233,6 +240,9 @@ yandexMusic.prototype.getUIConfig = function() {
             uiconf.sections[1].content[0].value.value = self.quality;
             uiconf.sections[1].content[0].value.label = self.getI18n('QUALITY_' + self.quality.toUpperCase());
             uiconf.sections.push(self._sectionsUIConfig());
+            self._waveFiltersUIConfig(catalog).forEach(function(section) {
+                uiconf.sections.push(section);
+            });
             uiconf.sections.push({
                 id: 'yandex_music_updates',
                 label: self.getI18n('UPDATES'),
@@ -256,6 +266,9 @@ yandexMusic.prototype.getUIConfig = function() {
                 ]
             });
             defer.resolve(uiconf);
+            }).catch(function() {
+                defer.reject(new Error());
+            });
         })
         .fail(function()
         {
@@ -301,6 +314,124 @@ yandexMusic.prototype._sectionsUIConfig = function() {
             };
         })
     };
+};
+
+yandexMusic.prototype._waveCatalogForSettings = function() {
+    var self = this;
+    var fallback = self._waveCatalog || null;
+    if (!self.client || !self.client.request ||
+        typeof self.client.request.request !== 'function') {
+        return Promise.resolve(fallback);
+    }
+    var request = Promise.resolve().then(function() {
+        return self._fetchPageBlock('/landing-blocks/waves');
+    }).then(function(raw) {
+        var catalog = pages.waveCatalog(raw);
+        if (!catalog.length) {
+            return fallback;
+        }
+        self._waveCatalog = catalog;
+        return catalog;
+    }).catch(function() {
+        return fallback;
+    });
+    // Настройки не должны зависать из-за медленного Яндекса.
+    var timeout = new Promise(function(resolve) {
+        var timer = setTimeout(function() { resolve(fallback); }, 4000);
+        if (timer && typeof timer.unref === 'function') {
+            timer.unref();
+        }
+    });
+    return Promise.race([request, timeout]);
+};
+
+yandexMusic.prototype._waveGroupVisible = function(id) {
+    if (!this.config || typeof this.config.get !== 'function') {
+        return true;
+    }
+    return pages.sectionVisible(this.config.get(pages.waveGroupSetting(id)));
+};
+
+yandexMusic.prototype._waveVisible = function(stationId) {
+    if (!this.config || typeof this.config.get !== 'function') {
+        return true;
+    }
+    return pages.sectionVisible(this.config.get(pages.waveSetting(stationId)));
+};
+
+yandexMusic.prototype._waveGroupLabel = function(group) {
+    var key = pages.WAVE_TITLES[group.id];
+    return key ? this.getI18n(key) : (group.title || this.getI18n('MY_WAVE'));
+};
+
+yandexMusic.prototype._waveFiltersUIConfig = function(catalog) {
+    var self = this;
+    var groups = (Array.isArray(catalog) && catalog.length) ? catalog : Object.keys(pages.WAVE_TITLES).map(function(id) {
+        return { id: id, title: '', items: [] };
+    });
+    var onSave = {
+        type: 'controller',
+        endpoint: 'music_service/yandex_music',
+        method: 'configWavesSave'
+    };
+    var saveLabel = function() { return self.getI18n('SAVE'); };
+    var showPrefix = function() { return self.getI18n('WAVE_FILTER_SHOW'); };
+    var sections = [{
+        id: 'yandex_music_wave_groups',
+        element: 'section',
+        label: self.getI18n('WAVE_FILTER_GROUPS'),
+        icon: 'fa-sliders',
+        description: self.getI18n('WAVE_FILTER_TIP'),
+        onSave: onSave,
+        saveButton: {
+            label: saveLabel(),
+            data: groups.map(function(group) { return pages.waveGroupSetting(group.id); })
+        },
+        content: groups.map(function(group) {
+            return {
+                id: pages.waveGroupSetting(group.id),
+                type: 'boolean',
+                element: 'switch',
+                label: showPrefix() + self._waveGroupLabel(group),
+                value: self._waveGroupVisible(group.id)
+            };
+        })
+    }];
+    if (!catalog || !catalog.length) {
+        sections[0].content.push({
+            id: 'yandex_music_wave_list_missing',
+            type: 'text',
+            element: 'text',
+            label: self.getI18n('WAVE_FILTER_NO_LIST')
+        });
+    }
+    groups.forEach(function(group) {
+        if (!group.items || !group.items.length) {
+            return;
+        }
+        sections.push({
+            id: 'yandex_music_wave_items_' + pages.waveKey(group.id),
+            element: 'section',
+            label: self.getI18n('WAVE_FILTER_GROUP_TITLE') + ' ' + self._waveGroupLabel(group),
+            icon: 'fa-music',
+            description: self.getI18n('WAVE_FILTER_GROUP_TIP'),
+            onSave: onSave,
+            saveButton: {
+                label: saveLabel(),
+                data: group.items.map(function(item) { return pages.waveSetting(item.id); })
+            },
+            content: group.items.map(function(item) {
+                return {
+                    id: pages.waveSetting(item.id),
+                    type: 'boolean',
+                    element: 'switch',
+                    label: item.title,
+                    value: self._waveVisible(item.id)
+                };
+            })
+        });
+    });
+    return sections;
 };
 
 yandexMusic.prototype.getConfigurationFiles = function() {
@@ -399,6 +530,20 @@ yandexMusic.prototype.configSectionsSave = function(data) {
     // в списке до перезапуска, а включённая — не появлялась.
     self.browseCache.del('root');
     self.commandRouter.pushToastMessage('success', self.getI18n('YM'), self.getI18n('SECTIONS_SAVED'));
+    self._refreshCurrentPage();
+    return libQ.resolve();
+};
+
+yandexMusic.prototype.configWavesSave = function(data) {
+    var self = this;
+    Object.keys(data || {}).forEach(function(key) {
+        if (!/^show_wave_(group_)?[A-Za-z0-9_-]+$/.test(key)) {
+            return;
+        }
+        var value = data[key];
+        self.config.set(key, value === true || value === 'true' || value === 1 || value === '1');
+    });
+    self.commandRouter.pushToastMessage('success', self.getI18n('YM'), self.getI18n('WAVE_FILTERS_SAVED'));
     self._refreshCurrentPage();
     return libQ.resolve();
 };
@@ -1117,8 +1262,20 @@ yandexMusic.prototype.browsePage = function (id) {
 
 yandexMusic.prototype._finishPage = function (id, payload, label) {
     var p = new playlist(this.client, this.uid);
-    var response = pages.buildPage(id, payload, p, label);
     var self = this;
+    if (id === 'wave' && payload.waves !== undefined) {
+        var catalog = pages.waveCatalog(payload.waves);
+        if (catalog.length) {
+            self._waveCatalog = catalog;
+        }
+    }
+    var waveVisible = function(groupId, stationId) {
+        if (!self._waveGroupVisible(groupId)) {
+            return false;
+        }
+        return stationId === undefined || self._waveVisible(stationId);
+    };
+    var response = pages.buildPage(id, payload, p, label, waveVisible);
     response.navigation.lists.forEach(function (section) {
         section.items.forEach(function (item) {
             if (item && item.uri && (item.uri.indexOf('yandex_music/playlist/') === 0 ||

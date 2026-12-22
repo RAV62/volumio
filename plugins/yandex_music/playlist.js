@@ -18,11 +18,19 @@ function Playlist(client, user_id, playlist_id, type, logger) {
 };
 
 function getCoverUri(uriTemplate, size) {
-    if (uriTemplate) {
-        return `https://${uriTemplate.replace('%%', `${size}x${size}`)}`;
-    } else {
+    var template = String(uriTemplate || '').trim();
+    if (!template) {
         return '/albumart?sourceicon=music_service/yandex_music/icons/track.png';
     }
+    if (template.indexOf('//') === 0) {
+        template = 'https:' + template;
+    } else if (!/^https?:\/\//i.test(template)) {
+        template = 'https://' + template;
+    }
+    // В ответах Яндекса часть адресов уже содержит схему (например,
+    // agent.cover.uri), а часть — только хост. Нельзя добавлять https://
+    // повторно и превращать рабочий адрес в https://https://…
+    return template.replace(/%%/g, size + 'x' + size);
 }
 
 Playlist.prototype.trackToSong = function(track, album, artist, playlist_id) {

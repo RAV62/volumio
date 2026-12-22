@@ -120,6 +120,22 @@ function sectionVisible(value) {
     return !(value === false || value === 'false' || value === 0 || value === '0');
 }
 
+// Base64url не содержит точек и других символов, которые v-conf или WebUI
+// могли бы принять за разделитель пути. Идентификатор станции остаётся
+// однозначным: genre:rusrock и genre/rusrock не склеятся в один ключ.
+function waveKey(value) {
+    return Buffer.from(String(value), 'utf8').toString('base64')
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function waveGroupSetting(id) {
+    return 'show_wave_group_' + waveKey(id);
+}
+
+function waveSetting(stationId) {
+    return 'show_wave_' + waveKey(stationId);
+}
+
 function rootItems(label, visible) {
     return ROOT_PAGES.filter(function (page) {
         return typeof visible !== 'function' || visible(page.id);
@@ -235,19 +251,48 @@ function waveRadio(wave, p) {
     var item = p.stationToRadio({
         id: { type: id.slice(0, split), tag: id.slice(split + 1) },
         name: wave.title || id,
-        fullImageUrl: wave.compactImageUrl || wave.imageUrl || ''
+        // compactImageUrl у всех волн — одна белая заглушка. Настоящая
+        // обложка каждой волны лежит в agent.cover.uri.
+        fullImageUrl: (wave.agent && wave.agent.cover && wave.agent.cover.uri) ||
+            wave.compactImageUrl || wave.imageUrl || ''
     });
     item.title = item.name = wave.title || id;
     return item;
 }
 
-function waveLists(raw, p, label) {
+function waveCatalog(raw) {
+    var result = unwrap(raw);
+    return array(result.waves).map(function (group) {
+        group = group || {};
+        var items = array(group.items).map(function (wave) {
+            if (!wave || !wave.stationId) {
+                return null;
+            }
+            var id = String(wave.stationId);
+            return { id: id, title: wave.title || id };
+        }).filter(Boolean);
+        return {
+            id: String(group.id || 'other'),
+            title: group.title || '',
+            items: items
+        };
+    }).filter(function (group) {
+        return group.items.length > 0;
+    });
+}
+
+function waveLists(raw, p, label, visible) {
     var result = unwrap(raw);
     var lists = [];
     array(result.waves).forEach(function (group) {
+        if (typeof visible === 'function' && !visible(group.id)) {
+            return;
+        }
         var items = limit(array(group.items).map(function (wave) {
             return waveRadio(wave, p);
-        }).filter(valid));
+        }).filter(valid).filter(function (item) {
+            return typeof visible !== 'function' || visible(group.id, item.id);
+        }));
         if (!items.length) {
             return;
         }
@@ -284,7 +329,7 @@ function promotionItems(raw) {
     }).filter(valid);
 }
 
-function buildPage(id, payload, p, label) {
+function buildPage(id, payload, p, label, waveVisible) {
     var spec = PAGES[id];
     if (!spec) {
         return { navigation: { lists: [] } };
@@ -306,7 +351,7 @@ function buildPage(id, payload, p, label) {
                 uri: 'yandex_music/radio/user:onyourwave'
             }], ['list']));
         } else if (block.kind === 'waves') {
-            lists = lists.concat(waveLists(payload[block.key], p, label));
+            lists = lists.concat(waveLists(payload[block.key], p, label, waveVisible));
         } else if (block.kind === 'promotions') {
             var promos = [];
             (block.keys || [block.key]).forEach(function (key) {
@@ -386,10 +431,15 @@ module.exports = {
     chartSongs: chartSongs,
     releasePlaylist: releasePlaylist,
     waveRadio: waveRadio,
+    waveCatalog: waveCatalog,
     waveLists: waveLists,
     promotionItems: promotionItems,
     sectionSetting: sectionSetting,
     sectionVisible: sectionVisible,
+    waveKey: waveKey,
+    waveGroupSetting: waveGroupSetting,
+    waveSetting: waveSetting,
+    WAVE_TITLES: WAVE_TITLES,
     rootItems: rootItems,
     buildPage: buildPage,
     buildCollection: buildCollection

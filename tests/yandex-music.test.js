@@ -1039,6 +1039,109 @@ test('Yandex plugin: «Моя Волна» открывается как пап�
   assert.equal(lists[1].items[0].title, 'Русский рок');
 });
 
+test('Yandex plugin: «Моя Волна» показывает настоящие обложки волн, а не общую заглушку', async function () {
+  const plugin = pagePlugin();
+  plugin.client = { request: { request: async function () {
+    return { result: { waves: [
+      { id: 'mix', items: [
+        {
+          title: 'Русский рок', stationId: 'genre:rusrock',
+          compactImageUrl: 'music-avatars.music.yandex.net/blank/%%',
+          agent: { cover: { uri: 'https://avatars.mds.yandex.net/get-music/rock/%%' } }
+        },
+        {
+          title: 'Авторская песня', stationId: 'genre:bard',
+          compactImageUrl: 'music-avatars.music.yandex.net/blank/%%',
+          agent: { cover: { uri: 'avatars.mds.yandex.net/get-music/bard/%%' } }
+        },
+        { title: 'Без обложки', stationId: 'mood:plain', compactImageUrl: 'covers/fallback-%%' }
+      ] }
+    ] } };
+  } } };
+  const response = await plugin.browsePage('wave');
+  const items = response.navigation.lists[1].items;
+  assert.equal(items[0].albumart, 'https://avatars.mds.yandex.net/get-music/rock/200x200');
+  // Схема в ответе может отсутствовать. Она должна добавиться один раз.
+  assert.equal(items[1].albumart, 'https://avatars.mds.yandex.net/get-music/bard/200x200');
+  assert.equal(items[2].albumart, 'https://covers/fallback-200x200');
+  assert.equal(new Set(Array.from(items, function (x) { return x.albumart; })).size, 3);
+});
+
+test('Yandex plugin: скрытые группы и отдельные потоки исчезают из «Моей Волны»', async function () {
+  const plugin = pagePlugin();
+  const values = {};
+  values[Pages.waveGroupSetting('language')] = false;
+  values[Pages.waveSetting('genre:bard')] = 'false';
+  values[Pages.waveSetting('mood:calm')] = 0;
+  plugin.config = { get: function (key) { return values[key]; } };
+  plugin.client = { request: { request: async function () {
+    return { result: { waves: [
+      { id: 'mix', items: [
+        { title: 'Русский рок', stationId: 'genre:rusrock' },
+        { title: 'Авторская песня', stationId: 'genre:bard' }
+      ] },
+      { id: 'language', items: [{ title: 'Русский', stationId: 'local-language:russian' }] },
+      { id: 'mood', items: [
+        { title: 'Спокойное', stationId: 'mood:calm' },
+        { title: 'Весёлое', stationId: 'mood:happy' }
+      ] }
+    ] } };
+  } } };
+  const response = await plugin.browsePage('wave');
+  const lists = response.navigation.lists;
+  assert.deepEqual(Array.from(lists, function (x) { return x.title; }), [
+    'MY_WAVE', 'WAVE_POPULAR', 'WAVE_MOOD'
+  ]);
+  assert.deepEqual(Array.from(lists[1].items, function (x) { return x.title; }), ['Русский рок']);
+  assert.deepEqual(Array.from(lists[2].items, function (x) { return x.title; }), ['Весёлое']);
+  assert.equal(lists[0].items[0].uri, 'yandex_music/radio/user:onyourwave');
+});
+
+test('Yandex plugin: ключи видимости волн безопасны для конфига и не совпадают', function () {
+  assert.equal(Pages.waveGroupSetting('mix'), 'show_wave_group_' + Pages.waveKey('mix'));
+  assert.match(Pages.waveSetting('genre:rusrock'), /^show_wave_[A-Za-z0-9_-]+$/);
+  assert.match(Pages.waveGroupSetting('mood:calm'), /^show_wave_group_[A-Za-z0-9_-]+$/);
+  assert.notEqual(Pages.waveSetting('genre:a/b'), Pages.waveSetting('genre:a_b'));
+  assert.notEqual(Pages.waveSetting('genre:rusrock'), Pages.waveGroupSetting('genre:rusrock'));
+  assert.deepEqual(Pages.waveCatalog({ waves: [
+    { id: 'mix', items: [{ title: 'Русский рок', stationId: 'genre:rusrock' }, { title: 'Без id' }] },
+    { id: 'empty', items: [] }
+  ] }), [{ id: 'mix', title: '', items: [{ id: 'genre:rusrock', title: 'Русский рок' }] }]);
+});
+
+test('Yandex plugin: сохранение видимости волн приводит значения к boolean и обновляет страницу', async function () {
+  const plugin = pagePlugin();
+  const mixGroup = Pages.waveGroupSetting('mix');
+  const rusrock = Pages.waveSetting('genre:rusrock');
+  const bard = Pages.waveSetting('genre:bard');
+  const values = { [mixGroup]: true, [rusrock]: true, [bard]: true, show_section_kids: true };
+  plugin.config = {
+    get: function (key) { return values[key]; },
+    set: function (key, value) { values[key] = value; }
+  };
+  let refreshes = 0;
+  plugin._refreshCurrentPage = function () { refreshes++; };
+  const toasts = [];
+  plugin.commandRouter = { pushToastMessage: function () { toasts.push(Array.from(arguments)); } };
+  await plugin.configWavesSave({
+    [mixGroup]: 'false',
+    [rusrock]: 'true',
+    [bard]: 0,
+    show_section_kids: false,
+    'show_wave_bad.key': false,
+    show_wave_: false
+  });
+  assert.equal(values[mixGroup], false);
+  assert.equal(values[rusrock], true);
+  assert.equal(values[bard], false);
+  assert.equal(values.show_section_kids, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(values, 'show_wave_bad.key'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(values, 'show_wave_'), false);
+  assert.equal(typeof values[rusrock], 'boolean');
+  assert.equal(refreshes, 1);
+  assert.deepEqual(toasts, [['success', 'YM', 'WAVE_FILTERS_SAVED']]);
+});
+
 test('Yandex plugin: разделы книг и подкастов собирают альбомы с обложками', async function () {
   const plugin = pagePlugin();
   plugin.client = { request: { request: async function (options) {
@@ -1249,7 +1352,8 @@ test('Yandex UI: в настройках есть секция с семью п�
 
   const conf = await plugin.getUIConfig();
   assert.deepEqual(Array.from(conf.sections, function (x) { return x.id; }), [
-    'section_account', 'section_playback', 'yandex_music_sections', 'yandex_music_updates'
+    'section_account', 'section_playback', 'yandex_music_sections', 'yandex_music_wave_groups',
+    'yandex_music_updates'
   ]);
   const section = conf.sections.find(function (x) { return x.id === 'yandex_music_sections'; });
   assert.equal(section.label, 'Разделы на главной');
@@ -1266,4 +1370,77 @@ test('Yandex UI: в настройках есть секция с семью п�
   ]);
   assert.deepEqual(Array.from(section.content, function (x) { return x.value; }),
     [true, true, true, true, true, true, false]);
+
+  // Без сохранённого каталога остаются переключатели групп и понятное
+  // объяснение, почему списка отдельных потоков пока нет.
+  const waves = conf.sections.find(function (x) { return x.id === 'yandex_music_wave_groups'; });
+  assert.equal(waves.content.length, 7);
+  assert.ok(waves.content.slice(0, 6).every(function (x) {
+    return x.type === 'boolean' && x.element === 'switch' && x.value === true;
+  }));
+  assert.equal(waves.content[6].element, 'text');
+  assert.equal(waves.content[6].label, plugin.i18n.WAVE_FILTER_NO_LIST);
+});
+
+test('Yandex UI: настройки «Моей Волны» показывают актуальные группы и отдельные потоки', async function () {
+  const loaded = loadYandexMusic();
+  const plugin = Object.create(loaded.YandexMusic.prototype);
+  plugin.config = { get: function (key, fallback) {
+    if (key === Pages.waveGroupSetting('mood')) return false;
+    if (key === Pages.waveSetting('mood:calm')) return 'false';
+    if (key === Pages.waveSetting('mood:happy')) return true;
+    return fallback;
+  } };
+  const uiTemplate = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/yandex_music/UIConfig.json'), 'utf8'));
+  plugin.commandRouter = {
+    sharedVars: { get: function () { return 'ru'; } },
+    i18nJson: function () { return loaded.kew.resolve(uiTemplate); }
+  };
+  plugin.logger = { warn: function () {}, error: function () {} };
+  plugin.quality = 'auto';
+  plugin.i18n = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/yandex_music/i18n/strings_ru.json'), 'utf8'));
+  plugin.i18nDefaults = plugin.i18n;
+  const requests = [];
+  plugin.client = { request: { request: async function (options) {
+    requests.push(options.url);
+    return { result: { waves: [
+      { id: 'mix', items: [{ title: 'Русский рок', stationId: 'genre:rusrock' }] },
+      { id: 'mood', items: [
+        { title: 'Спокойное', stationId: 'mood:calm' },
+        { title: 'Весёлое', stationId: 'mood:happy' }
+      ] }
+    ] } };
+  } } };
+
+  const conf = await plugin.getUIConfig();
+  assert.deepEqual(requests, ['/landing-blocks/waves']);
+  assert.deepEqual(Array.from(conf.sections, function (x) { return x.id; }), [
+    'section_account', 'section_playback', 'yandex_music_sections', 'yandex_music_wave_groups',
+    'yandex_music_wave_items_' + Pages.waveKey('mix'),
+    'yandex_music_wave_items_' + Pages.waveKey('mood'),
+    'yandex_music_updates'
+  ]);
+  const groups = conf.sections.find(function (x) { return x.id === 'yandex_music_wave_groups'; });
+  assert.equal(groups.label, 'Группы «Моей Волны»');
+  assert.equal(groups.onSave.method, 'configWavesSave');
+  assert.equal(groups.onSave.endpoint, 'music_service/yandex_music');
+  assert.deepEqual(Array.from(groups.saveButton.data), [
+    Pages.waveGroupSetting('mix'), Pages.waveGroupSetting('mood')
+  ]);
+  assert.deepEqual(Array.from(groups.content, function (x) { return x.label; }), [
+    'Показывать: Популярное', 'Показывать: Под настроение'
+  ]);
+  assert.deepEqual(Array.from(groups.content, function (x) { return x.value; }), [true, false]);
+
+  const mood = conf.sections.find(function (x) {
+    return x.id === 'yandex_music_wave_items_' + Pages.waveKey('mood');
+  });
+  assert.equal(mood.label, 'Моя Волна — Под настроение');
+  assert.equal(mood.onSave.method, 'configWavesSave');
+  assert.deepEqual(Array.from(mood.saveButton.data), [
+    Pages.waveSetting('mood:calm'), Pages.waveSetting('mood:happy')
+  ]);
+  assert.deepEqual(Array.from(mood.content, function (x) { return x.label; }), ['Спокойное', 'Весёлое']);
+  assert.deepEqual(Array.from(mood.content, function (x) { return x.value; }), [false, true]);
+  assert.ok(mood.content.every(function (x) { return x.type === 'boolean' && x.element === 'switch'; }));
 });

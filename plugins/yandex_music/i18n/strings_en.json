@@ -103,5 +103,12 @@
   "COLLECTION_TRACKS":"Liked tracks",
   "SECTIONS":"Home sections",
   "SECTIONS_TIP":"Choose which folders to show in Yandex Music. Hidden sections are also closed by direct link.",
-  "SECTIONS_SAVED":"Section settings saved"
+  "SECTIONS_SAVED":"Section settings saved",
+  "WAVE_FILTER_GROUPS":"My Wave groups",
+  "WAVE_FILTER_TIP":"Choose what to show in the My Wave catalog. Disabled groups and streams disappear from it; your personal wave, search and favourites keep working.",
+  "WAVE_FILTER_SHOW":"Show: ",
+  "WAVE_FILTER_GROUP_TITLE":"My Wave —",
+  "WAVE_FILTER_GROUP_TIP":"Turn off the streams you do not need in this group. Changes apply after saving.",
+  "WAVE_FILTERS_SAVED":"Wave settings saved",
+  "WAVE_FILTER_NO_LIST":"The stream list is not available yet. Check your account sign-in and internet connection, then open My Wave and enter settings again."
 }
