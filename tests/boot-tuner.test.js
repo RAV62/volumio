@@ -71,3 +71,26 @@ test('playable time is MPD readiness', () => {
 	assert.equal(BT.playableTime({playable: 70, mpdReady: 66.5}), 70);
 	assert.equal(BT.playableTime({}), null);
 });
+
+test('start and final toasts are spaced out and flushed to the event loop', async () => {
+	let now = 1000;
+	const sleeps = [];
+	const emitted = [];
+	const toasts = BT.makeToastReporter({
+		gapMs: 2200,
+		flushMs: 100,
+		now: () => now,
+		sleep: async (ms) => {
+			sleeps.push(ms);
+			now += ms;
+		},
+		emit: (type, message) => emitted.push({type, message, at: now})
+	});
+
+	await toasts('Применяю изменения...');
+	await toasts.final('success', 'done');
+
+	assert.deepEqual(emitted.map((entry) => entry.at), [1000, 3200]);
+	assert.deepEqual(emitted.map((entry) => entry.type), ['info', 'success']);
+	assert.deepEqual(sleeps, [100, 2100, 100]);
+});

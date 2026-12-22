@@ -38,9 +38,14 @@ var WIRELESS_JS = '/volumio/app/plugins/system_controller/network/wireless.js';
 var WIRELESS_DROPIN_DIR = '/etc/systemd/system/wireless.service.d';
 var WIRELESS_DROPIN = WIRELESS_DROPIN_DIR + '/regdomain.conf';
 var WIRELESS_DROPIN_TEXT = '[Service]\nExecStartPre=/sbin/iw reg set RU\n';
-var WIRELESS_PATCH_VERSION = '4.262';
 var PLUGINS_FILE = '/data/configuration/plugins.json';
 var UA = 'RAV62-Volumio-BootTuner/1.0';
+// Тост в WebUI живёт около 5 секунд. Показываем только один стартовый тост и
+// итог, причём итог — не раньше чем через 1,8 с, чтобы карточки не наложились.
+var TOAST_GAP_MS = 1800;
+// Короткая пауза после отправки, чтобы Socket.IO успел отдать тост до
+// следующей блокирующей операции spawnSync.
+var TOAST_FLUSH_MS = 100;
 
 var TOGGLES = [
 	{
@@ -91,7 +96,7 @@ var TOGGLES = [
 	{
 		id: 'wireless',
 		label: 'Ускорить подключение к Wi-Fi',
-		description: 'Volumio быстрее находит вашу Wi-Fi сеть и подключается. В результате изменится только патч Wi-Fi; остальные функции не затрагиваются. Технически: пропуск regdomain-скана, сокращение паузы, drop-in regdomain RU; только Volumio 4.262.'
+		description: 'Volumio быстрее находит вашу Wi-Fi сеть и подключается. В результате изменится только патч Wi-Fi; остальные функции не затрагиваются. Технически: пропуск regdomain-скана, сокращение паузы, drop-in regdomain RU; патч применяется, только если wireless.js совпадает с известным оригиналом.'
 	}
 ];
 
@@ -222,6 +227,56 @@ BootTuner.prototype._run = function (cmd, args, opts) {
 
 BootTuner.prototype._sudo = function (args, opts) {
 	return this._exec(SUDO, args, opts);
+};
+
+BootTuner.prototype._execAsync = function (cmd, args, opts) {
+	var o = opts || {};
+	return new Promise(function (resolve) {
+		var child;
+		var stdout = '';
+		var stderr = '';
+		var settled = false;
+		var timer = null;
+		function finish(status, error) {
+			if (settled) return;
+			settled = true;
+			if (timer) clearTimeout(timer);
+			resolve({
+				status: status,
+				stdout: stdout.trim(),
+				stderr: stderr.trim(),
+				error: error || null
+			});
+		}
+		try {
+			child = cp.spawn(cmd, args || [], {stdio: ['pipe', 'pipe', 'pipe']});
+		} catch (e) {
+			finish(null, e);
+			return;
+		}
+		child.stdout.setEncoding('utf8');
+		child.stderr.setEncoding('utf8');
+		child.stdout.on('data', function (chunk) { stdout += chunk; });
+		child.stderr.on('data', function (chunk) { stderr += chunk; });
+		child.on('error', function (e) { finish(null, e); });
+		child.on('close', function (code) { finish(code, null); });
+		timer = setTimeout(function () {
+			var e = new Error('timeout');
+			e.code = 'ETIMEDOUT';
+			try { child.kill('SIGTERM'); } catch (e2) {}
+			finish(null, e);
+		}, o.timeout || 5000);
+		try {
+			if (o.input !== undefined) child.stdin.end(String(o.input));
+			else child.stdin.end();
+		} catch (e) {
+			finish(null, e);
+		}
+	});
+};
+
+BootTuner.prototype._sudoAsync = function (args, opts) {
+	return this._execAsync(SUDO, args, opts);
 };
 
 BootTuner.prototype._unitState = function (unit) {
@@ -355,8 +410,9 @@ BootTuner.prototype._saveNetworkAsync = async function (data) {
 			return {};
 		}
 	}
+	var toasts = self._toastReporter();
 	try {
-		self._toast('info', 'Применяю сетевые настройки. Соединение может на несколько секунд прерваться.');
+		await toasts('Применяю сетевые настройки. Соединение может на несколько секунд прерваться.');
 		await Promise.resolve(self._netPlugin('saveWirelessNet', {
 			wireless_enabled: true,
 			wireless_dhcp: !useStatic,
@@ -365,11 +421,11 @@ BootTuner.prototype._saveNetworkAsync = async function (data) {
 			wireless_static_gateway: gw,
 			confirm: true
 		}));
-		self._toast('success', 'Сеть обновлена.');
+		await toasts.final('success', 'Сеть обновлена.');
 		self._pushUIConfig();
 	} catch (e) {
 		self.logger.error('BOOT-TUNER: saveNetwork: ' + e.message);
-		self._toast('error', 'Ошибка сети: ' + e.message);
+		await toasts.final('error', 'Ошибка сети: ' + e.message);
 	}
 	return {};
 };
@@ -668,6 +724,23 @@ BootTuner.prototype._toast = function (type, message) {
 	try { this.commandRouter.pushToastMessage(type, 'Тюнер загрузки', message); } catch (e) {}
 };
 
+BootTuner.prototype._sleep = function (ms) {
+	return new Promise(function (resolve) { setTimeout(resolve, ms); });
+};
+
+// Возвращает функцию start(message) и start.final(type, message).
+// Между стартом и итогом выдерживается TOAST_GAP_MS, а после каждого тоста
+// событийный цикл освобождается, чтобы WebSocket успел отправить его в UI.
+BootTuner.prototype._toastReporter = function () {
+	var self = this;
+	return BT.makeToastReporter({
+		gapMs: TOAST_GAP_MS,
+		flushMs: TOAST_FLUSH_MS,
+		emit: function (type, message) { self._toast(type, message); },
+		sleep: this._sleep.bind(this)
+	});
+};
+
 BootTuner.prototype._pushUIConfig = function () {
 	var self = this;
 	try {
@@ -788,12 +861,8 @@ BootTuner.prototype._applyWirelessPatch = function (enabled) {
 	var current = fs.readFileSync(WIRELESS_JS, 'utf8');
 	var patched = current.indexOf('Short settle, then launch dhcpcd') !== -1 &&
 		current.indexOf('Using configured regdomain') !== -1;
-	var version = self._osRelease().VOLUMIO_VERSION || '';
 	if (enabled) {
 		if (!patched) {
-			if (version !== WIRELESS_PATCH_VERSION) {
-				throw new Error('патч поддерживается только для Volumio ' + WIRELESS_PATCH_VERSION);
-			}
 			if (!fs.existsSync(origAsset) || !fs.existsSync(patchedAsset)) {
 				throw new Error('нет файлов патча wireless.js');
 			}
@@ -811,7 +880,7 @@ BootTuner.prototype._applyWirelessPatch = function (enabled) {
 	} else {
 		if (patched) {
 			if (!fs.existsSync(backup)) {
-				if (version === WIRELESS_PATCH_VERSION && fs.existsSync(origAsset)) {
+				if (fs.existsSync(origAsset)) {
 					fs.copyFileSync(origAsset, backup);
 				} else {
 					throw new Error('нет резервной копии wireless.js');
@@ -832,9 +901,8 @@ BootTuner.prototype._writeRootFile = function (file, text) {
 	if (r.status !== 0) throw new Error(r.stderr || ('tee failed for ' + file));
 };
 
-BootTuner.prototype._applyDesired = async function (desired, state, progress) {
+BootTuner.prototype._applyDesired = async function (desired, state) {
 	var self = this;
-	progress = typeof progress === 'function' ? progress : function () {};
 	var errors = [];
 	var actual = self._detectTweaksSync();
 
@@ -843,7 +911,6 @@ BootTuner.prototype._applyDesired = async function (desired, state, progress) {
 		var old = fs.readFileSync(CMDLINE, 'utf8');
 		var next = BT.applyCmdline(old, desired);
 		if (next !== old) {
-			progress('Обновляю параметры загрузки...');
 			self._backup(CMDLINE, 'cmdline.txt');
 			self._writeRootFile(CMDLINE, next);
 		}
@@ -851,29 +918,25 @@ BootTuner.prototype._applyDesired = async function (desired, state, progress) {
 
 	// wireless.js + regdomain drop-in
 	try {
-		if (!!desired.wireless !== !!actual.wireless) {
-			progress(desired.wireless ? 'Применяю патч Wi-Fi...' : 'Возвращаю штатный Wi-Fi...');
-		}
 		self._applyWirelessPatch(!!desired.wireless);
 	} catch (e) { errors.push('wireless: ' + e.message); }
 
 	// Samba
 	if (desired.samba !== actual.samba) {
 		try {
-			progress(desired.samba ? 'Отключаю Samba...' : 'Включаю Samba...');
-			SERVICE_GROUPS.samba.forEach(function (u) {
-				if (self._unitState(u) === 'not-found') return;
-				var r = self._sudo([SYSTEMCTL, desired.samba ? 'disable' : 'enable', '--now', u], {timeout: 20000});
+			for (var i = 0; i < SERVICE_GROUPS.samba.length; i++) {
+				var u = SERVICE_GROUPS.samba[i];
+				if (self._unitState(u) === 'not-found') continue;
+				var r = await self._sudoAsync(
+					[SYSTEMCTL, desired.samba ? 'disable' : 'enable', '--now', u],
+					{timeout: 20000});
 				if (r.status !== 0) throw new Error(r.stderr || u);
-			});
+			}
 		} catch (e) { errors.push('samba: ' + e.message); }
 	}
 
 	// MyVolumio plugin manager
 	try {
-		if (!!desired.myvolumio !== !!actual.myvolumio) {
-			progress(desired.myvolumio ? 'Отключаю MyVolumio...' : 'Включаю MyVolumio...');
-		}
 		if (desired.myvolumio) {
 			if (!actual.myvolumio && fs.existsSync(MYVOLUMIO) && !fs.existsSync(MYVOLUMIO_DISABLED)) {
 				var r1 = self._sudo(['/bin/mv', MYVOLUMIO, MYVOLUMIO_DISABLED]);
@@ -898,16 +961,27 @@ BootTuner.prototype._applyDesired = async function (desired, state, progress) {
 		var pluginEnabled = self._pluginEnabled(g.category, g.plugin);
 		if (pluginEnabled === null) pluginEnabled = true;
 		var serviceState = g.service ? self._unitState(g.service) : 'not-found';
-		var serviceEnabled = g.service && serviceState === 'enabled';
-		var needApply = wantDisabled ? (pluginEnabled || serviceEnabled) : (!pluginEnabled || (g.service && !serviceEnabled));
+		var serviceExists = !!g.service && serviceState !== 'not-found' && serviceState !== 'unknown';
+		var serviceActive = !!g.service && self._unitActive(g.service) === 'active';
+		var serviceToggleable = !!g.service && (serviceState === 'enabled' ||
+			serviceState === 'disabled' || serviceState === 'enabled-runtime' ||
+			serviceState === 'disabled-runtime');
+		var serviceNeedsEnable = serviceToggleable && serviceState !== 'enabled' &&
+			serviceState !== 'enabled-runtime';
+		var needApply = wantDisabled
+			? (pluginEnabled || (serviceExists && (serviceActive || serviceToggleable)))
+			: (!pluginEnabled || (serviceExists && (!serviceActive || serviceNeedsEnable)));
 		if (!needApply) continue;
 		try {
-			progress((wantDisabled ? 'Отключаю ' : 'Включаю ') + (PLUGIN_NAMES[key] || key) + '...');
-			if (g.service) {
-				if (self._unitState(g.service) !== 'not-found') {
-					var sr = self._sudo([SYSTEMCTL, wantDisabled ? 'disable' : 'enable', '--now', g.service], {timeout: 20000});
-					if (sr.status !== 0) throw new Error(sr.stderr || g.service);
-				}
+			if (serviceExists) {
+				var action = wantDisabled
+					? (serviceToggleable ? 'disable' : 'stop')
+					: (serviceToggleable ? 'enable' : 'start');
+				var svcArgs = serviceToggleable
+					? [SYSTEMCTL, action, '--now', g.service]
+					: [SYSTEMCTL, action, g.service];
+				var sr = await self._sudoAsync(svcArgs, {timeout: 20000});
+				if (sr.status !== 0) throw new Error(sr.stderr || g.service);
 			}
 			var fn = wantDisabled ? self.commandRouter.disablePlugin : self.commandRouter.enablePlugin;
 			if (typeof fn === 'function') {
@@ -919,14 +993,18 @@ BootTuner.prototype._applyDesired = async function (desired, state, progress) {
 	// Bluetooth
 	if (desired.bluetooth !== actual.bluetooth) {
 		try {
-			progress(desired.bluetooth ? 'Отключаю Bluetooth...' : 'Включаю Bluetooth...');
-			SERVICE_GROUPS.bluetooth.forEach(function (u) {
-				if (self._unitState(u) === 'not-found') return;
-				var r = self._sudo([SYSTEMCTL, desired.bluetooth ? 'disable' : 'enable', '--now', u], {timeout: 20000});
+			for (var i = 0; i < SERVICE_GROUPS.bluetooth.length; i++) {
+				var u = SERVICE_GROUPS.bluetooth[i];
+				if (self._unitState(u) === 'not-found') continue;
+				var r = await self._sudoAsync(
+					[SYSTEMCTL, desired.bluetooth ? 'disable' : 'enable', '--now', u],
+					{timeout: 20000});
 				if (r.status !== 0) throw new Error(r.stderr || u);
-			});
+			}
 			// Best-effort: погасить/поднять адаптер. Ошибки не критичны.
-			self._sudo(['/usr/bin/bluetoothctl', 'power', desired.bluetooth ? 'off' : 'on']);
+			await self._sudoAsync(
+				['/usr/bin/bluetoothctl', 'power', desired.bluetooth ? 'off' : 'on'],
+				{timeout: 10000});
 		} catch (e) { errors.push('bluetooth: ' + e.message); }
 	}
 
@@ -940,6 +1018,7 @@ BootTuner.prototype._saveTogglesAsync = async function (data) {
 	var self = this;
 	if (self._busy) { self._toast('warning', 'Дождитесь завершения текущей операции.'); return {}; }
 	self._busy = true;
+	var toasts = self._toastReporter();
 	try {
 		var state = self._loadState();
 		var desired = self._desiredState(state);
@@ -951,29 +1030,27 @@ BootTuner.prototype._saveTogglesAsync = async function (data) {
 		});
 		state.desired = desired;
 		var changed = TOGGLES.filter(function (t) { return before[t.id] !== desired[t.id]; }).map(function (t) { return t.id; });
-		if (changed.length) self._toast('info', 'Применяю изменения...');
-		var errors = await self._applyDesired(desired, state, function (message) {
-			self._toast('info', message);
-		});
+		if (changed.length) await toasts('Применяю изменения...');
+		var errors = await self._applyDesired(desired, state);
 		self._saveState(state);
 		var action = BT.decideAction(changed);
 		if (errors.length) {
-			self._toast('warning', 'Применено с ошибками: ' + errors.join('; ') + '. Перезагрузка/перезапуск не выполнялись.');
+			await toasts.final('warning', 'Применено с ошибками: ' + errors.join('; ') + '. Перезагрузка/перезапуск не выполнялись.');
 		} else if (!changed.length) {
-			self._toast('success', 'Изменений нет — перезагрузка не требуется.');
+			await toasts.final('success', 'Изменений нет — перезагрузка не требуется.');
 		} else if (action === 'reboot') {
-			self._toast('success', 'Применено. Перезагрузка через 5 секунд...');
+			await toasts.final('success', 'Применено. Перезагрузка через 5 секунд...');
 			setTimeout(function () { self._sudo(['/sbin/reboot']); }, 5000);
 		} else if (action === 'restart') {
-			self._toast('success', 'Применено. Перезапуск Volumio через 5 секунд...');
+			await toasts.final('success', 'Применено. Перезапуск Volumio через 5 секунд...');
 			setTimeout(function () { self._sudo([SYSTEMCTL, 'restart', 'volumio.service']); }, 5000);
 		} else {
-			self._toast('success', 'Применено — перезагрузка не требуется.');
+			await toasts.final('success', 'Применено — перезагрузка не требуется.');
 		}
 		self._pushUIConfig();
 	} catch (e) {
 		self.logger.error('BOOT-TUNER: saveToggles: ' + e.message);
-		self._toast('error', 'Ошибка применения: ' + e.message);
+		await toasts.final('error', 'Ошибка применения: ' + e.message);
 	} finally {
 		self._busy = false;
 	}
@@ -994,13 +1071,12 @@ BootTuner.prototype._reapplyTogglesAsync = async function () {
 	var self = this;
 	if (self._busy) { self._toast('warning', 'Дождитесь завершения текущей операции.'); return {}; }
 	self._busy = true;
+	var toasts = self._toastReporter();
 	try {
 		var state = self._loadState();
 		var desired = self._desiredState(state);
-		self._toast('info', 'Применяю твики заново...');
-		var errors = await self._applyDesired(desired, state, function (message) {
-			self._toast('info', message);
-		});
+		await toasts('Применяю твики заново...');
+		var errors = await self._applyDesired(desired, state);
 		var rel = self._osRelease();
 		state.systemVersionPrevious = state.systemVersion;
 		state.systemBuildPrevious = state.systemBuild;
@@ -1008,12 +1084,12 @@ BootTuner.prototype._reapplyTogglesAsync = async function () {
 		state.systemBuild = rel.VOLUMIO_BUILD_VERSION || '';
 		state.reapplyPending = false;
 		self._saveState(state);
-		self._toast(errors.length ? 'warning' : 'success',
+		await toasts.final(errors.length ? 'warning' : 'success',
 			errors.length ? 'Повтор с ошибками: ' + errors.join('; ') : 'Твики применены заново. Если менялся cmdline — нужна перезагрузка.');
 		self._pushUIConfig();
 	} catch (e) {
 		self.logger.error('BOOT-TUNER: reapplyToggles: ' + e.message);
-		self._toast('error', 'Ошибка повтора: ' + e.message);
+		await toasts.final('error', 'Ошибка повтора: ' + e.message);
 	} finally {
 		self._busy = false;
 	}

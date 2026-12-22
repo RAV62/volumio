@@ -124,6 +124,33 @@ function playableTime(metrics) {
 	return times.length ? Math.max.apply(null, times) : null;
 }
 
+// Emits a start message and a final result without overlap. The WebUI toast
+// lives for about 5 seconds, so intermediate progress is deliberately not sent.
+// sleep/now are injectable for tests.
+function makeToastReporter(options) {
+	var opts = options || {};
+	var gapMs = typeof opts.gapMs === 'number' && opts.gapMs >= 0 ? opts.gapMs : 0;
+	var flushMs = typeof opts.flushMs === 'number' && opts.flushMs >= 0 ? opts.flushMs : 0;
+	var now = typeof opts.now === 'function' ? opts.now : Date.now;
+	var sleep = typeof opts.sleep === 'function'
+		? opts.sleep
+		: function (ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); };
+	var emit = typeof opts.emit === 'function' ? opts.emit : function () {};
+	var lastAt = null;
+
+	async function report(type, message) {
+		var wait = lastAt === null ? 0 : gapMs - (now() - lastAt);
+		if (wait > 0) await sleep(wait);
+		emit(type, message);
+		lastAt = now();
+		if (flushMs > 0) await sleep(flushMs);
+	}
+
+	var start = function (message) { return report('info', message); };
+	start.final = function (type, message) { return report(type, message); };
+	return start;
+}
+
 module.exports = {
 	tokens: tokens,
 	setBootdelay: setBootdelay,
@@ -137,5 +164,6 @@ module.exports = {
 	decideAction: decideAction,
 	parseDdSpeed: parseDdSpeed,
 	diskAdvice: diskAdvice,
-	playableTime: playableTime
+	playableTime: playableTime,
+	makeToastReporter: makeToastReporter
 };
