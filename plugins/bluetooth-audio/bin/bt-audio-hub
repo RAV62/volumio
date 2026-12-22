@@ -361,6 +361,8 @@ class Switch:
         self.pairing_until = 0
         self.scanning = False
         self.scan_task = None
+        self.scan_lock = asyncio.Lock()
+        self.last_scan_error = ""
         self.arm_task = None
         self.last_input_mac = ""
         self.lock = asyncio.Lock()
@@ -552,7 +554,7 @@ class Switch:
                             or next(iter(self.adapters.values()), {}).get("Name") or "Volumio",
             "pairingOpen": until > 0,
             "pairingUntil": int(until) if until else None,
-            "scanning": self.scanning,
+            "scanning": self.scan_active(),
             "input": {
                 "state": state,
                 "armed": bool(self.input_armed),
@@ -601,6 +603,15 @@ class Switch:
         if reply.message_type == MessageType.ERROR:
             raise DBusError(reply.error_name, str(reply.body[0] if reply.body else ""))
         return reply.body
+
+    def adapter_discovering(self):
+        return any(bool(a.get("Discovering")) for a in self.adapters.values())
+
+    def scan_active(self):
+        return bool(self.scanning or self.adapter_discovering())
+
+    def audio_streaming(self):
+        return bool(self.active_sink_transports() or self.active_source_transports())
 
     async def setup(self):
         for rule in (
@@ -676,6 +687,18 @@ class Switch:
                 self._update(msg.path, iface, changed)
                 self.publish()
                 return
+            if iface == "org.bluez.Adapter1":
+                self._update(msg.path, iface, changed)
+                if "Discovering" in changed:
+                    discovering = bool(changed["Discovering"])
+                    log.info("adapter discovery -> %s", "on" if discovering else "off")
+                    if not discovering:
+                        self.scanning = False
+                        if self.scan_task and self.scan_task is not asyncio.current_task():
+                            self.scan_task.cancel()
+                        self.scan_task = None
+                    self.publish()
+                return
             if iface not in ("org.bluez.MediaTransport1", "org.bluez.Device1"):
                 return
             self._update(msg.path, iface, changed)
@@ -742,6 +765,10 @@ class Switch:
         async with self.lock:
             settings = load_settings()
             active = self.active_sink_transports()
+            if self.scan_active() and self.audio_streaming():
+                # Inquiry takes radio time away from A2DP and causes audible gaps.
+                # Stop it before touching the stream, including scans started by other tools.
+                await self.stop_scan("audio playback", quiet=True)
             if self.output_active:
                 self.publish()
                 return
@@ -1152,34 +1179,103 @@ class Switch:
         self.publish()
         return {"ok": True}
 
+    async def _read_adapter_discovering(self, adapter):
+        """Ask BlueZ for the authoritative inquiry state, not just our timer."""
+        try:
+            (value,) = await self.call(
+                "org.bluez", adapter, "org.freedesktop.DBus.Properties", "Get", "ss",
+                ["org.bluez.Adapter1", "Discovering"])
+            if isinstance(value, Variant):
+                value = value.value
+            discovering = bool(value)
+            self.adapters.setdefault(adapter, {})["Discovering"] = discovering
+            return discovering
+        except Exception as e:
+            log.debug("cannot read adapter discovery state: %s", e)
+            return self.adapter_discovering()
+
     async def scan(self, sec=SCAN_DEFAULT_SEC):
         sec = max(3.0, min(float(sec), 30.0))
-        if self.scanning:
-            return {"ok": True, "scanning": True}
-        try:
-            await self.ensure_adapter_powered()
-            adapter = self.adapter_path()
-            await self.call("org.bluez", adapter, "org.bluez.Adapter1", "StartDiscovery")
-        except Exception as e:
-            self.last_scan_error = str(e)
-            return {"ok": False, "error": str(e)}
-        self.scanning = True
-        self.publish()
-        if self.scan_task and self.scan_task is not asyncio.current_task():
-            self.scan_task.cancel()
-        self.scan_task = asyncio.create_task(self._scan_later(sec))
-        return {"ok": True, "scanning": True, "seconds": sec}
+        async with self.scan_lock:
+            if self.scan_active():
+                return {"ok": True, "scanning": True}
+            if self.audio_streaming():
+                error = ("Поиск недоступен во время воспроизведения Bluetooth: "
+                         "он прерывает звук. Поставьте паузу и повторите.")
+                log.info("discovery refused while audio is streaming")
+                return {"ok": False, "error": error}
+            try:
+                await self.ensure_adapter_powered()
+                adapter = self.adapter_path()
+                await self.call("org.bluez", adapter, "org.bluez.Adapter1", "StartDiscovery")
+            except Exception as e:
+                self.last_scan_error = str(e)
+                log.warning("discovery start failed: %s", e)
+                return {"ok": False, "error": str(e)}
+            self.scanning = True
+            self.last_scan_error = ""
+            if adapter:
+                self.adapters.setdefault(adapter, {})["Discovering"] = True
+            log.info("discovery started (%.0f s)", sec)
+            self.publish()
+            if self.scan_task and self.scan_task is not asyncio.current_task():
+                self.scan_task.cancel()
+            self.scan_task = asyncio.create_task(self._scan_later(sec))
+            return {"ok": True, "scanning": True, "seconds": sec}
 
     async def _scan_later(self, sec):
-        await asyncio.sleep(sec)
-        adapter = self.adapter_path()
         try:
+            await asyncio.sleep(sec)
+        except asyncio.CancelledError:
+            return
+        if self.scan_task is asyncio.current_task():
+            self.scan_task = None
+        await self.stop_scan("timer")
+
+    async def stop_scan(self, reason="api", quiet=False):
+        """Stop discovery explicitly and never hide a failed StopDiscovery."""
+        async with self.scan_lock:
+            task = self.scan_task
+            if task and task is not asyncio.current_task():
+                task.cancel()
+            if task is not asyncio.current_task():
+                self.scan_task = None
+            adapter = self.adapter_path()
+            error = ""
+            if adapter and self.scan_active():
+                for attempt in range(3):
+                    try:
+                        await asyncio.wait_for(self.call(
+                            "org.bluez", adapter, "org.bluez.Adapter1", "StopDiscovery"), 3.0)
+                        error = ""
+                        break
+                    except Exception as e:
+                        error = str(e)
+                        if "no discovery started" in error.lower():
+                            error = ""
+                            break
+                        if attempt < 2:
+                            await asyncio.sleep(0.3)
+                if error:
+                    still_discovering = await self._read_adapter_discovering(adapter)
+                    if not still_discovering:
+                        error = ""
+            if error:
+                self.last_scan_error = error
+                self.scanning = self.adapter_discovering()
+                logfunc = log.info if quiet else log.warning
+                logfunc("cannot stop discovery (%s): %s", reason, error)
+                self.publish()
+                return {"ok": False, "scanning": self.scanning, "error": error}
+            self.scanning = False
+            self.last_scan_error = ""
             if adapter:
-                await self.call("org.bluez", adapter, "org.bluez.Adapter1", "StopDiscovery")
-        except Exception:
-            pass
-        self.scanning = False
-        self.publish()
+                # StopDiscovery succeeded, so BlueZ is no longer inquiring even if a
+                # PropertiesChanged signal has not reached us yet.
+                self.adapters.setdefault(adapter, {})["Discovering"] = False
+            log.info("discovery stopped (%s)", reason)
+            self.publish()
+            return {"ok": True, "scanning": False}
 
     async def _set_trusted(self, path):
         await self.call("org.bluez", path, "org.freedesktop.DBus.Properties", "Set", "ssv",
@@ -1292,6 +1388,8 @@ class Switch:
         except ValueError as e:
             return {"ok": False, "error": str(e)}
         codec = str(codec or "auto").strip()
+        if self.scan_active():
+            await self.stop_scan("output prepare", quiet=True)
         async with self.lock:
             if self.input_active:
                 self.output_error = "Сначала остановите приём с телефона"
@@ -1366,6 +1464,11 @@ class Switch:
         if self.arm_task and self.arm_task is not asyncio.current_task():
             self.arm_task.cancel()
         try:
+            if self.scan_active():
+                await self.stop_scan("shutdown", quiet=True)
+        except Exception as e:
+            log.info("cannot stop discovery at shutdown: %s", e)
+        try:
             await self.call("org.bluez", "/org/bluez", "org.bluez.AgentManager1",
                             "UnregisterAgent", "o", [AGENT_PATH])
         except Exception:
@@ -1382,6 +1485,7 @@ class Switch:
 #   POST /api/player?cmd=...        AVRCP remote control
 #   POST /api/pair/open|close       pairing window
 #   POST /api/scan?sec=N            discover audio devices
+#   POST /api/scan/stop             stop discovery immediately
 #   POST /api/device/pair|connect|disconnect|forget|trust?mac=...
 #   POST /api/output/prepare|release  headphone output preparation/cleanup
 
@@ -1444,6 +1548,8 @@ class Http:
             return "200 OK", js, json.dumps(await self.sw.close_pairing())
         if path == "/api/scan":
             return "200 OK", js, json.dumps(await self.sw.scan(params.get("sec", str(SCAN_DEFAULT_SEC))))
+        if path == "/api/scan/stop":
+            return "200 OK", js, json.dumps(await self.sw.stop_scan("api"))
         if path == "/api/device/pair":
             return "200 OK", js, json.dumps(await self.sw.pair_device(params.get("mac", "")))
         if path == "/api/device/connect":

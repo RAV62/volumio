@@ -276,6 +276,8 @@ module.exports = {
 'ещё не проверяли': 'not checked yet',
 'Проверить обновления': 'Check for updates',
 'Обновить': 'Update',
+'Проверяю обновления…': 'Checking for updates…',
+'Обновляю плагин…': 'Updating the plugin…',
 'Доступно обновление: локально ': 'Update available: local version ',
 '. Нажмите «Обновить» в секции «Обновления»': '. Press "Update" in the Updates section',
 'Обновлений нет: локально ': 'No updates: local version ',

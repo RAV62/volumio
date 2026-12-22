@@ -13,6 +13,8 @@ module.exports = Zvuk;
 const Radio = require('./radio.js');
 const WaveIcons = require('./wave_icons.js'); // v0.0.94: иконки потоков
 const PluginUpdater = require('./plugin-update'); // v0.1.37: общий модуль обновления плагинов RAV62
+const StreamInfo = require('./stream-info.js'); // v0.1.40: фактические кодек/частота/разрядность/битрейт
+const ToastProgress = require('./toast-progress');
 
 // v0.0.59: штамп сборки — радио-модуль выровнен с книжным gql (только штамп, логика без изменений)
 
@@ -132,6 +134,9 @@ function Zvuk(context) {
   self._streamToTrack = {};
   // v0.1.12: фактически выбранное качество потока по id трека
   self._streamQuality = {};
+  // v0.1.40: измеренные ffprobe параметры потока по id трека
+  self._streamInfo = {};
+  self._streamProbeSeq = {};
   // v0.0.32: ретаги и догляд тегов MPD
   self._retagInfo = null;
   self._retagTimers = [];
@@ -198,7 +203,9 @@ Zvuk.prototype.onVolumioStart = function () {
   // v0.1.3: миграция и иконки — только после загрузки config.json,
   // иначе старые настройки волны теряются и заменяются дефолтами.
   try {
-    WaveIcons.buildAll(self._streamsLoad() || self._streamsMigrate(), WAVE_GENRES);
+    WaveIcons.buildAll(self._streamsLoad() || self._streamsMigrate(), WAVE_GENRES).catch(function (e) {
+      self.logger.warn('ZVUK: иконки потоков не собраны при старте: ' + e);
+    });
   } catch (e) {
     self.logger.warn('ZVUK: иконки потоков не собраны при старте: ' + e);
   }
@@ -233,6 +240,7 @@ Zvuk.prototype.onStart = function () {
   // v0.0.28: фильтр состояния — чинит кракозябры тегов MPD до попадания в UI
   try { self._installStateFilter(); } catch (e) { self.logger.error('ZVUK: state filter: ' + e); }
   self.logger.info('ZVUK: плагин v' + self._pluginVersion() + ' запущен (мультипоток: волна играет поток своей папки — свой набор фильтров, дозаправка продолжает его)');
+  try { self._updater.startAutoCheck(); } catch (e) { self.logger.warn('ZVUK: автообновление: ' + (e.message || e)); }
   // v0.0.82: хранилище потоков — миграция текущей волны в «Поток 1» при первом запуске
   try { self._streamsMigrate(); var _sa = self._streamsGetActive(); self.logger.info('ZVUK: активный поток: ' + (_sa && _sa.name ? _sa.name : 'Поток 1')); } catch (e) { self.logger.error('ZVUK: старт потоков: ' + e); }
 
@@ -285,6 +293,7 @@ Zvuk.prototype.onStop = function () {
     self._bookBridgeActive = false;
     // v0.0.55: сохраняем последнее место и гасим таймеры закладок
     try { self._saveBookMarkNow(); } catch (e) { /* best-effort */ }
+    try { self._updater.stopAutoCheck(); } catch (e) { /* best-effort */ }
     if (self._marksTimer) { clearInterval(self._marksTimer); self._marksTimer = null; }
     if (self._marksCleanupTimer) { clearInterval(self._marksCleanupTimer); self._marksCleanupTimer = null; }
     if (self._marksCleanupKickTimer) { clearTimeout(self._marksCleanupKickTimer); self._marksCleanupKickTimer = null; }
@@ -477,6 +486,16 @@ Zvuk.prototype.setUIConfig = function (data) {
 Zvuk.prototype.saveOptions = function (data) {
   var self = this;
   var defer = libQ.defer();
+  var pulse = self._startToastProgress('Сохраняю настройки потоков…');
+  var finalToasts = [];
+  var toast = function (type, title, message) { finalToasts.push([type, title, message]); };
+  pulse.start();
+
+  // v0.1.42: сначала отдаём WebUI стартовый тост, затем сохраняем настройки.
+  // Сборка иконок потоков асинхронная — heartbeat не даёт тосту исчезнуть.
+  setImmediate(function () {
+  var iconTask = null;
+  self._waveIconsTask = null;
 
   try {
     if (data && data.token !== undefined) {
@@ -546,19 +565,19 @@ Zvuk.prototype.saveOptions = function (data) {
       if (dselS !== '') {
         var dConf = data.streams_del_confirm === true || data.streams_del_confirm === 'true' || data.streams_del_confirm === 1 || data.streams_del_confirm === '1';
         if (!dConf) {
-          self.commandRouter.pushToastMessage('warning', 'Звук', 'Удаление не подтверждено — включите тумблер «Подтверждаю удаление»');
+          toast('warning', 'Звук', 'Удаление не подтверждено — включите тумблер «Подтверждаю удаление»');
           _streamsTouched = true;
         } else {
           var _res = self._streamsRemove(dselS);
           if (_res.ok) { _streamsMsg = 'Поток «' + _res.name + '» удалён'; _streamsTouched = true; }
-          else if (_res.reason === 'last') { self.commandRouter.pushToastMessage('warning', 'Звук', 'Последний поток удалить нельзя'); _streamsTouched = true; }
-          else { self.commandRouter.pushToastMessage('warning', 'Звук', 'Поток не найден — обновите страницу настроек'); _streamsTouched = true; }
+          else if (_res.reason === 'last') { toast('warning', 'Звук', 'Последний поток удалить нельзя'); _streamsTouched = true; }
+          else { toast('warning', 'Звук', 'Поток не найден — обновите страницу настроек'); _streamsTouched = true; }
         }
         self.config.set('streams_del', '');
       }
       self.config.set('streams_del_confirm', false);
     }
-    if (_streamsMsg) { self.commandRouter.pushToastMessage('success', 'Звук', _streamsMsg); _streamsTouched = true; }
+    if (_streamsMsg) { toast('success', 'Звук', _streamsMsg); _streamsTouched = true; }
     // v0.1.3: цель выбираем уже после добавления/удаления потоков, чтобы не
     // писать настройки в сдвинувшийся индекс.
     var _saveSel = null;
@@ -593,21 +612,31 @@ Zvuk.prototype.saveOptions = function (data) {
     // Тост: подтверждение сохранения — не дублируем тосты потоков
     if (!_streamsTouched) {
       if (_waveTouched && _saveSel !== null) {
-        self.commandRouter.pushToastMessage('success', 'Звук',
+        toast('success', 'Звук',
           'Фильтры применены к потоку «' + (_svd.streams[_saveSel].name || ('Поток ' + (_saveSel + 1))) + '»');
       } else if (!_waveTouched) {
-        self.commandRouter.pushToastMessage('success', 'Звук',
+        toast('success', 'Звук',
           'Настройки сохранены, токен: ' + (self.token ? 'задан' : 'не задан'));
       }
     }
 
+    iconTask = self._waveIconsTask;
+  } catch (e) {
+    pulse.stop();
+    defer.reject(new Error(e));
+    return;
+  }
+
+  // _streamsSave уже логирует ошибку сборки иконок; здесь важно дождаться
+  // завершения очереди и выдать итоговый тост сохранения.
+  Promise.resolve(iconTask).catch(function () {}).then(function () {
+    pulse.stop();
+    finalToasts.forEach(function (t) { self.commandRouter.pushToastMessage(t[0], t[1], t[2]); });
     // v0.0.11: обновить описание секции без переоткрытия страницы настроек
     self._pushUIConfig();
-
     defer.resolve({});
-  } catch (e) {
-    defer.reject(new Error(e));
-  }
+  });
+  });
 
   return defer.promise;
 };
@@ -882,6 +911,8 @@ Zvuk.prototype.getStreamUrl = function (trackId) {
     return self._streamRequest(trackId, q)
       .then(function (url) {
         self._streamQuality[String(trackId)] = q;
+        self._streamInfo[String(trackId)] = null;
+        self._startStreamProbe(trackId, url);
         if (q !== requested) {
           self.logger.info('ZVUK: quality ' + requested + ' unavailable, playing ' + q);
         } else {
@@ -903,6 +934,36 @@ Zvuk.prototype.getStreamUrl = function (trackId) {
   }
 
   return attempt(0);
+};
+
+// v0.1.40: измеряем поток в фоне, не задерживая старт воспроизведения.
+// Результат привязан к id и поколению запроса: поздний ответ от предыдущего
+// запуска того же трека не перетрёт качество нового потока.
+Zvuk.prototype._startStreamProbe = function (trackId, url) {
+  var self = this;
+  var tid = String(trackId);
+  var seq = (self._streamProbeSeq[tid] || 0) + 1;
+  self._streamProbeSeq[tid] = seq;
+
+  StreamInfo.probeStream(url).then(function (info) {
+    if (self._streamProbeSeq[tid] !== seq) { return; }
+    self._streamInfo[tid] = info;
+    var summary = info.codec + ', ' + info.sampleRate + ' Hz';
+    if (info.bitDepth) { summary += ', ' + info.bitDepth + ' bit'; }
+    if (info.bitRate) { summary += ', ' + info.bitRate + ' bps'; }
+    self.logger.info('ZVUK: фактический поток ' + tid + ': ' + summary);
+
+    // Обновить UI, только если этот трек ещё играет.
+    var state = self.commandRouter.stateMachine.getState();
+    var curTid = self._trackIdFromUri(state && state.uri);
+    if (!curTid && state && state.uri && state.uri.indexOf('http') === 0) {
+      curTid = self._streamToTrack[state.uri] || null;
+    }
+    if (String(curTid) === tid) { self._pushFixedState(); }
+  }).catch(function (e) {
+    if (self._streamProbeSeq[tid] !== seq) { return; }
+    self.logger.warn('ZVUK: не удалось измерить поток ' + tid + ': ' + (e && e.message ? e.message : e));
+  });
 };
 
 // ---------- Преобразование API → элементы Volumio ----------
@@ -2377,12 +2438,21 @@ Zvuk.prototype._streamsLoad = function () {
 Zvuk.prototype._streamsSave = function (data) {
   var self = this;
   self._atomicWrite(self._streamsPath, JSON.stringify(data, null, 2));
-  // v0.0.94: иконки потоков пересобираются при любом изменении списка
+  // v0.0.94: иконки потоков пересобираются при любом изменении списка.
+  // v0.1.42: асинхронно и по очереди — ffmpeg больше не блокирует event loop.
+  var task;
   try {
-    WaveIcons.buildAll(data, WAVE_GENRES);
+    task = WaveIcons.buildAll(data, WAVE_GENRES);
   } catch (e) {
     self.logger.warn('ZVUK: иконки потоков не пересобраны: ' + e);
+    task = Promise.reject(e);
   }
+  self._waveIconsTask = task;
+  // Вызывающие могут не ждать (например, выбор активного потока при игрании).
+  task.catch(function (e) {
+    self.logger.warn('ZVUK: иконки потоков не пересобраны: ' + (e && e.message ? e.message : e));
+  });
+  return task;
 };
 
 // Снимок текущей волны из старых ключей config — источник миграции и зеркала
@@ -2630,24 +2700,32 @@ Zvuk.prototype._cleanupBookMarks = function () {
 Zvuk.prototype._applyStreamQuality = function (state, tid) {
   var self = this;
   var q = (tid && self._streamQuality) ? self._streamQuality[String(tid)] : null;
+  var info = (tid && self._streamInfo) ? self._streamInfo[String(tid)] : null;
+  if (info) {
+    // v0.1.40: показываем измеренные параметры исходника, а не s32/формат
+    // вывода MPD и не заявленное качество из настроек/тарифа.
+    var actual = StreamInfo.qualityFromInfo(info);
+    if (actual) {
+      state.trackType = actual.trackType;
+      state.samplerate = actual.samplerate;
+      state.bitdepth = actual.bitdepth;
+      state.bitrate = actual.bitrate;
+      return;
+    }
+  }
   if (!q) { return; }
+  // v0.1.40: без измерения не выдаём формат вывода MPD или заявленный
+  // битрейт за фактические параметры. Числовые поля заполнит только ffprobe;
+  // до его ответа (и при ошибке) показываем лишь формат, а поля качества пусты.
+  state.samplerate = '';
+  state.bitdepth = '';
+  state.bitrate = '';
   if (q === 'flac') {
     state.trackType = 'flac';
-    state.bitrate = '';
   } else if (q === 'high') {
     state.trackType = 'mp3';
-    // Старый интерфейс Volumio показывает samplerate/bitdepth и только
-    // для webradio выводит bitrate. Nova же понимает формат «320 kbps»
-    // в поле samplerate. Кладём битрейт туда, чтобы он был виден в обоих UI;
-    // 44.1/24 — формат вывода MPD/ЦАП, а не источника.
-    state.samplerate = '320 kbps';
-    state.bitdepth = '';
-    state.bitrate = '320 kbps';
   } else if (q === 'mid') {
     state.trackType = 'mp3';
-    state.samplerate = '128 kbps';
-    state.bitdepth = '';
-    state.bitrate = '128 kbps';
   }
 };
 
@@ -2733,7 +2811,14 @@ Zvuk.prototype._installStateFilter = function () {
         args[0] = self._fixState(args[0], layer);
       }
       try { if (args[0] && args[0].status === 'play') { self._waveTick(args[0]); } } catch (e) { /* best-effort */ }
-      return bound.apply(null, args);
+      var result = bound.apply(null, args);
+      // v0.1.40: getState() не принимает state аргументом — он его возвращает.
+      // Исправляем именно результат, иначе REST getState снова отдаёт s32 из
+      // consumeState, несмотря на измеренные параметры потока.
+      if (method === 'getState' && result && typeof result === 'object' && !Array.isArray(result)) {
+        result = self._fixState(result, layer);
+      }
+      return result;
     };
     obj[method] = wrapper;
     self._stateFilterWraps.push({ obj: obj, method: method, orig: orig, wrapper: wrapper });
@@ -3987,32 +4072,48 @@ Zvuk.prototype._compareVersions = function (a, b) {
 
 // v0.1.37: обновление через общий модуль plugin-update (монорепо RAV62/volumio).
 // Без .git: дерево GitHub API + raw + SHA-1 + update_guard (проверка и откат).
+Zvuk.prototype._startToastProgress = function (message) {
+  var self = this;
+  return ToastProgress.startToastPulse({
+    message: message,
+    emit: function (type, text) { self.commandRouter.pushToastMessage(type, 'Звук', text); }
+  });
+};
+
 Zvuk.prototype.checkForUpdate = function () {
   var self = this;
   var defer = libQ.defer();
   var localVersion = self._pluginVersion();
   self.logger.info('ZVUK: checkForUpdate, local ' + localVersion);
-  self._updater.checkForUpdate(function (err, info) {
-    if (err) {
-      self.logger.error('ZVUK: checkForUpdate failed: ' + (err.message || err));
-      self.commandRouter.pushToastMessage('error', 'Звук', 'Не удалось проверить обновления: ' + (err.message || err));
+  var pulse = self._startToastProgress('Проверяю обновления…');
+  pulse.start();
+  try {
+    self._updater.checkForUpdate(function (err, info) {
+      pulse.stop();
+      if (err) {
+        self.logger.error('ZVUK: checkForUpdate failed: ' + (err.message || err));
+        self.commandRouter.pushToastMessage('error', 'Звук', 'Не удалось проверить обновления: ' + (err.message || err));
+        defer.resolve();
+        return;
+      }
+      var remoteVersion = info.remoteVersion;
+      self._lastCheckedVersion = remoteVersion;
+      var cmp = PluginUpdater.compareVersions(remoteVersion, localVersion);
+      if (cmp > 0) {
+        self.commandRouter.pushToastMessage('success', 'Звук',
+          'Доступно обновление: ' + remoteVersion + ' (установлена ' + localVersion + '). Нажмите «Обновить и перезапустить».');
+      } else if (cmp === 0) {
+        self.commandRouter.pushToastMessage('success', 'Звук', 'Обновлений нет: установлена ' + localVersion + '.');
+      } else {
+        self.commandRouter.pushToastMessage('success', 'Звук', 'На GitHub ' + remoteVersion + ', локально ' + localVersion + '.');
+      }
+      self._pushUIConfig();
       defer.resolve();
-      return;
-    }
-    var remoteVersion = info.remoteVersion;
-    self._lastCheckedVersion = remoteVersion;
-    var cmp = PluginUpdater.compareVersions(remoteVersion, localVersion);
-    if (cmp > 0) {
-      self.commandRouter.pushToastMessage('success', 'Звук',
-        'Доступно обновление: ' + remoteVersion + ' (установлена ' + localVersion + '). Нажмите «Обновить и перезапустить».');
-    } else if (cmp === 0) {
-      self.commandRouter.pushToastMessage('success', 'Звук', 'Обновлений нет: установлена ' + localVersion + '.');
-    } else {
-      self.commandRouter.pushToastMessage('success', 'Звук', 'На GitHub ' + remoteVersion + ', локально ' + localVersion + '.');
-    }
-    self._pushUIConfig();
-    defer.resolve();
-  });
+    });
+  } catch (e) {
+    pulse.stop();
+    throw e;
+  }
   return defer.promise;
 };
 
@@ -4021,26 +4122,34 @@ Zvuk.prototype.updateAndRestart = function () {
   var defer = libQ.defer();
   var localVersion = self._pluginVersion();
   self.logger.info('ZVUK: updateAndRestart requested, local ' + localVersion);
-  self._updater.update(function (err, result) {
-    if (err) {
-      self.logger.error('ZVUK: updateAndRestart failed: ' + (err.message || err));
-      self.commandRouter.pushToastMessage('error', 'Звук',
-        'Обновление не удалось: ' + (err.message || err) + '. Установленная версия не изменена.');
-      defer.resolve();
-      return;
-    }
-    if (!result.updated) {
+  var pulse = self._startToastProgress('Обновляю плагин…');
+  pulse.start();
+  try {
+    self._updater.update(function (err, result) {
+      pulse.stop();
+      if (err) {
+        self.logger.error('ZVUK: updateAndRestart failed: ' + (err.message || err));
+        self.commandRouter.pushToastMessage('error', 'Звук',
+          'Обновление не удалось: ' + (err.message || err) + '. Установленная версия не изменена.');
+        defer.resolve();
+        return;
+      }
+      if (!result.updated) {
+        self.commandRouter.pushToastMessage('success', 'Звук',
+          'Все файлы актуальны: установлена ' + localVersion + '.');
+        defer.resolve();
+        return;
+      }
+      var names = result.files.join(', ');
       self.commandRouter.pushToastMessage('success', 'Звук',
-        'Все файлы актуальны: установлена ' + localVersion + '.');
+        'Обновление до ' + result.version + ' установлено (' + result.written + ' файл.' +
+        (result.installRan ? ', зависимости проверены' : '') + '): ' + names.slice(0, 140) +
+        '. Перезапуск через 5 секунд...');
       defer.resolve();
-      return;
-    }
-    var names = result.files.join(', ');
-    self.commandRouter.pushToastMessage('success', 'Звук',
-      'Обновление до ' + result.version + ' установлено (' + result.written + ' файл.' +
-      (result.installRan ? ', зависимости проверены' : '') + '): ' + names.slice(0, 140) +
-      '. Перезапуск через 5 секунд...');
-    defer.resolve();
-  });
+    });
+  } catch (e) {
+    pulse.stop();
+    throw e;
+  }
   return defer.promise;
 };

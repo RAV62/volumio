@@ -15,6 +15,7 @@ const Quality = require('../plugins/yandex_music/quality');
 const Proxy = require('../plugins/yandex_music/proxy');
 const getTrackUrl = require('../plugins/yandex_music/track');
 const StreamInfo = require('../plugins/yandex_music/stream-info');
+const Bookmarks = require('../plugins/yandex_music/bookmarks');
 
 const MP3_LIST = [
   { codec: 'mp3', bitrateInKbps: 192, preview: false, downloadInfoUrl: 'https://api.yandex.net/low' },
@@ -63,20 +64,26 @@ function mp3Info(url) {
   return { host: 'stream.example', path: '/track/1', s: 'secret', ts: '123' };
 }
 
-test('Yandex quality: старый hq мигрирует, явный выбор важнее', function () {
-  assert.equal(Quality.normalizeQuality('economy', true), 'economy');
-  assert.equal(Quality.normalizeQuality({ value: 'mp3' }, true), 'mp3');
+test('Yandex quality: старые ключи мигрируют, явный выбор важнее', function () {
+  assert.equal(Quality.normalizeQuality('economy', true), 'mp3_128');
+  assert.equal(Quality.normalizeQuality({ value: 'mp3' }, true), 'mp3_320');
   assert.equal(Quality.normalizeQuality(undefined, true), 'auto');
-  assert.equal(Quality.normalizeQuality(undefined, false), 'mp3');
-  assert.equal(Quality.normalizeQuality('broken', false), 'mp3');
+  assert.equal(Quality.normalizeQuality(undefined, false), 'mp3_320');
+  assert.equal(Quality.normalizeQuality('broken', false), 'mp3_320');
+  ['auto', 'flac', 'mp3_320', 'mp3_128'].forEach(function (value) {
+    assert.equal(Quality.normalizeQuality(value, false), value);
+  });
 });
 
-test('Yandex quality: MP3 выбирает 320/economy 192 и отбрасывает preview/AAC', function () {
-  assert.equal(Quality.selectMp3Variant(MP3_LIST, 'mp3').bitrateInKbps, 320);
-  assert.equal(Quality.selectMp3Variant(MP3_LIST, 'economy').bitrateInKbps, 192);
+test('Yandex quality: 320 — максимум доступного MP3, 128 — только точные 128 и без preview', function () {
+  const full128 = { codec: 'mp3', bitrateInKbps: 128, preview: false, downloadInfoUrl: 'https://api.yandex.net/full128' };
+  assert.equal(Quality.selectMp3Variant(MP3_LIST, 'mp3_320').bitrateInKbps, 320);
+  assert.equal(Quality.selectMp3Variant([MP3_LIST[0]], 'mp3_320').bitrateInKbps, 192);
+  assert.equal(Quality.selectMp3Variant(MP3_LIST.concat([full128]), 'mp3_128').bitrateInKbps, 128);
+  assert.throws(function () { Quality.selectMp3Variant(MP3_LIST, 'mp3_128'); }, /mp3_128_unavailable/);
   assert.equal(Quality.selectMp3Variant(MP3_LIST, 'auto').bitrateInKbps, 320);
   assert.throws(function () {
-    Quality.selectMp3Variant([MP3_LIST[2]], 'mp3');
+    Quality.selectMp3Variant([MP3_LIST[2]], 'mp3_320');
   }, /no_mp3/);
   assert.equal(Quality.displayCodec('flac-mp4'), 'flac');
   assert.equal(Quality.displayCodec('aac-mp4'), 'aac');
@@ -179,16 +186,21 @@ test('Yandex track: auto при отказе FLAC уходит в MP3 320 и с�
   assert.match(data.uri, /^https:\/\/stream\.example\/get-mp3\/[0-9a-f]{32}\/123\/track\/1$/);
 });
 
-test('Yandex track: mp3 не просит FLAC, economy выбирает 192', async function () {
+test('Yandex track: mp3_320 не просит FLAC, 128 не подменяет качество', async function () {
   const high = mp3Client();
-  const chosen = await getTrackUrl(high.client, '1', 'mp3', null, { requestJson: async function () { return mp3Info(arguments[0]); } });
+  const chosen = await getTrackUrl(high.client, '1', 'mp3_320', null, { requestJson: async function () { return mp3Info(arguments[0]); } });
   assert.equal(high.calls.lossless, 0);
   assert.equal(chosen.bitrate, 320);
 
   const low = mp3Client();
-  const small = await getTrackUrl(low.client, '1', 'economy', null, { requestJson: async function () { return mp3Info(arguments[0]); } });
+  await assert.rejects(getTrackUrl(low.client, '1', 'mp3_128', null, { requestJson: async function () { return mp3Info(arguments[0]); } }), /mp3_128_unavailable/);
   assert.equal(low.calls.lossless, 0);
-  assert.equal(small.bitrate, 192);
+});
+
+test('Yandex track: flac не подменяется AAC или MP3 при отсутствии lossless', async function () {
+  const mock = mp3Client({ streamInfo: { codec: 'aac-mp4', bitrate: 256 } });
+  await assert.rejects(getTrackUrl(mock.client, '1', 'flac', null, { requestJson: async function () { return mp3Info(arguments[0]); } }), /flac_unavailable/);
+  assert.equal(mock.calls.download, 0);
 });
 
 test('Yandex proxy: разрешает только HTTPS-хосты Яндекса и валидный ключ', function () {
@@ -395,6 +407,7 @@ function loadYandexMusic() {
     if (name === './playlist.js') return playlist;
     if (name === './favorites.js') return Favorites;
     if (name === './pages.js') return Pages;
+    if (name === './bookmarks.js') return Bookmarks;
     if (name === 'v-conf' || name === 'node-cache') return function () {};
     if (name === 'yandex-music-client') return { YandexMusicClient: function () {} };
     if (name === './track.js') return getTrackUrl;
@@ -509,7 +522,8 @@ test('Yandex playlist: книги и подкасты без исполните�
 });
 
 test('Yandex plugin: лайки синхронизируются только с Яндексом, локальное избранное Volumio не меняется', async function () {
-  const YandexMusic = loadYandexMusic().YandexMusic;
+  const loaded = loadYandexMusic();
+  const YandexMusic = loaded.YandexMusic;
   const plugin = Object.create(YandexMusic.prototype);
   const uid = '982870753';
   const requests = [];
@@ -1443,4 +1457,79 @@ test('Yandex UI: настройки «Моей Волны» показывают
   assert.deepEqual(Array.from(mood.content, function (x) { return x.label; }), ['Спокойное', 'Весёлое']);
   assert.deepEqual(Array.from(mood.content, function (x) { return x.value; }), [false, true]);
   assert.ok(mood.content.every(function (x) { return x.type === 'boolean' && x.element === 'switch'; }));
+});
+
+test('Yandex audiobooks: глава помечается книгой, закладка сохраняется и предлагает продолжение', async function () {
+  const bookPlaylist = new Playlist({}, 'u', 'book1', 'album');
+  const chapter1 = bookPlaylist.trackToSong({ id: '101', title: 'Глава 1', durationMs: 100000 },
+    { id: 'book1', title: 'Книга', type: 'audiobook' }, null, 'book1');
+  const chapter2 = bookPlaylist.trackToSong({ id: '102', title: 'Глава 2', durationMs: 100000 },
+    { id: 'book1', title: 'Книга', type: 'audiobook' }, null, 'book1');
+  const ordinary = bookPlaylist.trackToSong({ id: '103', title: 'Песня', durationMs: 100000 },
+    { id: 'album1', title: 'Альбом', type: 'album' }, null, 'album1');
+  assert.equal(chapter1.isAudiobook, true);
+  assert.equal(chapter1.bookId, 'book1');
+  assert.equal(ordinary.isAudiobook, false);
+  assert.equal(ordinary.bookId, '');
+
+  const loaded = loadYandexMusic();
+  const YandexMusic = loaded.YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  const dir = fs.mkdtempSync(path.join(__dirname, '.yandex-book-test-'));
+  const file = path.join(dir, 'book_state.json');
+  plugin.logger = { warn: function () {}, info: function () {} };
+  plugin._bookState = Bookmarks.emptyState();
+  plugin._bookStatePath = file;
+  plugin._streamToTrack = { 'http://127.0.0.1:6601/book-stream': '101' };
+  plugin.i18n = { BOOK_START: 'Начать книгу', BOOK_RESUME: 'Продолжить с закладки' };
+  plugin.toString = function () {};
+  plugin.getI18n = function (key) { return plugin.i18n[key] || key; };
+  plugin.commandRouter = { stateMachine: { getState: function () {
+    return { status: 'play', uri: 'http://127.0.0.1:6601/book-stream', seek: 32500, duration: 100 };
+  } } };
+  try {
+    plugin._rememberBookTracks([chapter1, chapter2, ordinary]);
+    assert.deepEqual(Array.from(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).chapters)), ['101', '102']);
+    plugin._saveBookMarkNow();
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(saved.books.book1.chapterId, '101');
+    assert.equal(saved.books.book1.seek, 32);
+
+    const p = { playlist_id: 'book1', title: 'Книга' };
+    const row = plugin._makeBookStartRow(p, [chapter1, chapter2]);
+    assert.equal(row.uri, 'yandex_music/book/book1/resume?t=' + row.uri.split('t=')[1]);
+    assert.equal(row.name, 'Продолжить с закладки');
+    assert.equal(row.artist, 'Глава 1');
+
+    plugin.playlists = { book1: { playlist_id: 'book1', fetch: function () { return loaded.kew.resolve([chapter1, chapter2]); } } };
+    const resumed = await plugin._explodeBook('book1', 'resume');
+    assert.equal(resumed.length, 2);
+    assert.match(resumed[0].uri, /^yandex_music\/track\/101:/);
+    assert.equal(resumed[0].resumeBookId, 'book1');
+    assert.ok(resumed[0].resumeSeek > 17 && resumed[0].resumeSeek <= 32);
+    assert.equal(resumed[1], chapter2);
+    const started = await plugin._explodeBook('book1', 'start');
+    assert.equal(started[0], chapter1);
+    assert.equal(started[0].resumeSeek, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Yandex audiobooks: перемотка после старта главы отменяется при смене трека', async function () {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  const seeks = [];
+  plugin.logger = { warn: function () {} };
+  plugin.mpdPlugin = { seek: async function (position) { seeks.push(position); } };
+  plugin._bookSeekSeq = 5;
+  const track = { resumeBookId: 'book1', resumeSeek: 27 };
+  const cancelled = plugin._applyBookSeek(track, 5);
+  plugin._bookSeekSeq++;
+  await cancelled;
+  assert.deepEqual(seeks, []);
+  await plugin._applyBookSeek(track, 6);
+  assert.deepEqual(seeks, [27]);
+  await plugin._applyBookSeek({}, 7);
+  assert.deepEqual(seeks, [27]);
 });

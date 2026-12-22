@@ -225,6 +225,7 @@ BluetoothAudio.prototype.onStart = function () {
 	self._ensureConfig();
 	self._registerBrowseSource();
 	self._ensureHelper();
+	if (self._updater) self._updater.startAutoCheck();
 	return self._kewAsync(async function () {
 		try {
 			await self._apiPost('/api/input/stop?resume=0&source=plugin-start');
@@ -247,6 +248,7 @@ BluetoothAudio.prototype.onStart = function () {
 BluetoothAudio.prototype.onStop = function () {
 	var self = this;
 	self._stopped = true;
+	if (self._updater) self._updater.stopAutoCheck();
 	self._clearOutputHealth();
 	if (self._retryTimer) { clearTimeout(self._retryTimer); self._retryTimer = null; }
 	if (self._req) { try { self._req.destroy(); } catch (e) {} self._req = null; }
@@ -1279,7 +1281,14 @@ BluetoothAudio.prototype._browseRoot = async function () {
 	} else {
 		actions.push(item('Сопрячь новый телефон (2 мин)', BROWSE_URI + '/pair/open', 'fa-bluetooth'));
 	}
-	actions.push(item(snap.scanning ? 'Идёт поиск устройств…' : 'Найти наушники и колонки', BROWSE_URI + '/scan', 'fa-search'));
+	var bluetoothStreaming = !!(input.streamActive || output.streamReady);
+	if (snap.scanning) {
+		actions.push(item('Остановить поиск устройств', BROWSE_URI + '/scan/stop', 'fa-stop-circle'));
+	} else if (bluetoothStreaming) {
+		actions.push(infoItem('Поиск недоступен во время воспроизведения Bluetooth', 'fa-info-circle'));
+	} else {
+		actions.push(item('Найти наушники и колонки', BROWSE_URI + '/scan', 'fa-search'));
+	}
 	if (output.active || this._outputRouteInstalled) {
 		actions.push(item('Вернуть звук на DAC Volumio', BROWSE_URI + '/output/stop', 'fa-undo'));
 	} else {
@@ -1379,7 +1388,23 @@ BluetoothAudio.prototype._executeBrowseAction = async function (rest) {
 		return;
 	}
 	if (rest === '/scan') {
-		await this._apiPost('/api/scan?sec=10');
+		var scanStarted = await this._apiPost('/api/scan?sec=10');
+		if (scanStarted && scanStarted.ok === false) {
+			throw new Error(scanStarted.error || 'Не удалось начать поиск устройств');
+		}
+		// Volumio does not redraw a browse page by itself. Wait for the inquiry to
+		// finish, so the user sees the found devices rather than an outdated
+		// "Идёт поиск…" row that starts another scan when tapped again.
+		var scanUntil = Date.now() + 18000;
+		while (Date.now() < scanUntil) {
+			await this._delay(400);
+			var scanState = await this._apiGet('/api/state', 4000);
+			if (!scanState.scanning) break;
+		}
+		return;
+	}
+	if (rest === '/scan/stop') {
+		await this._apiPost('/api/scan/stop');
 		return;
 	}
 	if (rest === '/output/start') {

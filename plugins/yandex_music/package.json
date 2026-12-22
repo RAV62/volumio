@@ -1,10 +1,10 @@
 {
 	"name": "yandex_music",
-	"version": "0.4.4",
+	"version": "0.4.5",
 	"description": "Yandex Music plugin for Volumio, improved fork of Chaa's original plugin",
 	"main": "index.js",
 	"scripts": {
-		"test": "node --check index.js && node --check proxy.js && node --check track.js && node --check playlist.js && node --check favorites.js && node --check pages.js"
+		"test": "node --check index.js && node --check proxy.js && node --check track.js && node --check playlist.js && node --check favorites.js && node --check pages.js && node --check bookmarks.js && node --check quality.js && node --check stream-info.js && node --check plugin-update/update_guard.js"
 	},
 	"author": "Chaa (original author); RAV62 fork improvements",
 	"contributors": [

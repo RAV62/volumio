@@ -146,10 +146,21 @@ async function getTrackUrl(client, trackId, qualityOrLegacyHq, logger, deps) {
 				logger.warn('YANDEX_MUSIC: FLAC недоступен, выбираю MP3: ' +
 					(e && e.message ? e.message : 'unknown error'));
 			}
-			return getMp3(client, trackId, Quality.QUALITY_MP3, logger, options);
+			return getMp3(client, trackId, Quality.QUALITY_MP3_320, logger, options);
 		}
 	}
-	return getMp3(client, trackId, requested === Quality.QUALITY_ECONOMY ? Quality.QUALITY_ECONOMY : Quality.QUALITY_MP3, logger, options);
+	if (requested === Quality.QUALITY_FLAC) {
+		// Строгий режим: если исходник не FLAC, никакой AAC/MP3 вместо него.
+		var source = await getBestAvailable(client, trackId, logger, options);
+		if (!source.lossless) {
+			throw new Error('flac_unavailable');
+		}
+		return source;
+	}
+	if (requested === Quality.QUALITY_MP3_128) {
+		return getMp3(client, trackId, Quality.QUALITY_MP3_128, logger, options);
+	}
+	return getMp3(client, trackId, Quality.QUALITY_MP3_320, logger, options);
 }
 
 getTrackUrl.trackKey = trackKey;

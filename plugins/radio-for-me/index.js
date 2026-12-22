@@ -169,6 +169,7 @@ const crypto = require('crypto');
 const libQ = require('/volumio/node_modules/kew');
 const zlib = require('zlib');
 const PluginUpdater = require('./plugin-update');
+const ToastProgress = require('./toast-progress');
 
 const ROOT = 'my-stations';
 const STATIONS_FILE = path.join(__dirname, 'stations.json');
@@ -176,8 +177,8 @@ const IMAGES_DIR = path.join(__dirname, 'images');
 const LOGO_EXTS = ['png', 'ico', 'svg', 'jpg', 'gif'];
 
 // v1.7.0: версия и дата релиза — показываются в секции «О плагине»
-const PLUGIN_VERSION = 'v2.0.69'; // v2.0.69: чистые функции экспортированы для CI-тестов
-const PLUGIN_RELEASE_DATE = '2026-12-16';
+const PLUGIN_VERSION = 'v2.0.71'; // v2.0.71: общий plugin-update сам проверяет новую версию
+const PLUGIN_RELEASE_DATE = '2026-12-20';
 // ---------- i18n (v2.0): русский и английский ----------
 // Словарь — в lang-en.js; переводятся только точные совпадения строк,
 // имена станций и категории пользователя не затрагиваются.
@@ -392,6 +393,7 @@ RadioForMe.prototype.onStart = function () {
 	this.checkPatchOnStart();
 	try { this.activeConfigPath(); } catch (e) {}
 	mirrorRestoreMissing();
+	try { this._updater.startAutoCheck(); } catch (e) {}
 	return this.migrateSeed();
 };
 
@@ -399,6 +401,7 @@ RadioForMe.prototype.onStop = function () {
 	try {
 		this.commandRouter.volumioRemoveToBrowseSources(ROOT);
 	} catch (e) {}
+	try { this._updater.stopAutoCheck(); } catch (e) {}
 // v2.0.38: отключаем слежение за плеером
 	if (this._sock) {
 		try { this._sock.off('pushState', this._stateHandler); this._sock.close(); } catch (e) {}
@@ -526,6 +529,16 @@ RadioForMe.prototype.toast = function (kind, msg) {
 	try {
 		this.commandRouter.pushToastMessage(kind, tStr('Мои радио'), tStr(msg));
 	} catch (e) {}
+};
+
+// Долгая операция без промежуточных этапов: обновляем один тост, пока не
+// придёт результат. Финальный тост отправляет вызывающий код после stop().
+RadioForMe.prototype._startToastProgress = function (msg) {
+	const self = this;
+	return ToastProgress.startToastPulse({
+		message: msg,
+		emit: function (type, text) { self.toast(type, text); }
+	});
 };
 
 // Правильные окончания: 1 станция, 2 станции, 5 станций
@@ -906,6 +919,7 @@ RadioForMe.prototype.savePatchFlag = function (val) {
 RadioForMe.prototype.saveEditfixSwitch = function (payload) {
 	const self = this;
 	const defer = libQ.defer();
+	let pulse = null;
 	try {
 		const raw = (payload && payload.editfix_switch !== undefined) ? self.plainValue(payload.editfix_switch) : undefined;
 		const on = (raw === true || raw === 'true' || raw === 1 || raw === '1');
@@ -921,9 +935,11 @@ RadioForMe.prototype.saveEditfixSwitch = function (payload) {
 				defer.resolve({});
 				return defer.promise;
 			}
-			self.toast('info', 'Устанавливаю патч интерфейса плейлистов…');
+			pulse = self._startToastProgress('Устанавливаю патч интерфейса плейлистов…');
+			pulse.start();
 			self._patchBusy = true;
 			self.runPatchScript('', function (err, out) {
+				pulse.stop();
 				self._patchBusy = false;
 				try { self.logger.info('[radio-for-me] installPatch:\n' + out); } catch (eL) {}
 				if (err || out.indexOf('ОТКАЗ') !== -1) {
@@ -949,9 +965,11 @@ RadioForMe.prototype.saveEditfixSwitch = function (payload) {
 			defer.resolve({});
 			return defer.promise;
 		}
-		self.toast('info', 'Убираю патч интерфейса плейлистов…');
+		pulse = self._startToastProgress('Убираю патч интерфейса плейлистов…');
+		pulse.start();
 		self._patchBusy = true;
 		self.runPatchScript('--remove', function (err, out) {
+			pulse.stop();
 			self._patchBusy = false;
 			try { self.logger.info('[radio-for-me] removePatch:\n' + out); } catch (eL) {}
 			if (err || out.indexOf('ОТКАЗ') !== -1) {
@@ -966,6 +984,7 @@ RadioForMe.prototype.saveEditfixSwitch = function (payload) {
 		});
 		return defer.promise;
 	} catch (e) {
+		if (pulse) pulse.stop();
 		self.logger.error('[radio-for-me] saveEditfixSwitch: ' + e.stack);
 		self.toast('error', 'Ошибка операции с патчем');
 		defer.reject(e);
@@ -2094,44 +2113,60 @@ RadioForMe.prototype.saveUpdInfo = function (info) {
 // Проверка обновлений: версия и дата релиза — из package.json монорепозитория
 RadioForMe.prototype.checkUpdates = function () {
 	const self = this;
-	self._updater.checkForUpdate(function (err, info) {
-		if (err) {
-			self.logger.warn('[radio-for-me] проверка обновлений не удалась: ' + (err.message || err));
-			self.toast('info', tStr('Обновления проверить не удалось: GitHub недоступен'));
-			return;
-		}
-		const gv = 'v' + String(info.remoteVersion || '0.0.0').replace(/^v/i, '');
-		const gd = info.releaseDate ? tStr(' от ') + String(info.releaseDate).split('-').reverse().join('.') : '';
-		const cmp = PluginUpdater.compareVersions(gv, PLUGIN_VERSION);
-		if (cmp > 0) {
-			self.toast('info', tStr('Доступно обновление: локально ') + PLUGIN_VERSION + tStr(' — на GitHub ') + gv + gd + tStr('. Нажмите «Обновить» в секции «Обновления»'));
-		} else if (cmp === 0) {
-			self.toast('success', tStr('Обновлений нет: локально ') + PLUGIN_VERSION + tStr(' — на GitHub ') + gv + gd);
-		} else {
-			self.toast('info', tStr('На GitHub ') + gv + gd + tStr(', а локально ') + PLUGIN_VERSION + tStr(' — установленная новее, обновление не требуется'));
-		}
-		self.saveUpdInfo({ version: gv, date: info.releaseDate || '', ts: Date.now() });
-	});
+	const pulse = self._startToastProgress('Проверяю обновления…');
+	pulse.start();
+	try {
+		self._updater.checkForUpdate(function (err, info) {
+			pulse.stop();
+			if (err) {
+				self.logger.warn('[radio-for-me] проверка обновлений не удалась: ' + (err.message || err));
+				self.toast('info', tStr('Обновления проверить не удалось: GitHub недоступен'));
+				return;
+			}
+			const gv = 'v' + String(info.remoteVersion || '0.0.0').replace(/^v/i, '');
+			const gd = info.releaseDate ? tStr(' от ') + String(info.releaseDate).split('-').reverse().join('.') : '';
+			const cmp = PluginUpdater.compareVersions(gv, PLUGIN_VERSION);
+			if (cmp > 0) {
+				self.toast('info', tStr('Доступно обновление: локально ') + PLUGIN_VERSION + tStr(' — на GitHub ') + gv + gd + tStr('. Нажмите «Обновить» в секции «Обновления»'));
+			} else if (cmp === 0) {
+				self.toast('success', tStr('Обновлений нет: локально ') + PLUGIN_VERSION + tStr(' — на GitHub ') + gv + gd);
+			} else {
+				self.toast('info', tStr('На GitHub ') + gv + gd + tStr(', а локально ') + PLUGIN_VERSION + tStr(' — установленная новее, обновление не требуется'));
+			}
+			self.saveUpdInfo({ version: gv, date: info.releaseDate || '', ts: Date.now() });
+		});
+	} catch (e) {
+		pulse.stop();
+		throw e;
+	}
 };
 
 // Обновление из GitHub без .git: дерево файлов из API, raw-скачивание,
 // SHA-1, проверка JS/JSON и откат — общий модуль plugins/plugin-update.
 RadioForMe.prototype.updateNow = function () {
 	const self = this;
-	self._updater.update(function (err, result) {
-		if (err) {
-			self.logger.error('[radio-for-me] обновление не удалось: ' + (err.message || err));
-			self.toast('error', tStr('Обновление не удалось: файлы кода не заменились. Попробуйте обновить через SSH (см. README)'));
-			return;
-		}
-		if (!result.updated) {
-			self.toast('success', tStr('Все файлы актуальны: установлена ') + PLUGIN_VERSION);
-			return;
-		}
-		const nv = 'v' + String(result.version || '0.0.0').replace(/^v/i, '');
-		self.toast('success', tStr('Обновлено до ') + nv + tStr('. Volumio перезапустится автоматически через несколько секунд'));
-		self.logger.info('[radio-for-me] обновление с GitHub применено: ' + nv + ' (файлов: ' + result.written + ')');
-	});
+	const pulse = self._startToastProgress('Обновляю плагин…');
+	pulse.start();
+	try {
+		self._updater.update(function (err, result) {
+			pulse.stop();
+			if (err) {
+				self.logger.error('[radio-for-me] обновление не удалось: ' + (err.message || err));
+				self.toast('error', tStr('Обновление не удалось: файлы кода не заменились. Попробуйте обновить через SSH (см. README)'));
+				return;
+			}
+			if (!result.updated) {
+				self.toast('success', tStr('Все файлы актуальны: установлена ') + PLUGIN_VERSION);
+				return;
+			}
+			const nv = 'v' + String(result.version || '0.0.0').replace(/^v/i, '');
+			self.toast('success', tStr('Обновлено до ') + nv + tStr('. Volumio перезапустится автоматически через несколько секунд'));
+			self.logger.info('[radio-for-me] обновление с GitHub применено: ' + nv + ' (файлов: ' + result.written + ')');
+		});
+	} catch (e) {
+		pulse.stop();
+		throw e;
+	}
 };
 
 

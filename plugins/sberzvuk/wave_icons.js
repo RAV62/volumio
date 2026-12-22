@@ -97,49 +97,76 @@ function barFilter(st) {
   return parts.join(',');
 }
 
+// v0.1.42: запуск ffmpeg только асинхронно. Раньше spawnSync блокировал
+// event loop на всё время перекодирования (несколько секунд на поток), и
+// таймеры тостов в Radio for Me / ZVUK не могли продлить сообщение.
 function ffmpegRun(src, vf, out) {
-  const res = cp.spawnSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', src, '-vf', vf, out], {
-    encoding: 'utf8',
-    timeout: 20000,
-    maxBuffer: 1024 * 1024
+  return new Promise(function (resolve) {
+    let done = false;
+    function finish(ok) {
+      if (done) return;
+      done = true;
+      resolve(ok);
+    }
+    let child;
+    try {
+      child = cp.spawn(FFMPEG, ['-y', '-loglevel', 'error', '-i', src, '-vf', vf, out], {
+        stdio: ['ignore', 'ignore', 'ignore']
+      });
+    } catch (e) {
+      finish(false);
+      return;
+    }
+    let timedOut = false;
+    const timer = setTimeout(function () {
+      timedOut = true;
+      try { child.kill('SIGKILL'); } catch (e) { /* процесс уже завершён */ }
+    }, 20000);
+    child.on('error', function () {
+      clearTimeout(timer);
+      finish(false);
+    });
+    child.on('close', function (code) {
+      clearTimeout(timer);
+      finish(!timedOut && code === 0);
+    });
   });
-  return res.status === 0;
 }
 
-function buildOne(idx, st, WAVE_GENRES) {
+async function buildOne(idx, st, WAVE_GENRES, env) {
   const base = BASES[st && st.langvocal] || BASES.all;
-  const src = path.join(ASSETS_DIR, base);
+  const src = path.join(env.assetsDir, base);
   if (!fs.existsSync(src)) return;
-  const out = path.join(ICONS_DIR, 'wave_' + idx + '.png');
-  const hashFile = path.join(ICONS_DIR, 'wave_' + idx + '.json');
+  const out = path.join(env.iconsDir, 'wave_' + idx + '.png');
+  const hashFile = path.join(env.iconsDir, 'wave_' + idx + '.json');
   const label = labelFor(st, WAVE_GENRES) || 'МИКС';
   const params = JSON.stringify({ v: 4, l: st && st.langvocal, m: st && st.mood, e: st && st.energy, t: label });
   try {
     if (fs.existsSync(out) && fs.existsSync(hashFile) && fs.readFileSync(hashFile, 'utf8') === params) return;
   } catch (e) { /* best-effort */ }
 
-  const hasFont = fs.existsSync(FONT_PATH);
+  const hasFont = fs.existsSync(env.fontPath);
   // v0.0.95: каждая строка — свой drawtext со своим центрированием
   // (общий drawtext центрирует блок, и вторая строка уводит первую влево)
   const tfs = [];
   let vf = barFilter(st);
   if (hasFont) {
     label.split('\n').forEach(function (ln, li) {
-      const tf = path.join(ICONS_DIR, '.wave_label_' + idx + '_' + li + '.txt');
+      const tf = path.join(env.iconsDir, '.wave_label_' + idx + '_' + li + '.txt');
       fs.writeFileSync(tf, ln);
       tfs.push(tf);
-      vf += ",drawtext=fontfile='" + FONT_PATH + "':textfile='" + tf + "':fontsize=" + FONT_SIZE +
+      vf += ",drawtext=fontfile='" + env.fontPath + "':textfile='" + tf + "':fontsize=" + FONT_SIZE +
         ":fontcolor=" + TEXT_COLOR + ":x=(w-text_w)/2:y=" + (TEXT_Y + li * (FONT_SIZE + LINE_SPACING));
     });
   }
   try {
     let fullOk = false;
     if (hasFont) {
-      fullOk = ffmpegRun(src, vf, out);
+      fullOk = await env.run(src, vf, out);
     }
     if (!fullOk) {
       // drawtext может отсутствовать в сборке ffmpeg — собираем без подписи
-      const barsOk = ffmpegRun(src, barFilter(st), out);
+      const barsOk = await env.run(src, barFilter(st), out);
       if (!barsOk) {
         // совсем без полосок — логотип цел
         fs.copyFileSync(src, out);
@@ -158,20 +185,45 @@ function buildOne(idx, st, WAVE_GENRES) {
   }
 }
 
-// Пересборка всех иконок + подчистка устаревших файлов
-function buildAll(data, WAVE_GENRES) {
+async function buildAllNow(data, WAVE_GENRES, options) {
   if (!data || !Array.isArray(data.streams) || !data.streams.length) return;
-  if (!fs.existsSync(path.join(ASSETS_DIR, 'wave_all.png'))) return;
-  fs.mkdirSync(ICONS_DIR, { recursive: true });
-  data.streams.forEach(function (st, i) { buildOne(i, st, WAVE_GENRES); });
+  const opts = options || {};
+  const env = {
+    assetsDir: opts.assetsDir || ASSETS_DIR,
+    iconsDir: opts.iconsDir || ICONS_DIR,
+    fontPath: opts.fontPath || FONT_PATH,
+    run: opts.ffmpegRun || ffmpegRun
+  };
+  if (!fs.existsSync(path.join(env.assetsDir, 'wave_all.png'))) return;
+  fs.mkdirSync(env.iconsDir, { recursive: true });
+  // Один поток — один ffmpeg. Между запусками event loop свободен и
+  // сервер успевает отправлять heartbeat-тост.
+  for (let i = 0; i < data.streams.length; i++) {
+    await buildOne(i, data.streams[i], WAVE_GENRES, env);
+  }
   try {
-    fs.readdirSync(ICONS_DIR).forEach(function (f) {
+    fs.readdirSync(env.iconsDir).forEach(function (f) {
       const m = f.match(/^wave_(\d+)\.(png|json)$/);
       if (m && parseInt(m[1], 10) >= data.streams.length) {
-        fs.unlinkSync(path.join(ICONS_DIR, f));
+        fs.unlinkSync(path.join(env.iconsDir, f));
       }
     });
   } catch (e) { /* best-effort */ }
+}
+
+// Запросы на пересборку идут строго по очереди: два быстрых «Сохранить»
+// не должны одновременно писать один и тот же wave_N.png. Возвращаем Promise.
+let buildQueue = Promise.resolve();
+function buildAll(data, WAVE_GENRES, options) {
+  const snapshot = data && Array.isArray(data.streams)
+    ? JSON.parse(JSON.stringify({ streams: data.streams }))
+    : null;
+  const task = buildQueue.then(function () {
+    return buildAllNow(snapshot, WAVE_GENRES, options);
+  });
+  // Ошибка одного запроса не должна навсегда останавливать очередь.
+  buildQueue = task.then(function () {}, function () {});
+  return task;
 }
 
 module.exports = { buildAll: buildAll, labelFor: labelFor };

@@ -42,6 +42,7 @@ Playlist.prototype.trackToSong = function(track, album, artist, playlist_id) {
     if (playlist_id) {
         id = id + '@' + playlist_id;
     }
+    var isBook = !!((alb && alb.type === 'audiobook') || track.type === 'audiobook');
     return {
         id: id,
         service: 'yandex_music',
@@ -56,7 +57,10 @@ Playlist.prototype.trackToSong = function(track, album, artist, playlist_id) {
         favourite: !!track.favourite,
         samplerate: '',
         bitdepth: '',
-        trackType: ''
+        trackType: '',
+        isAudiobook: isBook,
+        bookId: isBook && alb ? String(alb.id) : '',
+        bookTitle: isBook && alb ? alb.title : ''
     };
 };
 
@@ -282,6 +286,7 @@ Playlist.prototype.fetchAlbum = function() {
     self.client.albums.getAlbumsWithTracks(self.playlist_id).then(function (resp) {
         self.title = resp.result.title;
         var album = resp.result;
+        self.isAudiobook = album.type === 'audiobook';
         var artist = (resp.result.artists[0]) ? resp.result.artists[0] : false;
         var tracks = [];
         for (var i = 0; i < resp.result.volumes.length; ++i) {

@@ -18,6 +18,8 @@ var StreamInfo = require('./stream-info.js');
 var favorites = require('./favorites.js');
 var pages = require('./pages.js');
 var PluginUpdater = require('./plugin-update');
+var Bookmarks = require('./bookmarks.js');
+var nodePath = require('path');
 var util = require('util');
 
 module.exports = yandexMusic;
@@ -79,6 +81,10 @@ function yandexMusic(context) {
     self._favoritesDataAt = 0;
     self._currentBrowseUri = null;
     self._favouriteHook = null;
+    self._bookState = Bookmarks.emptyState();
+    self._bookStatePath = '/data/configuration/music_service/yandex_music/book_state.json';
+    self._bookMarkTimer = null;
+    self._bookSeekSeq = 0;
 
     self.proxy = new proxy(self.logger);
 }
@@ -89,6 +95,8 @@ yandexMusic.prototype.onVolumioStart = function()
     var configFile = self.commandRouter.pluginManager.getConfigurationFile(this.context,'config.json');
     self.config = new (require('v-conf'))();
     self.config.loadFile(configFile);
+    self._bookStatePath = nodePath.join(nodePath.dirname(configFile), 'book_state.json');
+    self._bookState = Bookmarks.readState(self._bookStatePath, self.logger);
     self.loadI18n();
 
     self.titles['user:onyourwave'] = self.getI18n('MY_WAVE');
@@ -111,6 +119,8 @@ yandexMusic.prototype.onStart = function() {
     self.quality = Quality.normalizeQuality(self.config.get('quality'), self.config.get('hq'));
     self.proxy.start();
     self._installFavouriteHook();
+    self._updater.startAutoCheck();
+    self._startBookMarkTimer();
 
     return libQ.resolve();
 };
@@ -119,6 +129,8 @@ yandexMusic.prototype.onStop = function() {
     var self = this;
 
     self._uninstallFavouriteHook();
+    self._updater.stopAutoCheck();
+    self._stopBookMarkTimer();
     self._currentBrowseUri = null;
     self.removeFromBrowseSources();
 
@@ -510,7 +522,7 @@ yandexMusic.prototype.configPlaybackSave = function(data) {
     self.config.set('quality', quality);
     // Оставляем старый ключ синхронизированным для отката на 0.1.x:
     // там hq=true — FLAC, hq=false — максимум MP3.
-    self.config.set('hq', quality === Quality.QUALITY_AUTO);
+    self.config.set('hq', quality === Quality.QUALITY_AUTO || quality === Quality.QUALITY_FLAC);
     self.commandRouter.pushToastMessage('success', self.getI18n('PLAYBACK'), self.getI18n('PLAYBACK_UPDATED'));
 
     return libQ.resolve();
@@ -669,6 +681,8 @@ yandexMusic.prototype.handleBrowseUri = function (curUri) {
             response = self.browseArtist(uriParts.pop());
         } else if (curUri.startsWith('yandex_music/album/')) {
             response = self.browseAlbum(uriParts.pop());
+        } else if (curUri.startsWith('yandex_music/book/')) {
+            response = self.browseAlbum(uriParts[2].split(/[?#]/)[0]);
         } else {
             response = libQ.reject();
         }
@@ -979,6 +993,7 @@ yandexMusic.prototype._decorateItems = function (items) {
     if (!Array.isArray(items)) {
         return items;
     }
+    self._rememberBookTracks(items);
     items.forEach(function (item) {
         if (!item || item.type === 'title') {
             return;
@@ -1006,6 +1021,145 @@ yandexMusic.prototype._decorateItems = function (items) {
         item.favorite = liked;
     });
     return items;
+};
+
+// --- Закладки аудиокниг -----------------------------------------------------
+
+yandexMusic.prototype._saveBookState = function () {
+    var self = this;
+    try {
+        Bookmarks.writeState(self._bookStatePath, self._bookState);
+    } catch (e) {
+        self.logger.warn('YANDEX_MUSIC: закладки аудиокниг не сохранены: ' + (e.message || e));
+    }
+};
+
+yandexMusic.prototype._rememberBookTracks = function (items) {
+    var self = this;
+    if (!self._bookState) return;
+    try {
+        if (Bookmarks.rememberSongs(self._bookState, items)) self._saveBookState();
+    } catch (e) {
+        if (self.logger && typeof self.logger.warn === 'function') {
+            self.logger.warn('YANDEX_MUSIC: метаданные глав не записаны: ' + (e.message || e));
+        }
+    }
+};
+
+yandexMusic.prototype._makeBookStartRow = function (p, tracks) {
+    var self = this;
+    var plan = Bookmarks.resumePlan(self._bookState, String(p.playlist_id), tracks, function () { return 0; });
+    var resume = plan.mode === 'resume';
+    var chapter = resume ? self._bookState.chapters[plan.chapterId] : null;
+    var title = self.getI18n(resume ? 'BOOK_RESUME' : 'BOOK_START');
+    return {
+        id: 'yandex_music-book-' + p.playlist_id + '-' + (resume ? 'resume' : 'start'),
+        service: 'yandex_music',
+        type: 'song',
+        name: title,
+        title: title,
+        album: p.title || (tracks[0] && tracks[0].album) || '',
+        artist: chapter ? chapter.chapterTitle : ((tracks[0] && tracks[0].artist) || ''),
+        duration: resume ? Math.max(0, (chapter.duration || 0) - plan.saved) : 0,
+        albumart: (tracks[0] && tracks[0].albumart) || '',
+        uri: 'yandex_music/book/' + encodeURIComponent(String(p.playlist_id)) + '/' +
+            (resume ? 'resume' : 'start') + '?t=' + Date.now(),
+        favourite: false,
+        favorite: false
+    };
+};
+
+yandexMusic.prototype._saveBookMarkNow = function () {
+    var self = this;
+    try {
+        var state = self.commandRouter.stateMachine.getState();
+        if (!state || state.status !== 'play') return;
+        var chapterId = self._trackIdFromState(state);
+        if (!chapterId) return;
+        var mark = Bookmarks.recordPosition(self._bookState, chapterId, state.seek, state.duration, Date.now());
+        if (mark) self._saveBookState();
+    } catch (e) {
+        self.logger.warn('YANDEX_MUSIC: позиция книги не сохранена: ' + (e.message || e));
+    }
+};
+
+yandexMusic.prototype._bookMarksTick = function () {
+    this._saveBookMarkNow();
+};
+
+yandexMusic.prototype._startBookMarkTimer = function () {
+    var self = this;
+    if (self._bookMarkTimer) clearInterval(self._bookMarkTimer);
+    self._bookMarkTimer = setInterval(function () { self._bookMarksTick(); }, 10000);
+    if (self._bookMarkTimer && typeof self._bookMarkTimer.unref === 'function') self._bookMarkTimer.unref();
+    self._bookMarksTick();
+};
+
+yandexMusic.prototype._stopBookMarkTimer = function () {
+    var self = this;
+    self._saveBookMarkNow();
+    if (self._bookMarkTimer) clearInterval(self._bookMarkTimer);
+    self._bookMarkTimer = null;
+};
+
+yandexMusic.prototype._explodeBook = function (bookId, mode) {
+    var self = this;
+    var defer = libQ.defer();
+    if (!self.playlists[bookId]) {
+        self.playlists[bookId] = new playlist(self.client, self.uid, bookId, 'album', self.logger);
+    }
+    var p = self.playlists[bookId];
+    p.fetch().then(function (tracks) {
+        self._rememberBookTracks(tracks);
+        if (mode !== 'resume') {
+            defer.resolve(tracks.slice());
+            return;
+        }
+        var plan = Bookmarks.resumePlan(self._bookState, bookId, tracks, Math.random);
+        if (plan.stale) {
+            delete self._bookState.books[bookId];
+            self._saveBookState();
+        }
+        if (plan.mode !== 'resume') {
+            defer.resolve(tracks.slice());
+            return;
+        }
+        var chosen = Object.assign({}, tracks[plan.index], {
+            resumeBookId: bookId,
+            resumeSeek: plan.seek
+        });
+        var result = [chosen];
+        tracks.forEach(function (track, index) {
+            if (index !== plan.index) result.push(track);
+        });
+        defer.resolve(result);
+    }).fail(function (err) {
+        defer.reject(new Error(err));
+    });
+    return defer.promise;
+};
+
+yandexMusic.prototype._applyBookSeek = function (track, seq) {
+    var self = this;
+    if (!track || !track.resumeBookId || !(Number(track.resumeSeek) > 0)) return libQ.resolve();
+    var seek = Math.max(0, Math.floor(Number(track.resumeSeek)));
+    var defer = libQ.defer();
+    // Даём MPD начать выбранную главу, затем переводим позицию с откатом.
+    setTimeout(function () {
+        if (seq !== self._bookSeekSeq) {
+            defer.resolve();
+            return;
+        }
+        Promise.resolve().then(function () {
+            return self.mpdPlugin.seek(seek);
+        }).then(function () {
+            defer.resolve();
+        }, function (e) {
+            self.logger.warn('YANDEX_MUSIC: не удалось продолжить книгу с позиции ' + seek + ': ' + (e.message || e));
+            defer.resolve();
+        });
+    }, 250);
+    return defer.promise;
 };
 
 yandexMusic.prototype._refreshFavouriteItems = function () {
@@ -1484,6 +1638,10 @@ yandexMusic.prototype.browseAlbum = function (playlist_id) {
 
     Promise.all([self.playlists[playlist_id].fetch(), self._getLikedSets()]).then(function (results) {
         var tracks = self._decorateItems(results[0]);
+        var p = self.playlists[playlist_id];
+        if (p.isAudiobook && tracks.length) {
+            tracks = [self._makeBookStartRow(p, tracks)].concat(tracks);
+        }
         var response = {
             navigation: {
                 lists: [
@@ -1644,6 +1802,9 @@ yandexMusic.prototype._startStreamProbe = function(trackId, url) {
 yandexMusic.prototype.clearAddPlayTrack = function(track) {
     var self = this;
 
+    self._bookSeekSeq++;
+    var bookSeq = self._bookSeekSeq;
+    self._rememberBookTracks([track]);
     self.onTrackChanging(track);
 
     var track_id = track.uri.split('/').pop();
@@ -1688,7 +1849,7 @@ yandexMusic.prototype.clearAddPlayTrack = function(track) {
         })
         .then(function () {
             self.onTrackChanged();
-            return libQ.resolve();
+            return self._applyBookSeek(track, bookSeq);
         });
 };
 
@@ -1696,6 +1857,7 @@ yandexMusic.prototype.clearAddPlayTrack = function(track) {
 yandexMusic.prototype.prefetch = function(track) {
     var self = this;
 
+    self._rememberBookTracks([track]);
     self.onTrackChanging(track);
 
     var track_id = track.uri.split('/').pop();
@@ -1778,6 +1940,7 @@ yandexMusic.prototype.seek = function (timepos) {
 yandexMusic.prototype.stop = function() {
     var self = this;
 
+    self._saveBookMarkNow();
     self.commandRouter.stateMachine.setConsumeUpdateService('mpd');
     return self.mpdPlugin.stop();
 };
@@ -1786,6 +1949,7 @@ yandexMusic.prototype.stop = function() {
 yandexMusic.prototype.pause = function() {
     var self = this;
 
+    self._saveBookMarkNow();
     self.commandRouter.stateMachine.setConsumeUpdateService('mpd');
     return self.mpdPlugin.pause();
 };
@@ -1802,12 +1966,16 @@ yandexMusic.prototype.resume = function () {
 yandexMusic.prototype.next = function() {
     var self = this;
 
+    self._saveBookMarkNow();
     self.commandRouter.stateMachine.setConsumeUpdateService('mpd');
     return self.mpdPlugin.next();
 }
 
 // Previous
 yandexMusic.prototype.previous = function() {
+    var self = this;
+    self._bookSeekSeq++;
+    self._saveBookMarkNow();
     self.commandRouter.stateMachine.setConsumeUpdateService('mpd');
     return self.mpdPlugin.previous();
 }
@@ -1835,7 +2003,10 @@ yandexMusic.prototype.explodeUri = function(curUri) {
     var uriParts = curUri.split('/');
 
     if (curUri.startsWith('yandex_music')) {
-        if (curUri.startsWith('yandex_music/track/')) {
+        if (curUri.startsWith('yandex_music/book/')) {
+            var bookParts = curUri.split(/[?#]/)[0].split('/');
+            response = self._explodeBook(decodeURIComponent(bookParts[2]), bookParts[3] || 'start');
+        } else if (curUri.startsWith('yandex_music/track/')) {
             var track_id = uriParts.pop();
             var ids = track_id.split('@');
             var playlist_id = (ids.length > 0) ? ids[1] : '';

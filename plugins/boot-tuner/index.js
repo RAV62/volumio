@@ -1181,11 +1181,13 @@ BootTuner.prototype._onStart = async function () {
 
 BootTuner.prototype.onStart = function () {
 	var self = this;
+	if (self._updater) self._updater.startAutoCheck();
 	self._onStart().catch(function (e) { self.logger.error('BOOT-TUNER: onStart: ' + e.message); });
 	return libQ.resolve({});
 };
 
 BootTuner.prototype.onStop = function () {
+	if (this._updater) this._updater.stopAutoCheck();
 	if (this._testTimer) { clearInterval(this._testTimer); this._testTimer = null; }
 	return libQ.resolve({});
 };

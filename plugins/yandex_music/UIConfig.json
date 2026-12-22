@@ -87,8 +87,9 @@
         "value": {"value": "auto", "label": "TRANSLATE.QUALITY_AUTO"},
         "options": [
           {"value": "auto", "label": "TRANSLATE.QUALITY_AUTO"},
-          {"value": "mp3", "label": "TRANSLATE.QUALITY_MP3"},
-          {"value": "economy", "label": "TRANSLATE.QUALITY_ECONOMY"}
+          {"value": "flac", "label": "TRANSLATE.QUALITY_FLAC"},
+          {"value": "mp3_320", "label": "TRANSLATE.QUALITY_MP3_320"},
+          {"value": "mp3_128", "label": "TRANSLATE.QUALITY_MP3_128"}
         ]
       }
     ]

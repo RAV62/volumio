@@ -1,22 +1,23 @@
 'use strict';
 
-// Три режима вместо старого переключателя «High quality».
-// auto — запрашиваем лучший доступный формат: FLAC, AAC 256 или MP3.
-// mp3 — только MP3, максимальный доступный битрейт.
-// economy — самый низкий доступный MP3 (обычно 192, у некоторых треков 128).
+// Режим качества явно задаёт формат. Старые значения mp3/economy и hq
+// мигрируют без сброса настроек; неизвестное значение не открывает lossless.
 const QUALITY_AUTO = 'auto';
-const QUALITY_MP3 = 'mp3';
-const QUALITY_ECONOMY = 'economy';
-const VALID_QUALITIES = [QUALITY_AUTO, QUALITY_MP3, QUALITY_ECONOMY];
+const QUALITY_FLAC = 'flac';
+const QUALITY_MP3_320 = 'mp3_320';
+const QUALITY_MP3_128 = 'mp3_128';
+const VALID_QUALITIES = [QUALITY_AUTO, QUALITY_FLAC, QUALITY_MP3_320, QUALITY_MP3_128];
+const ALIASES = { mp3: QUALITY_MP3_320, economy: QUALITY_MP3_128 };
 
 function normalizeQuality(value, legacyHq) {
 	var raw = (value && typeof value === 'object') ? value.value : value;
+	if (ALIASES[raw]) raw = ALIASES[raw];
 	if (VALID_QUALITIES.indexOf(raw) !== -1) {
 		return raw;
 	}
 	// Миграция без сброса пользовательских настроек:
-	// старый hq=true означал FLAC, hq=false — MP3.
-	return legacyHq ? QUALITY_AUTO : QUALITY_MP3;
+	// старый hq=true выбирал лучшее доступное, hq=false — обычный MP3.
+	return legacyHq ? QUALITY_AUTO : QUALITY_MP3_320;
 }
 
 function selectMp3Variant(entries, quality) {
@@ -29,7 +30,16 @@ function selectMp3Variant(entries, quality) {
 	if (!variants.length) {
 		throw new Error('no_mp3');
 	}
-	return quality === QUALITY_ECONOMY ? variants[variants.length - 1] : variants[0];
+	var requested = normalizeQuality(quality);
+	if (requested === QUALITY_MP3_128) {
+		var exact = variants.filter(function (item) {
+			return Number(item.bitrateInKbps) === 128;
+		})[0];
+		if (!exact) throw new Error('mp3_128_unavailable');
+		return exact;
+	}
+	// «MP3 320» — максимально доступный MP3, «Авто» — лучший формат.
+	return variants[0];
 }
 
 function isLosslessCodec(codec) {
@@ -55,8 +65,11 @@ function displayCodec(codec) {
 
 module.exports = {
 	QUALITY_AUTO: QUALITY_AUTO,
-	QUALITY_MP3: QUALITY_MP3,
-	QUALITY_ECONOMY: QUALITY_ECONOMY,
+	QUALITY_FLAC: QUALITY_FLAC,
+	QUALITY_MP3_320: QUALITY_MP3_320,
+	QUALITY_MP3_128: QUALITY_MP3_128,
+	QUALITY_MP3: QUALITY_MP3_320,
+	QUALITY_ECONOMY: QUALITY_MP3_128,
 	VALID_QUALITIES: VALID_QUALITIES,
 	normalizeQuality: normalizeQuality,
 	selectMp3Variant: selectMp3Variant,

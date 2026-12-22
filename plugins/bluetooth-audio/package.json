@@ -1,6 +1,6 @@
 {
   "name": "bluetooth-audio",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Bluetooth A2DP input for Volumio and output from Volumio to wireless headphones",
   "main": "index.js",
   "category": "music_service",

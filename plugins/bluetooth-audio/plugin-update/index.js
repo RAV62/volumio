@@ -125,6 +125,16 @@ function createUpdater(options) {
 	const optionalPrefixes = opts.optionalPrefixes || [];
 	const maxFileBytes = opts.maxFileBytes || 8 * 1024 * 1024;
 	const restartDelay = typeof opts.restartDelay === 'number' ? opts.restartDelay : 5000;
+	const AUTO_CHECK_INITIAL_DELAY = typeof opts.autoCheckInitialDelayMs === 'number' && opts.autoCheckInitialDelayMs >= 0
+		? opts.autoCheckInitialDelayMs : 2 * 60 * 1000;
+	const AUTO_CHECK_INTERVAL = typeof opts.autoCheckIntervalMs === 'number' && opts.autoCheckIntervalMs > 0
+		? opts.autoCheckIntervalMs : 6 * 60 * 60 * 1000;
+	let autoCheckTimer = null;
+	let autoCheckIntervalTimer = null;
+	let autoCheckStarted = false;
+	let autoCheckRunning = false;
+	let autoCheckGeneration = 0;
+	const notifiedUpdates = Object.create(null);
 
 	function log(level, msg) {
 		try {
@@ -452,12 +462,78 @@ function createUpdater(options) {
 		});
 	}
 
+	// Фоновая только проверка: файлы не скачиваются и Volumio не перезапускается.
+	// Решение об установке остаётся за пользователем (кнопка в настройках).
+	function checkAutomatically() {
+		if (!autoCheckStarted || autoCheckRunning) return;
+		autoCheckRunning = true;
+		const generation = autoCheckGeneration;
+		let finished = false;
+		const finish = function (err, info) {
+			if (finished) return;
+			finished = true;
+			// Ответ старой проверки после stop/start не должен менять состояние новой.
+			if (generation !== autoCheckGeneration) return;
+			autoCheckRunning = false;
+			if (!autoCheckStarted) return;
+			if (err) {
+				log('warn', 'фоновая проверка обновлений: ' + (err.message || err));
+				return;
+			}
+			if (info && info.updateAvailable) {
+				const version = String(info.remoteVersion || info.version || '');
+				log('info', 'доступно обновление ' + version + ' (установлено ' + info.localVersion + ')');
+				if (notifiedUpdates[version]) return;
+				notifiedUpdates[version] = true;
+				if (typeof opts.onUpdateAvailable === 'function') {
+					try { opts.onUpdateAvailable(info); } catch (e) {
+						log('warn', 'onUpdateAvailable: ' + (e.message || e));
+					}
+				}
+			}
+		};
+		try {
+			const checker = typeof opts.autoCheck === 'function' ? opts.autoCheck : checkForUpdate;
+			checker(finish);
+		} catch (e) {
+			finish(e);
+		}
+	}
+
+	function startAutoCheck() {
+		if (autoCheckStarted) return;
+		autoCheckStarted = true;
+		autoCheckGeneration++;
+		autoCheckTimer = setTimeout(function () {
+			autoCheckTimer = null;
+			checkAutomatically();
+			if (!autoCheckStarted) return;
+			autoCheckIntervalTimer = setInterval(checkAutomatically, AUTO_CHECK_INTERVAL);
+			if (autoCheckIntervalTimer && typeof autoCheckIntervalTimer.unref === 'function') {
+				autoCheckIntervalTimer.unref();
+			}
+		}, AUTO_CHECK_INITIAL_DELAY);
+		if (autoCheckTimer && typeof autoCheckTimer.unref === 'function') autoCheckTimer.unref();
+	}
+
+	function stopAutoCheck() {
+		autoCheckStarted = false;
+		autoCheckGeneration++;
+		if (autoCheckTimer) clearTimeout(autoCheckTimer);
+		if (autoCheckIntervalTimer) clearInterval(autoCheckIntervalTimer);
+		autoCheckTimer = null;
+		autoCheckIntervalTimer = null;
+		autoCheckRunning = false;
+	}
+
 	return {
 		repo: repo,
 		repoPath: repoPath,
 		root: root,
 		checkForUpdate: checkForUpdate,
 		update: update,
+		startAutoCheck: startAutoCheck,
+		stopAutoCheck: stopAutoCheck,
 		readLocalPackage: readLocalPackage,
 		compareVersions: compareVersions
 	};

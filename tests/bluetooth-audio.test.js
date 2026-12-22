@@ -140,6 +140,20 @@ test('bluetooth-audio: settings value helpers unwrap Volumio controls', function
 	assert.equal(util.boolValue('1', false), true);
 });
 
+test('bluetooth-audio: discovery stops for playback and the UI waits or cancels', function () {
+	const source = fs.readFileSync(path.join(pluginDir, 'index.js'), 'utf8');
+	const hub = fs.readFileSync(path.join(pluginDir, 'bin', 'bt-audio-hub'), 'utf8');
+	assert.match(source, /Поиск недоступен во время воспроизведения Bluetooth/);
+	assert.match(source, /rest === '\/scan\/stop'/);
+	assert.match(source, /if \(!scanState\.scanning\) break;/);
+	assert.match(hub, /def scan_active\(self\):\s*\n\s*return bool\(self\.scanning or self\.adapter_discovering\(\)\)/);
+	assert.match(hub, /if self\.audio_streaming\(\):/);
+	assert.match(hub, /await self\.stop_scan\("audio playback", quiet=True\)/);
+	assert.match(hub, /if path == "\/api\/scan\/stop":/);
+	assert.match(hub, /cannot stop discovery/);
+	assert.doesNotMatch(hub, /except Exception:\s*\n\s*pass\s*\n\s*self\.scanning = False/);
+});
+
 test('bluetooth-audio: package, README and CHANGELOG versions agree', function () {
 	const pkg = JSON.parse(fs.readFileSync(path.join(pluginDir, 'package.json'), 'utf8'));
 	const readme = fs.readFileSync(path.join(pluginDir, 'README.md'), 'utf8');
