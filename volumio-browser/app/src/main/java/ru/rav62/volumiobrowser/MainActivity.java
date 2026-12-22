@@ -1267,9 +1267,12 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void onVoiceOverlayClosed(final boolean played) {
+        public void onVoiceOverlayClosed(final String outcome) {
             runOnUiThread(() -> {
-                if (played) {
+                // A cancelled or empty search returns to the paused track.
+                // After a failed launch the queue may already have changed,
+                // so do not blindly resume it and surprise the listener.
+                if ("played".equals(outcome) || "failed".equals(outcome)) {
                     voiceWasPlayingBeforePause = false;
                 } else {
                     resumeVoicePlaybackIfNeeded();
