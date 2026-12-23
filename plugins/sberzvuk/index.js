@@ -968,14 +968,29 @@ Zvuk.prototype._startStreamProbe = function (trackId, url) {
 
 // ---------- Преобразование API → элементы Volumio ----------
 
-function cover(node) {
+// v0.1.44: спискам и сеткам хватает превью 200 px; полноэкранная обложка
+// плеера запрашивается отдельно через playbackCoverUrl.
+var COVER_SIZE = '200x200';
+var PLAYBACK_COVER_SIZE = '400x400';
+
+function cover(node, size) {
   var img = (node || {}).image || {};
-  var src = (img.src || '').replace('{size}', '400x400');
+  var src = (img.src || '').replace('{size}', size || COVER_SIZE);
   // v0.0.25: у части плейлистов API отдаёт путь без хоста (/static/...) —
   // дописываем домен, иначе Volumio не может скачать картинку
   if (src && src.charAt(0) === '/') { src = 'https://zvuk.com' + src; }
   return src;
 }
+
+// v0.1.44: список и очередь получают лёгкие 200x200, а состояние плеера —
+// прежние 400x400. Так «Сейчас играет» и фон не теряют резкость.
+function playbackCoverUrl(url) {
+  return String(url || '').replace(/([?&]size=)[^&]+/, '$1' + PLAYBACK_COVER_SIZE);
+}
+
+// Небольшие чистые помощники доступны тестам без запуска плагина.
+Zvuk._cover = cover;
+Zvuk._playbackCoverUrl = playbackCoverUrl;
 
 // v0.0.27: лечение «кракозябр» в метаданных аудиокниг (у части каталога Звука
 // русские строки приходят перекодированными: байты CP1251, прочитанные как Latin-1).
@@ -2752,7 +2767,7 @@ Zvuk.prototype._fixState = function (state, layer) {
       state.name = meta.title || state.name;
       state.artist = meta.artist || state.artist;
       state.album = meta.album || state.album;
-      if (meta.albumart) { state.albumart = meta.albumart; }
+      if (meta.albumart) { state.albumart = playbackCoverUrl(meta.albumart); }
       self._applyStreamQuality(state, tid);
       return state;
     }
@@ -3102,7 +3117,7 @@ Zvuk.prototype.getState = function () {
     if (meta.title) { state.name = meta.title; }
     if (meta.artist) { state.artist = meta.artist; }
     if (meta.album) { state.album = meta.album; }
-    if (meta.albumart) { state.albumart = meta.albumart; }
+    if (meta.albumart) { state.albumart = playbackCoverUrl(meta.albumart); }
     if (meta.duration) { state.duration = meta.duration; }
     self._applyStreamQuality(state, tid);
     state.uri = 'zvuk/track/' + tid;

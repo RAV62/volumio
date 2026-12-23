@@ -323,7 +323,8 @@ function promotionItems(raw) {
             title: title,
             artist: promo.subtitle && promo.subtitle !== title ? promo.subtitle : '',
             album: title,
-            albumart: coverUrl(promo.imageUrl, 400) || '/albumart?sourceicon=music_service/yandex_music/icons/album.png',
+            // v0.4.6: промо-карточки — обычные плитки каталога, 400 px им не нужны.
+            albumart: coverUrl(promo.imageUrl, 200) || '/albumart?sourceicon=music_service/yandex_music/icons/album.png',
             uri: 'yandex_music/' + match[1] + '/' + id
         };
     }).filter(valid);

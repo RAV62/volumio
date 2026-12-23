@@ -1209,7 +1209,7 @@ test('Yandex plugin: «Детям» объединяет две подборки
     ['KIDS_BEST', 'KIDS_SONGS', 'KIDS_PLAYLISTS']);
   assert.deepEqual(Array.from(lists[0].items, function (x) { return x.uri; }),
     ['yandex_music/album/42', 'yandex_music/playlist/7:8']);
-  assert.equal(lists[0].items[0].albumart, 'https://covers/cartoon-400x400');
+  assert.equal(lists[0].items[0].albumart, 'https://covers/cartoon-200x200');
   assert.equal(lists[1].items[0].album, 'Песенка');
   assert.equal(lists[2].items[0].uri, 'yandex_music/playlist/2:3');
   assert.equal(warnings.length, 1);
