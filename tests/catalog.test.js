@@ -348,6 +348,34 @@ test('bookworm-catalog: _runInstall вызывает plugin update для обн
 	}
 });
 
+test('bookworm-catalog: _runInstall завершает зависший plugin update после Progress: 100', async function () {
+	const originalSpawn = childProcess.spawn;
+	let fakeChild;
+	let kills = 0;
+	childProcess.spawn = function () {
+		fakeChild = new EventEmitter();
+		fakeChild.stdout = new PassThrough();
+		fakeChild.stderr = new PassThrough();
+		fakeChild.stdin = new PassThrough();
+		fakeChild.kill = function () { kills++; };
+		process.nextTick(function () {
+			// Русская локаль: помощник не узнаёт английскую строку успеха
+			// и остаётся висеть, хотя обновление уже завершено.
+			fakeChild.stdout.emit('data', Buffer.from('Progress: 99\nStatus :Проверка\nProgress: 100\nStatus :Плагин успешно обновлён\n'));
+		});
+		return fakeChild;
+	};
+	try {
+		const { plugin } = makeCatalog();
+		plugin._installCompleteGraceMs = 25;
+		const result = await plugin._runInstall('C:\\tmp\\beta', 'update');
+		assert.equal(result.log.indexOf('Плагин успешно обновлён') !== -1, true);
+		assert.equal(kills, 1, 'зависший помощник должен быть закрыт после паузы');
+	} finally {
+		childProcess.spawn = originalSpawn;
+	}
+});
+
 test('bookworm-catalog: saveSource сохраняет источник и удаляет старый selected', async function () {
 	const { plugin, toasts } = makeCatalog();
 	let config = { source: 'official', selected: 'beta' };

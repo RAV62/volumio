@@ -810,15 +810,40 @@ BookwormCatalog.prototype._runInstall = function (cwd, action) {
 		});
 		var log = '';
 		var finished = false;
+		var settleTimer = null;
+		function clearTimers() {
+			clearTimeout(timer);
+			if (settleTimer) clearTimeout(settleTimer);
+			settleTimer = null;
+		}
 		var timer = setTimeout(function () {
 			if (finished) return;
 			finished = true;
+			clearTimers();
 			try { childProc.kill('SIGTERM'); } catch (e) {}
 			reject(new Error('таймаут операции (15 минут)'));
 		}, 15 * 60 * 1000);
 
 		function append(data) {
 			if (log.length < 200000) log += data.toString();
+			// Помощник `volumio plugin update` в русской локали не завершает
+			// процесс после успешного обновления: он ждёт английскую строку
+			// статуса. Progress: 100 — финальный статус и для install, и для
+			// update, поэтому даём процессу короткую паузу на завершение, а
+			// затем закрываем зависший помощник сами. Файлы и enablePlugin
+			// к этому моменту уже обработаны его родительским процессом.
+			if (!settleTimer && /(^|[\r\n])Progress:\s*100(?:\r?\n|$)/.test(log)) {
+				var graceMs = typeof self._installCompleteGraceMs === 'number' ? self._installCompleteGraceMs : 2000;
+				settleTimer = setTimeout(function () {
+					if (finished) return;
+					finished = true;
+					clearTimers();
+					try { childProc.kill('SIGTERM'); } catch (e) {}
+					try { fs.writeFileSync(LOG_FILE, log, 'utf8'); } catch (e) {}
+					resolve({ log: log });
+				}, graceMs);
+				if (typeof settleTimer.unref === 'function') settleTimer.unref();
+			}
 		}
 		childProc.stdout.on('data', append);
 		childProc.stderr.on('data', append);
@@ -826,13 +851,13 @@ BookwormCatalog.prototype._runInstall = function (cwd, action) {
 		childProc.on('error', function (e) {
 			if (finished) return;
 			finished = true;
-			clearTimeout(timer);
+			clearTimers();
 			reject(e);
 		});
 		childProc.on('close', function (code) {
 			if (finished) return;
 			finished = true;
-			clearTimeout(timer);
+			clearTimers();
 			try { fs.writeFileSync(LOG_FILE, log, 'utf8'); } catch (e) {}
 			if (code === 0) resolve({ log: log });
 			else reject(new Error('volumio plugin ' + method + ' завершился с кодом ' + code + '; лог: ' + LOG_FILE));
