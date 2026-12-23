@@ -203,6 +203,83 @@ test('Yandex track: flac не подменяется AAC или MP3 при от�
   assert.equal(mock.calls.download, 0);
 });
 
+test('Yandex track: пакетная проверка FLAC подписывает порции до 100 и не считает превью', async function () {
+  const calls = [];
+  const available = new Set(['1', '101', '250']);
+  const client = {
+    request: {
+      request: async function (options) {
+        calls.push(options);
+        const ids = options.query.trackIds.split(',');
+        const infos = ids.map(function (id) {
+          if (id === '2') return { trackId: id, codec: 'flac-mp4', preview: true };
+          if (id === '3') return { trackId: id, codec: 'aac-mp4' };
+          if (id === '4') return { trackId: id, codec: 'mp3' };
+          return { trackId: id, codec: available.has(id) ? 'flac-mp4' : 'aac' };
+        });
+        // Чужой id в ответе не должен попасть в результат или разрешить трек.
+        infos.push({ trackId: '999', codec: 'flac-mp4' });
+        return { result: { downloadInfos: infos } };
+      }
+    }
+  };
+  const ids = [];
+  for (let i = 1; i <= 250; i++) ids.push(i === 1 ? '1:10@20' : String(i));
+  ids.push('1:other@30');
+  ids.push('1:third@40');
+  const result = await getTrackUrl.getLosslessTrackIds(client, ids, null, {
+    now: function () { return 1700000000000; }
+  });
+  assert.deepEqual(result.sort(), ['1', '101', '250']);
+  assert.equal(calls.length, 3);
+  const sizes = calls.map(function (call) { return call.query.trackIds.split(',').length; });
+  assert.deepEqual(sizes.sort(function (a, b) { return b - a; }), [100, 100, 50]);
+  const allIds = calls.flatMap(function (call) { return call.query.trackIds.split(','); });
+  assert.equal(allIds.length, 250);
+  assert.equal(allIds.filter(function (id) { return id === '1'; }).length, 1);
+  const codecs = 'flac,aac,he-aac,mp3,flac-mp4,aac-mp4,he-aac-mp4';
+  calls.forEach(function (call) {
+    assert.equal(call.method, 'GET');
+    assert.equal(call.url, '/get-file-info/batch');
+    assert.equal(call.query.quality, 'lossless');
+    assert.equal(call.query.transports, 'raw');
+    assert.equal(call.query.codecs, codecs);
+    assert.equal(call.query.ts, 1700000000);
+    const expected = crypto.createHmac('sha256', 'kzqU4XhfCaY6B6JTHODeq5')
+      .update('1700000000' + call.query.trackIds + 'lossless' + codecs.replace(/,/g, '') + 'raw')
+      .digest('base64').replace(/=/g, '');
+    assert.equal(call.query.sign, expected);
+  });
+  assert.deepEqual(await getTrackUrl.getLosslessTrackIds(client, [], null, {}), []);
+  assert.equal(calls.length, 3);
+});
+
+test('Yandex track: сбой одной порции проверки FLAC не теряет остальные и не выдаёт непроверенное', async function () {
+  const warnings = [];
+  const client = {
+    request: {
+      request: async function (options) {
+        const ids = options.query.trackIds.split(',');
+        if (ids.indexOf('101') !== -1) throw new Error('HTTP 500');
+        const infos = ids.filter(function (id) { return id === '1' || id === '250'; })
+          .map(function (id) { return { trackId: id, codec: 'flac-mp4' }; });
+        return { result: { downloadInfos: infos } };
+      }
+    }
+  };
+  const ids = [];
+  for (let i = 1; i <= 250; i++) ids.push(String(i));
+  const result = await getTrackUrl.getLosslessTrackIds(client, ids, {
+    warn: function (message) { warnings.push(message); }
+  }, {
+    chunkSize: 100, concurrency: 1, now: function () { return 1700000000000; }
+  });
+  assert.deepEqual(result.sort(), ['1', '250']);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /HTTP 500/);
+  assert.match(warnings[0], /проверка FLAC/);
+});
+
 test('Yandex proxy: разрешает только HTTPS-хосты Яндекса и валидный ключ', function () {
   assert.equal(Proxy.isAllowedUpstreamUrl('https://strm-mar-158.strm.yandex.net/a'), true);
   assert.equal(Proxy.isAllowedUpstreamUrl('https://yandex.net/a'), true);
@@ -1015,6 +1092,183 @@ test('Yandex plugin: поиск показывает плейлисты, под�
   assert.equal(best.favourite, true);
   assert.equal(plugin.titles['1:2'], 'Лучший плейлист');
   assert.ok(response.items.some(function (x) { return x.title === 'Подкаст' && x.uri === 'yandex_music/album/p1'; }));
+});
+
+function flacBatchClient(available, failureMessage) {
+  const calls = [];
+  const set = new Set(available || []);
+  return {
+    calls: calls,
+    client: {
+      request: {
+        config: { HEADERS: {} },
+        request: async function (options) {
+          calls.push(options);
+          if (options.url !== '/get-file-info/batch') throw new Error('unexpected URL ' + options.url);
+          if (failureMessage) throw new Error(failureMessage);
+          const ids = String(options.query.trackIds || '').split(',').filter(Boolean);
+          return { result: { downloadInfos: ids.map(function (id) {
+            if (id === 'preview') return { trackId: id, codec: 'flac-mp4', preview: true };
+            return { trackId: id, codec: set.has(id) ? 'flac-mp4' : 'aac-mp4' };
+          }) } };
+        }
+      }
+    }
+  };
+}
+
+function flacPlugin(quality, batch) {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  const warnings = [];
+  plugin.warnings = warnings;
+  plugin.quality = quality;
+  plugin.logger = {
+    warn: function (message) { warnings.push(message); },
+    info: function () {},
+    error: function () {}
+  };
+  plugin.getI18n = function (key) { return key; };
+  plugin.client = batch.client;
+  plugin._currentBrowseUri = null;
+  plugin.commandRouter = { broadcastMessage: function () {} };
+  return plugin;
+}
+
+function flacList() {
+  return [
+    { type: 'folder', uri: 'yandex_music/album/9', title: 'Альбом' },
+    { type: 'song', uri: 'yandex_music/track/1:10@20', title: 'Первый FLAC' },
+    { type: 'song', uri: 'yandex_music/track/2:10@20', title: 'Только AAC' },
+    { type: 'song', uri: 'yandex_music/track/3:30@20', title: 'Второй FLAC' },
+    { type: 'song', uri: 'yandex_music/track/preview:10@20', title: 'Превью FLAC' },
+    { type: 'song', uri: 'yandex_music/book/55/start?t=1', title: 'Продолжить книгу' },
+    { type: 'folder-with-favourites', uri: 'yandex_music/artist/7', title: 'Артист' }
+  ];
+}
+
+test('Yandex plugin: строгий FLAC оставляет в списке только треки с проверенным FLAC', async function () {
+  const batch = flacBatchClient(['1', '3']);
+  const plugin = flacPlugin('flac', batch);
+  const items = flacList();
+  plugin.browsePlaylist = async function (id) {
+    assert.equal(id, '10');
+    return { navigation: { lists: [{ title: 'Плейлист', items: items.slice() }] } };
+  };
+  const response = await plugin.handleBrowseUri('yandex_music/playlist/10');
+  assert.deepEqual(Array.from(response.navigation.lists[0].items, function (x) { return x.title; }),
+    ['Альбом', 'Первый FLAC', 'Второй FLAC', 'Продолжить книгу', 'Артист']);
+  assert.equal(batch.calls.length, 1);
+  assert.equal(batch.calls[0].url, '/get-file-info/batch');
+  assert.equal(batch.calls[0].query.quality, 'lossless');
+  assert.deepEqual(batch.calls[0].query.trackIds.split(','), ['1', '2', '3', 'preview']);
+  assert.equal(plugin.warnings.length, 0);
+
+  // Остальные режимы качества список не укорачивают и лишних запросов не делают.
+  const otherBatch = flacBatchClient([]);
+  const auto = flacPlugin('auto', otherBatch);
+  auto.browsePlaylist = async function () {
+    return { navigation: { lists: [{ title: 'Плейлист', items: items.slice() }] } };
+  };
+  const full = await auto.handleBrowseUri('yandex_music/playlist/10');
+  assert.equal(full.navigation.lists[0].items.length, 7);
+  assert.equal(otherBatch.calls.length, 0);
+});
+
+test('Yandex plugin: при сбое проверки FLAC строгий список не показывает непроверенные треки', async function () {
+  const batch = flacBatchClient([], 'HTTP 500');
+  const plugin = flacPlugin('flac', batch);
+  plugin.browsePlaylist = async function () {
+    return { navigation: { lists: [{ title: 'Плейлист', items: flacList() }] } };
+  };
+  const response = await plugin.handleBrowseUri('yandex_music/playlist/10');
+  assert.deepEqual(Array.from(response.navigation.lists[0].items, function (x) { return x.title; }),
+    ['Альбом', 'Продолжить книгу', 'Артист']);
+  assert.equal(plugin.warnings.length, 1);
+  assert.match(plugin.warnings[0], /HTTP 500/);
+});
+
+test('Yandex plugin: поиск в строгом FLAC оставляет только FLAC и убирает пустой раздел песен', async function () {
+  const batch = flacBatchClient(['1']);
+  const plugin = flacPlugin('flac', batch);
+  plugin.uid = 'u1';
+  plugin.titles = {};
+  plugin.playlists = {};
+  plugin._getLikedSets = async function () {
+    plugin._likedSets = { tracks: {}, albums: {}, artists: {}, playlists: {} };
+    return plugin._likedSets;
+  };
+  plugin.client.search = {
+    search: async function () {
+      return { result: {
+        artists: { results: [] }, albums: { results: [] }, playlists: { results: [] }, podcasts: { results: [] },
+        tracks: { results: [
+          { id: '1', title: 'Первый FLAC', durationMs: 1000, coverUri: 'covers/1-%%' },
+          { id: '2', title: 'Только AAC', durationMs: 1000, coverUri: 'covers/2-%%' }
+        ] }
+      } };
+    }
+  };
+  const response = await plugin._search('запрос', 'all');
+  assert.deepEqual(Array.from(response.items, function (x) { return x.title; }),
+    ['SEARCH_SONGS_SECTION', 'Первый FLAC']);
+  assert.equal(response.items[1].type, 'song');
+  assert.equal(batch.calls.length, 1);
+  assert.deepEqual(batch.calls[0].query.trackIds.split(','), ['1', '2']);
+
+  // Если FLAC не нашёлся ни у одного трека, пустой раздел песен исчезает целиком.
+  const emptyBatch = flacBatchClient([]);
+  const empty = flacPlugin('flac', emptyBatch);
+  empty.uid = 'u1';
+  empty.titles = {};
+  empty.playlists = {};
+  empty._getLikedSets = plugin._getLikedSets;
+  empty.client.search = plugin.client.search;
+  const none = await empty._search('запрос', 'all');
+  assert.deepEqual(Array.from(none.items), []);
+  assert.equal(emptyBatch.calls.length, 1);
+});
+
+test('Yandex plugin: «играть всё» и пополнение очереди радио в строгом FLAC не добавляют треки без FLAC', async function () {
+  const batch = flacBatchClient(['1']);
+  const plugin = flacPlugin('flac', batch);
+  plugin.uid = 'u1';
+  plugin.checkUid = async function () { return 'u1'; };
+  const tracks = [
+    { type: 'song', uri: 'yandex_music/track/1:10@20', title: 'Первый FLAC' },
+    { type: 'song', uri: 'yandex_music/track/2:10@20', title: 'Только AAC' }
+  ];
+  plugin.playlists = {
+    '10': { type: 'album', fetch: async function () { return tracks; } }
+  };
+  const exploded = await plugin.explodeUri('yandex_music/album/10');
+  assert.deepEqual(Array.from(exploded, function (x) { return x.title; }), ['Первый FLAC']);
+
+  const queued = [];
+  plugin.commandRouter.addQueueItems = function (items) {
+    queued.push.apply(queued, items);
+  };
+  const radio = {
+    type: 'radio',
+    new_tracks: [],
+    onEndTrack: async function () {},
+    fetch: async function () {
+      this.new_tracks = tracks.slice();
+      return tracks;
+    }
+  };
+  plugin.playlists.radio1 = radio;
+  plugin.current_track = {
+    playlist_id: 'radio1', track_id: '2@radio1', start: Date.now() - 1000, duration: 1
+  };
+  plugin.onTrackChanging({ uri: 'yandex_music/track/2@radio1', duration: 1 });
+  for (let i = 0; i < 5 && queued.length === 0; i++) {
+    await new Promise(function (resolve) { setTimeout(resolve, 5); });
+  }
+  await new Promise(function (resolve) { setTimeout(resolve, 5); });
+  assert.deepEqual(JSON.parse(JSON.stringify(queued)),
+    [{ uri: 'yandex_music/track/1:10@20', service: 'yandex_music' }]);
+  assert.equal(batch.calls.length, 2);
 });
 
 function pagePlugin() {

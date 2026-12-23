@@ -30,6 +30,36 @@ module.exports = yandexMusic;
 var ROOT_SECTION_LIMIT = 30;
 var ROOT_ARTIST_LIMIT = 30;
 
+// Настоящая песня Яндекса в ответе Volumio. Служебные строки (например,
+// «Продолжить книгу») тоже имеют type song, но ведут не на yandex_music/track.
+function isYandexTrackItem(item) {
+    return !!(item && item.type === 'song' && typeof item.uri === 'string' &&
+        item.uri.indexOf('yandex_music/track/') === 0);
+}
+
+function yandexTrackIdFromItem(item) {
+    return String(item.uri).slice('yandex_music/track/'.length).split(/[?#]/)[0];
+}
+
+// В плоском ответе поиска заголовки разделов — такие же элементы списка.
+// Если в разделе не осталось треков, его заголовок не должен висеть пустым.
+function withoutEmptyTitleSections(items) {
+    var result = [];
+    var pendingTitle = null;
+    items.forEach(function (item) {
+        if (item && item.type === 'title') {
+            pendingTitle = item;
+            return;
+        }
+        if (pendingTitle) {
+            result.push(pendingTitle);
+            pendingTitle = null;
+        }
+        result.push(item);
+    });
+    return result;
+}
+
 function yandexMusic(context) {
     var self = this;
 
@@ -524,6 +554,9 @@ yandexMusic.prototype.configPlaybackSave = function(data) {
     // там hq=true — FLAC, hq=false — максимум MP3.
     self.config.set('hq', quality === Quality.QUALITY_AUTO || quality === Quality.QUALITY_FLAC);
     self.commandRouter.pushToastMessage('success', self.getI18n('PLAYBACK'), self.getI18n('PLAYBACK_UPDATED'));
+    // Смена качества меняет состав списков в строгом FLAC: обновляем
+    // открытую страницу, чтобы неподходящие треки не остались на экране.
+    self._refreshCurrentPage();
 
     return libQ.resolve();
 };
@@ -659,6 +692,93 @@ yandexMusic.prototype.removeFromBrowseSources = function () {
     this.commandRouter.volumioRemoveToBrowseSources(this.getI18n('YM'));
 };
 
+// Строгий FLAC: в списках оставляем только треки, которые Яндекс реально
+// отдаёт без потерь. Наличие проверяется одним пакетным запросом на порцию,
+// а не по метаданным: поля lossless у трека в листингах нет. Если проверить
+// не удалось, трек считается неподходящим — показывать его как FLAC нельзя.
+yandexMusic.prototype._isFlacOnly = function () {
+    return this.quality === Quality.QUALITY_FLAC;
+};
+
+yandexMusic.prototype._probeLosslessIds = function (items, label) {
+    var self = this;
+    var ids = items.map(function (item) {
+        return yandexTrackIdFromItem(item);
+    });
+    return Promise.resolve().then(function () {
+        return getTrackUrl.getLosslessTrackIds(self.client, ids, self.logger);
+    }).then(function (available) {
+        var map = Object.create(null);
+        (Array.isArray(available) ? available : []).forEach(function (id) {
+            map[String(id)] = true;
+        });
+        return map;
+    }, function (err) {
+        if (self.logger && typeof self.logger.warn === 'function') {
+            self.logger.warn('YANDEX_MUSIC: не удалось проверить FLAC' +
+                (label ? ' (' + label + ')' : '') + ': ' +
+                (err && err.message ? err.message : err));
+        }
+        return Object.create(null);
+    });
+};
+
+yandexMusic.prototype._filterFlacItems = function (items, label) {
+    var self = this;
+    if (!self._isFlacOnly() || !Array.isArray(items)) {
+        return Promise.resolve(items);
+    }
+    var targets = items.filter(isYandexTrackItem);
+    if (!targets.length) {
+        return Promise.resolve(items);
+    }
+    return self._probeLosslessIds(targets, label).then(function (available) {
+        return items.filter(function (item) {
+            return !isYandexTrackItem(item) ||
+                !!available[getTrackUrl.trackKey(yandexTrackIdFromItem(item))];
+        });
+    });
+};
+
+yandexMusic.prototype._filterFlacResponse = function (response, label) {
+    var self = this;
+    if (!self._isFlacOnly() || !response) {
+        return Promise.resolve(response);
+    }
+    var containers = [];
+    var flat = false;
+    if (response.navigation && Array.isArray(response.navigation.lists)) {
+        response.navigation.lists.forEach(function (list) {
+            if (list && Array.isArray(list.items)) {
+                containers.push(list);
+            }
+        });
+    } else if (Array.isArray(response.items)) {
+        // Плоский ответ поиска (_search): items без navigation.lists.
+        flat = true;
+        containers.push(response);
+    }
+    var targets = [];
+    containers.forEach(function (list) {
+        targets = targets.concat(list.items.filter(isYandexTrackItem));
+    });
+    if (!targets.length) {
+        return Promise.resolve(response);
+    }
+    return self._probeLosslessIds(targets, label).then(function (available) {
+        containers.forEach(function (list) {
+            list.items = list.items.filter(function (item) {
+                return !isYandexTrackItem(item) ||
+                    !!available[getTrackUrl.trackKey(yandexTrackIdFromItem(item))];
+            });
+        });
+        if (flat) {
+            response.items = withoutEmptyTitleSections(response.items);
+        }
+        return response;
+    });
+};
+
 yandexMusic.prototype.handleBrowseUri = function (curUri) {
     var self = this;
 
@@ -690,7 +810,12 @@ yandexMusic.prototype.handleBrowseUri = function (curUri) {
         response = libQ.reject();
     }
 
-    return response;
+    if (!response || typeof response.then !== 'function') {
+        return response;
+    }
+    return response.then(function (result) {
+        return self._filterFlacResponse(result, curUri);
+    });
 };
 
 yandexMusic.prototype.browseRoot = function () {
@@ -1674,13 +1799,17 @@ yandexMusic.prototype.onTrackChanging = function(track) {
             var is_finished = Math.abs(played - self.current_track.duration) < 8;
             p.onEndTrack(self.current_track.track_id, played, is_finished).then(function () {
                 p.fetch().then(function (tracks) {
-                    for (var i = 0; i < p.new_tracks.length; ++i) {
+                    // Станция сама добавляет треки в очередь — в строгом FLAC
+                    // пополняем её только проверенными треками без потерь.
+                    return self._filterFlacItems((p.new_tracks || []).slice(), 'радио');
+                }).then(function (fresh) {
+                    for (var i = 0; i < fresh.length; ++i) {
                         self.commandRouter.addQueueItems([{
-                            uri: p.new_tracks[i].uri,
+                            uri: fresh[i].uri,
                             service: 'yandex_music',
                         }]);
                     }
-                }).fail(function (err) {
+                }).then(null, function (err) {
                 });
             });
         }
@@ -2093,7 +2222,14 @@ yandexMusic.prototype.explodeUri = function(curUri) {
         response = libQ.reject();
     }
 
-    return response;
+    if (!response || typeof response.then !== 'function') {
+        return response;
+    }
+    // «Играть всё» по альбому/плейлисту Volumio раскрывает через explodeUri,
+    // а не через уже отфильтрованный список. Строгий FLAC фильтрует и очередь.
+    return response.then(function (tracks) {
+        return self._filterFlacItems(tracks, curUri);
+    });
 };
 
 yandexMusic.prototype.getAlbumArt = function (data, path) {
@@ -2213,7 +2349,10 @@ yandexMusic.prototype._search = function (text, type) {
         }
 
         response.items = self._decorateItems(response.items);
-        defer.resolve(response);
+        // Плоский ответ поиска: в списке песен тоже только проверенный FLAC.
+        return self._filterFlacResponse(response, 'поиск').then(function () {
+            defer.resolve(response);
+        });
     }).catch(function (err) {
         defer.reject(new Error());
     });

@@ -17,6 +17,14 @@ var Quality = require('./quality.js');
 // FLAC, затем AAC, затем MP3 (проверено на реальных ответах get-file-info).
 var BEST_QUERY_CODECS = 'flac-mp4,flac,aac-mp4,mp3';
 var BEST_SIGN_CODECS = 'flac-mp4flacaac-mp4mp3';
+// Пакетная проверка наличия FLAC. Порядок кодеков и их склейка в подписи
+// такие же, как в веб-клиенте Яндекса. API принимает не больше 100 id за
+// запрос: на 300 отвечает 400 «Zero or too many track ids specified».
+var BATCH_QUERY_CODECS = 'flac,aac,he-aac,mp3,flac-mp4,aac-mp4,he-aac-mp4';
+var BATCH_SIGN_CODECS = BATCH_QUERY_CODECS.split(',').join('');
+var BATCH_LIMIT = 100;
+var BATCH_CONCURRENCY = 3;
+var BATCH_SIGN_KEY = 'kzqU4XhfCaY6B6JTHODeq5';
 var DOWNLOAD_INFO_TIMEOUT_MS = 10000;
 
 function requestJson(url, headers) {
@@ -128,6 +136,94 @@ async function getBestAvailable(client, trackId, logger, deps) {
 	};
 }
 
+// Возвращает id треков, для которых Яндекс реально отдаёт FLAC/FLAC-in-MP4
+// в текущем аккаунте. Ссылки не запрашиваются и не кешируются: важен только
+// факт наличия исходника. Ошибка отдельной порции не роняет остальные:
+// непроверенные треки остаются неизвестными и вызывающий код их отбрасывает.
+async function requestLosslessBatch(client, ids, now) {
+	var ts = Math.floor(now / 1000);
+	var signed = String(ts) + ids.join(',') + 'lossless' + BATCH_SIGN_CODECS + 'raw';
+	var sign = crypto.createHmac('sha256', BATCH_SIGN_KEY).update(signed).digest('base64').replace(/=/g, '');
+	var resp = await client.request.request({
+		method: 'GET',
+		url: '/get-file-info/batch',
+		query: {
+			ts: ts,
+			trackIds: ids.join(','),
+			quality: 'lossless',
+			codecs: BATCH_QUERY_CODECS,
+			transports: 'raw',
+			sign: sign
+		}
+	});
+	var infos = resp && resp.result && resp.result.downloadInfos;
+	if (!Array.isArray(infos)) {
+		throw new Error('batch download infos missing');
+	}
+	var available = [];
+	infos.forEach(function (info) {
+		if (!info || info.preview || !Quality.isLosslessCodec(info.codec)) {
+			return;
+		}
+		var key = trackKey(info.trackId);
+		if (key) {
+			available.push(key);
+		}
+	});
+	return available;
+}
+
+async function getLosslessTrackIds(client, trackIds, logger, deps) {
+	var options = deps || {};
+	var unique = [];
+	var seen = Object.create(null);
+	(Array.isArray(trackIds) ? trackIds : []).forEach(function (trackId) {
+		var key = trackKey(trackId);
+		if (key && !seen[key]) {
+			seen[key] = true;
+			unique.push(key);
+		}
+	});
+	if (!unique.length) {
+		return [];
+	}
+	var requested = Number(options.chunkSize) > 0 ? Math.floor(Number(options.chunkSize)) : BATCH_LIMIT;
+	var chunkSize = Math.max(1, Math.min(requested, BATCH_LIMIT));
+	var chunks = [];
+	for (var i = 0; i < unique.length; i += chunkSize) {
+		chunks.push(unique.slice(i, i + chunkSize));
+	}
+	var concurrency = Number(options.concurrency) > 0 ? Math.floor(Number(options.concurrency)) : BATCH_CONCURRENCY;
+	var workers = Math.min(chunks.length, Math.max(1, concurrency));
+	var next = 0;
+	var available = Object.create(null);
+	var worker = async function () {
+		while (next < chunks.length) {
+			var chunk = chunks[next++];
+			try {
+				var now = options.now ? options.now() : Date.now();
+				var ids = await requestLosslessBatch(client, chunk, now);
+				ids.forEach(function (id) {
+					if (seen[id]) {
+						available[id] = true;
+					}
+				});
+			} catch (e) {
+				if (logger && typeof logger.warn === 'function') {
+					logger.warn('YANDEX_MUSIC: проверка FLAC (' + chunk.length + ' треков): ' +
+						(e && e.message ? e.message : e));
+				}
+			}
+		}
+	};
+	var running = [];
+	for (var w = 0; w < workers; w++) {
+		running.push(worker());
+	}
+	await Promise.all(running);
+	return Object.keys(available);
+}
+
 async function getTrackUrl(client, trackId, qualityOrLegacyHq, logger, deps) {
 	var options = deps || {};
 	var requested = Quality.normalizeQuality(qualityOrLegacyHq);
@@ -165,5 +261,6 @@ async function getTrackUrl(client, trackId, qualityOrLegacyHq, logger, deps) {
 
 getTrackUrl.trackKey = trackKey;
 getTrackUrl.selectMp3Variant = Quality.selectMp3Variant;
+getTrackUrl.getLosslessTrackIds = getLosslessTrackIds;
 
 module.exports = getTrackUrl;
