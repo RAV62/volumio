@@ -421,11 +421,15 @@ BookwormCatalog.prototype._ensureCatalog = function (force, sourceId) {
 				return cache;
 			}
 			throw e;
-		} finally {
-			delete self._catalogPromises[id];
 		}
 	})();
 	self._catalogPromises[id] = pending;
+	// Свежий кэш возвращается из async-функции синхронно: finally выполнился бы
+	// до присваивания pending и навсегда оставил бы старый запрос в очереди.
+	function clearPending() {
+		if (self._catalogPromises[id] === pending) delete self._catalogPromises[id];
+	}
+	pending.then(clearPending, clearPending);
 	return libQ.resolve(pending);
 };
 

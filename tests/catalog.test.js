@@ -385,6 +385,26 @@ test('bookworm-catalog: кэш и запросы каталога раздель
 	assert.deepEqual(calls, ['official', 'rav62', 'official']);
 });
 
+test('bookworm-catalog: свежий кэш не блокирует принудительное обновление', async function () {
+	const { plugin } = makeCatalog();
+	let calls = 0;
+	const cached = { sourceId: 'rav62', fetchedAt: Date.now(), plugins: [{ name: 'old', version: '1.0.0' }], tree: [] };
+	plugin._readConfig = function () { return { source: 'rav62' }; };
+	plugin._readCache = function () { return cached; };
+	plugin._writeCache = function () {};
+	plugin._fetchCatalog = async function (id) {
+		calls++;
+		return { sourceId: id, fetchedAt: Date.now(), plugins: [{ name: 'new', version: '2.0.0' }], tree: [] };
+	};
+	const first = await plugin._ensureCatalog(false);
+	assert.equal(first.plugins[0].version, '1.0.0');
+	assert.deepEqual(Object.keys(plugin._catalogPromises), []);
+	const second = await plugin._ensureCatalog(true);
+	assert.equal(calls, 1);
+	assert.equal(second.plugins[0].version, '2.0.0');
+	assert.deepEqual(Object.keys(plugin._catalogPromises), []);
+});
+
 test('bookworm-catalog: встроенное обновление показывает статус и запускает обновление с перезапуском', async function () {
 	const { plugin, toasts } = makeCatalog();
 	let config = { source: 'rav62' };
