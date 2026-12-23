@@ -30,11 +30,11 @@ const ENERGY_LEVEL = { calm: 1, neutral: 2, energy: 3 };
 // Одинаковые для всех языков и состояний позиции должны совпадать с
 // RATING_BOX / GAUGE_BOX в .scratch/zvuk-icon-concepts/production_postcards.py.
 const RATING_BOX = { x: 790, y: 64 };
-const GAUGE_BOX = { x: 88, y: 606 };
+const GAUGE_BOX = { x: 88, y: 572 };
 
 const FONT_SIZE = 72;
 const FIELD_W = 880;        // ширина текстового поля
-const LINE_STEP = 86;       // v0.1.47: межстрочный интервал 72 → 86 px
+const LINE_STEP = 104;      // v0.1.48: межстрочный интервал 86 → 104 px
 const GENRES_CENTER_Y = 822; // общий центр сетки подписей в 1, 2 или 3 строки
 const TEXT_COLOR = 'white';
 const TEXT_SHADOW = { color: 'black@0.45', x: 0, y: 2 };
@@ -176,10 +176,12 @@ function compositionFor(layers, label, env, withText) {
   const textFiles = [];
   if (withText && fs.existsSync(env.fontPath)) {
     const lines = label.split('\n');
-    // Строки центрируются вокруг общего центра блока. Раньше шаг был равен
-    // кеглю (72px): при уменьшении карточки прописные буквы почти слипались.
-    // Шаг 86px даёт заметный просвет, а три строки по-прежнему помещаются
-    // между шкалами и нижним краем. Каждая строка — отдельный drawtext.
+    // Строки центрируются вокруг общего центра блока. Шаг 72px сливал
+    // прописные буквы на уменьшенной карточке, 86px давал лишь небольшой
+    // просвет. Шаг 104px оставляет между строками около 35px в исходнике
+    // (примерно 10px на карточке шириной 300px). Шкалы подняты до y=572,
+    // чтобы три строки помещались между ними и нижним краем. Каждая строка —
+    // отдельный drawtext.
     const firstLineY = GENRES_CENTER_Y - (lines.length - 1) * LINE_STEP / 2;
     for (let li = 0; li < lines.length; li++) {
       const tf = path.join(env.iconsDir, '.wave_label_' + env.idx + '_' + li + '.txt');
@@ -207,7 +209,7 @@ async function buildOne(idx, st, WAVE_GENRES, env) {
   const hashFile = path.join(env.iconsDir, 'wave_' + idx + '.json');
   const label = labelFor(st, WAVE_GENRES) || 'МИКС';
   const params = JSON.stringify({
-    v: 6, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label
+    v: 7, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label
   });
   try {
     if (fs.existsSync(out) && fs.existsSync(hashFile) && fs.readFileSync(hashFile, 'utf8') === params) return;
