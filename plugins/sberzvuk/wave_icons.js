@@ -1,10 +1,12 @@
 'use strict';
-// v0.0.95: генератор иконок потоков «Мой поток».
-// База — по langvocal (глобус/флаги/флаг РФ/винил), полоски — по mood (левая
-// колонка, зелёные) и energy (правая, оранжевые), подпись жанров — по правилам владельца:
-// все выбранные жанры помещаются в три строки — перечисление;
-// не помещается хотя бы одна буква — МИКС. Строки центрируются по горизонтали.
-// Логотип станции не трогается: перекрашиваются только полоски.
+// Генератор иконок потоков «Мой поток» в стиле «Свободный кадр · мягкий фокус».
+// Языковая печать лежит в основе (четыре готовых кадра), популярность
+// добавляет стеклянную капсулу со звёздами, настроение и энергия — две
+// шкалы, а подпись жанров рисуется шрифтом Zvuk Headline Demo Bold.
+//
+// Правила подписи прежние: все выбранные жанры помещаются в три строки —
+// перечисление; не помещается хотя бы одна буква — МИКС. Строки центрируются
+// по горизонтали. Логотип станции не используется и не перекрашивается.
 
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +15,7 @@ const cp = require('child_process');
 const FFMPEG = '/usr/bin/ffmpeg';
 const ASSETS_DIR = path.join(__dirname, 'assets');
 const ICONS_DIR = path.join(__dirname, 'icons');
-const FONT_PATH = path.join(__dirname, 'fonts', 'DejaVuSans-Bold.ttf');
+const FONT_PATH = path.join(__dirname, 'fonts', 'ZvukHeadlineDemo-Bold.ttf');
 
 const BASES = {
   all: 'wave_all.png',
@@ -22,30 +24,29 @@ const BASES = {
   instrumental: 'wave_instrumental.png'
 };
 
-// Прямоугольники полосок [x0, y0, x1, y1] — замер по подложкам 1001x1001.
-// Левая колонка: малая, средняя, большая. Правая — зеркально.
-// Прямоугольники сняты с подложек 1001x1001 программным замером (v0.0.95):
-// серое ядро #D9DADA, запас 1px на мягкий край. Левая колонка: малая, средняя,
-// большая. Правая — зеркально: рост полосок от внешнего края к центру.
-const BARS_L = [[53,380,91,483],[110,323,149,532],[169,260,208,591]];
-const BARS_R = [[915,380,954,483],[858,323,896,532],[798,260,837,592]];
-
 const MOOD_LEVEL = { sad: 1, neutral: 2, fun: 3 };
 const ENERGY_LEVEL = { calm: 1, neutral: 2, energy: 3 };
+// Готовые непрозрачные слои 1001x1001 нарезаны из утверждённого макета.
+// Одинаковые для всех языков и состояний позиции должны совпадать с
+// RATING_BOX / GAUGE_BOX в .scratch/zvuk-icon-concepts/production_postcards.py.
+const RATING_BOX = { x: 790, y: 64 };
+const GAUGE_BOX = { x: 88, y: 622 };
 
-const FONT_SIZE = 64;
-const FIELD_W = 880;   // ширина текстового поля
-const TEXT_Y = 700;    // верх первой строки подписи
-const LINE_SPACING = 14;
-const TEXT_COLOR = '0x5B5B5B';
+const FONT_SIZE = 72;
+const FIELD_W = 880;        // ширина текстового поля
+const GENRES_TOP = 740;     // верх контейнера подписей (1001 - 45 - 216)
+const GENRES_H = 216;
+const TEXT_COLOR = 'white';
+const TEXT_SHADOW = { color: 'black@0.45', x: 0, y: 2 };
 const MAX_LABEL_LINES = 3;
 
-// Ширины букв DejaVu Sans Bold 64px — перенос считается без рендера
-const GLYPH_W = {"А":49.5,"Б":48.8,"В":48.8,"Г":40.8,"Д":57.0,"Е":43.7,"Ё":43.7,"Ж":78.3,"З":45.5,"И":53.6,"Й":53.6,"К":52.3,"Л":53.2,"М":63.7,"Н":53.6,"О":54.4,"П":53.6,"Р":46.9,"С":47.0,"Т":43.7,"У":49.3,"Ф":63.5,"Х":49.3,"Ц":59.4,"Ч":51.7,"Ш":79.1,"Щ":84.8,"Ъ":60.1,"Ы":66.3,"Ь":48.8,"Э":47.0,"Ю":75.1,"Я":49.3,"0":44.5,"1":44.5,"2":44.5,"3":44.5,"4":44.5,"5":44.5,"6":44.5,"7":44.5,"8":44.5,"9":44.5," ":22.3,"·":24.3,",":24.3,"/":23.4};
+// Ширины букв Zvuk Headline Demo Bold 72px (единицы шрифта при 72px).
+// Перенос считается без рендера и без системных шрифтов.
+const GLYPH_W = {"А":42,"Б":41,"В":41,"Г":35,"Д":46,"Е":38,"Ё":38,"Ж":58,"З":37,"И":47,"Й":47,"К":43,"Л":44,"М":56,"Н":47,"О":47,"П":46,"Р":40,"С":39,"Т":37,"У":41,"Ф":55,"Х":42,"Ц":47,"Ч":42,"Ш":61,"Щ":63,"Ъ":45,"Ы":55,"Ь":40,"Э":40,"Ю":64,"Я":42,"0":37,"1":37,"2":37,"3":37,"4":37,"5":37,"6":37,"7":37,"8":37,"9":37," ":15,"·":15,",":23,"/":24,".":21,"-":29,"?":34};
 
 function textWidth(s) {
   let w = 0;
-  for (const ch of s) { w += (GLYPH_W[ch] !== undefined ? GLYPH_W[ch] : GLYPH_W['?'] || 42); }
+  for (const ch of s) { w += (GLYPH_W[ch] !== undefined ? GLYPH_W[ch] : GLYPH_W['?']); }
   return w;
 }
 
@@ -72,35 +73,53 @@ function labelFor(st, WAVE_GENRES) {
   return lines.join('\n');
 }
 
-// Перекраска одного прямоугольника: альфа по «серости» пикселя,
-// ядро полоски (#D9DADA) уходит в цвет колонки C, края — плавно
-// v0.0.99: левая колонка (Настроение) — зелёный RGB(81,178,135), правая
-// колонка (Энергия) — оранжевый. Цвета заданы владельцем.
-const MOOD_GREEN = { r: 81, g: 178, b: 135 };
-const ENERGY_ORANGE = { r: 255, g: 107, b: 0 };
-
-function geqFor(r, C) {
-  const x0 = r[0], y0 = r[1], x1 = r[2], y1 = r[3];
-  const A = 'clip((255-min(min(r(X,Y),g(X,Y)),b(X,Y)))/38,0,1)';
-  function ch(target, ref) {
-    return "if(between(X," + x0 + "," + x1 + ")*between(Y," + y0 + "," + y1 + ")," + target + "*" + A + "+" + ref + "*(1-" + A + ")," + ref + ")";
-  }
-  return "geq=r='" + ch(C.r, 'r(X,Y)') + "':g='" + ch(C.g, 'g(X,Y)') + "':b='" + ch(C.b, 'b(X,Y)') + "'";
+function languageFor(st) {
+  return st && BASES[st.langvocal] ? st.langvocal : 'all';
 }
 
-function barFilter(st) {
-  const ml = MOOD_LEVEL[st.mood] !== undefined ? MOOD_LEVEL[st.mood] : 2;
-  const el = ENERGY_LEVEL[st.energy] !== undefined ? ENERGY_LEVEL[st.energy] : 2;
-  const parts = ['format=rgb24'];
-  for (let i = 0; i < ml; i++) parts.push(geqFor(BARS_L[i], MOOD_GREEN));
-  for (let j = 0; j < el; j++) parts.push(geqFor(BARS_R[j], ENERGY_ORANGE));
-  return parts.join(',');
+function levelFor(map, value) {
+  return map[value] !== undefined ? map[value] : 2;
+}
+
+// Настройка wave_popular: 'null' — две звезды (по умолчанию), '0' — очень
+// популярные (три), '1' — менее популярные (одна).
+function starsFor(st) {
+  const v = st && st.popular !== null && st.popular !== undefined ? String(st.popular) : '';
+  if (v === '0') return 3;
+  if (v === '1') return 1;
+  return 2;
+}
+
+function layersFor(st) {
+  const lang = languageFor(st);
+  const ml = levelFor(MOOD_LEVEL, st && st.mood);
+  const el = levelFor(ENERGY_LEVEL, st && st.energy);
+  const stars = starsFor(st);
+  return {
+    lang: lang,
+    moodLevel: ml,
+    energyLevel: el,
+    stars: stars,
+    base: BASES[lang],
+    rating: 'wave_rating_' + lang + '_' + stars + '.png',
+    gauge: 'wave_gauge_' + lang + '_' + ml + '_' + el + '.png'
+  };
+}
+
+function filterPath(p) {
+  // В filtergraph обратные слэши и двоеточия — служебные символы.
+  return String(p).replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+function quoteFilter(s) {
+  return "'" + filterPath(s) + "'";
 }
 
 // v0.1.42: запуск ffmpeg только асинхронно. Раньше spawnSync блокировал
-// event loop на всё время перекодирования (несколько секунд на поток), и
-// таймеры тостов в Radio for Me / ZVUK не могли продлить сообщение.
-function ffmpegRun(src, vf, out) {
+// event loop на всё время перекодирования, и таймеры тостов в Radio for Me /
+// ZVUK не могли продлить сообщение. Слои подаются отдельными входами — это
+// одна сборка и один таймаут, как и прежде.
+function ffmpegRun(spec) {
   return new Promise(function (resolve) {
     let done = false;
     function finish(ok) {
@@ -110,9 +129,10 @@ function ffmpegRun(src, vf, out) {
     }
     let child;
     try {
-      child = cp.spawn(FFMPEG, ['-y', '-loglevel', 'error', '-i', src, '-vf', vf, out], {
-        stdio: ['ignore', 'ignore', 'ignore']
-      });
+      const args = ['-y', '-loglevel', 'error'];
+      spec.inputs.forEach(function (file) { args.push('-i', file); });
+      args.push('-filter_complex', spec.graph, '-map', '[out]', '-frames:v', '1', spec.out);
+      child = cp.spawn(FFMPEG, args, { stdio: ['ignore', 'ignore', 'ignore'] });
     } catch (e) {
       finish(false);
       return;
@@ -133,42 +153,85 @@ function ffmpegRun(src, vf, out) {
   });
 }
 
+// Спецификация сборки: подложка → звёзды → шкалы → строки жанров.
+// Отсутствующий слой пропускается (проще диагностировать неполную установку).
+function compositionFor(layers, label, env, withText) {
+  const inputs = [path.join(env.assetsDir, layers.base)];
+  const chain = [];
+  let current = '0:v';
+
+  function overlay(name, box) {
+    const file = path.join(env.assetsDir, name);
+    if (!fs.existsSync(file)) return false;
+    const n = inputs.length;
+    inputs.push(file);
+    chain.push('[' + current + '][' + n + ':v]overlay=x=' + box.x + ':y=' + box.y + ':format=auto[ov' + n + ']');
+    current = 'ov' + n;
+    return true;
+  }
+
+  overlay(layers.rating, RATING_BOX);
+  overlay(layers.gauge, GAUGE_BOX);
+
+  const textFiles = [];
+  if (withText && fs.existsSync(env.fontPath)) {
+    const lines = label.split('\n');
+    // Как и в макете: строки по 72px собраны в блок высотой 216px и
+    // центрированы по вертикали. Для одной строки верх = 812, для двух — 776,
+    // для трёх — 740. Первая строка каждой пары рисуется своим drawtext:
+    // общий drawtext выровнял бы блок иначе.
+    // FreeType начинает контур глифа на 10 px ниже CSS-строки макета
+    // (проверено на реальном рендере: верхние пиксели 750/786/822 для 3/2/1 строк).
+    const blockTop = GENRES_TOP + (GENRES_H - lines.length * FONT_SIZE) / 2;
+    for (let li = 0; li < lines.length; li++) {
+      const tf = path.join(env.iconsDir, '.wave_label_' + env.idx + '_' + li + '.txt');
+      fs.writeFileSync(tf, lines[li]);
+      textFiles.push(tf);
+      chain.push('[' + current + ']drawtext=fontfile=' + quoteFilter(env.fontPath) +
+        ':textfile=' + quoteFilter(tf) +
+        ':fontsize=' + FONT_SIZE + ':fontcolor=' + TEXT_COLOR +
+        ':shadowcolor=' + TEXT_SHADOW.color + ':shadowx=' + TEXT_SHADOW.x + ':shadowy=' + TEXT_SHADOW.y +
+        ':x=(w-text_w)/2:y=' + (blockTop + li * FONT_SIZE + 10) + '[dt' + li + ']');
+      current = 'dt' + li;
+    }
+  }
+
+  if (!chain.length) chain.push('[0:v]null[out]');
+  else chain.push('[' + current + ']null[out]');
+  return { spec: { inputs: inputs, graph: chain.join(';'), out: path.join(env.iconsDir, 'wave_' + env.idx + '.png') }, textFiles: textFiles };
+}
+
 async function buildOne(idx, st, WAVE_GENRES, env) {
-  const base = BASES[st && st.langvocal] || BASES.all;
-  const src = path.join(env.assetsDir, base);
+  const layers = layersFor(st);
+  const src = path.join(env.assetsDir, layers.base);
   if (!fs.existsSync(src)) return;
   const out = path.join(env.iconsDir, 'wave_' + idx + '.png');
   const hashFile = path.join(env.iconsDir, 'wave_' + idx + '.json');
   const label = labelFor(st, WAVE_GENRES) || 'МИКС';
-  const params = JSON.stringify({ v: 4, l: st && st.langvocal, m: st && st.mood, e: st && st.energy, t: label });
+  const params = JSON.stringify({
+    v: 5, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label
+  });
   try {
     if (fs.existsSync(out) && fs.existsSync(hashFile) && fs.readFileSync(hashFile, 'utf8') === params) return;
   } catch (e) { /* best-effort */ }
 
   const hasFont = fs.existsSync(env.fontPath);
-  // v0.0.95: каждая строка — свой drawtext со своим центрированием
-  // (общий drawtext центрирует блок, и вторая строка уводит первую влево)
-  const tfs = [];
-  let vf = barFilter(st);
-  if (hasFont) {
-    label.split('\n').forEach(function (ln, li) {
-      const tf = path.join(env.iconsDir, '.wave_label_' + idx + '_' + li + '.txt');
-      fs.writeFileSync(tf, ln);
-      tfs.push(tf);
-      vf += ",drawtext=fontfile='" + env.fontPath + "':textfile='" + tf + "':fontsize=" + FONT_SIZE +
-        ":fontcolor=" + TEXT_COLOR + ":x=(w-text_w)/2:y=" + (TEXT_Y + li * (FONT_SIZE + LINE_SPACING));
-    });
-  }
+  const renderEnv = Object.assign({}, env, { idx: idx });
+  let textFiles = [];
   try {
     let fullOk = false;
     if (hasFont) {
-      fullOk = await env.run(src, vf, out);
+      const full = compositionFor(layers, label, renderEnv, true);
+      textFiles = full.textFiles;
+      fullOk = await env.run(full.spec);
     }
     if (!fullOk) {
-      // drawtext может отсутствовать в сборке ffmpeg — собираем без подписи
-      const barsOk = await env.run(src, barFilter(st), out);
-      if (!barsOk) {
-        // совсем без полосок — логотип цел
+      // drawtext может отсутствовать в сборке ffmpeg — собираем карточку
+      // с настоящими шкалами и звёздами, но без подписи.
+      const plain = compositionFor(layers, label, renderEnv, false);
+      const plainOk = await env.run(plain.spec);
+      if (!plainOk) {
+        // совсем без рендера — остаётся целая базовая карточка
         fs.copyFileSync(src, out);
       }
     }
@@ -181,7 +244,7 @@ async function buildOne(idx, st, WAVE_GENRES, env) {
       try { if (fs.existsSync(hashFile)) { fs.unlinkSync(hashFile); } } catch (e) { /* best-effort */ }
     }
   } finally {
-    tfs.forEach(function (tf) { try { if (fs.existsSync(tf)) fs.unlinkSync(tf); } catch (e) { /* best-effort */ } });
+    textFiles.forEach(function (tf) { try { if (fs.existsSync(tf)) fs.unlinkSync(tf); } catch (e) { /* best-effort */ } });
   }
 }
 
@@ -226,4 +289,10 @@ function buildAll(data, WAVE_GENRES, options) {
   return task;
 }
 
-module.exports = { buildAll: buildAll, labelFor: labelFor };
+module.exports = {
+  buildAll: buildAll,
+  labelFor: labelFor,
+  starsFor: starsFor,
+  layersFor: layersFor,
+  compositionFor: compositionFor
+};

@@ -15,7 +15,17 @@ function setup(t) {
 	const assetsDir = path.join(dir, 'assets');
 	const iconsDir = path.join(dir, 'icons');
 	fs.mkdirSync(assetsDir);
-	fs.writeFileSync(path.join(assetsDir, 'wave_all.png'), 'base');
+	for (const lang of ['all', 'russian', 'foreign', 'instrumental']) {
+		fs.writeFileSync(path.join(assetsDir, 'wave_' + lang + '.png'), 'base');
+		for (const stars of [1, 2, 3]) {
+			fs.writeFileSync(path.join(assetsDir, 'wave_rating_' + lang + '_' + stars + '.png'), 'rating');
+		}
+		for (const m of [1, 2, 3]) {
+			for (const e of [1, 2, 3]) {
+				fs.writeFileSync(path.join(assetsDir, 'wave_gauge_' + lang + '_' + m + '_' + e + '.png'), 'gauge');
+			}
+		}
+	}
 	const fontPath = path.join(dir, 'font.ttf');
 	fs.writeFileSync(fontPath, 'test-font');
 	t.after(function () { fs.rmSync(dir, {recursive: true, force: true}); });
@@ -31,11 +41,11 @@ function stream(name, mood) {
 
 function runner(delayMs, onRun) {
 	const calls = [];
-	async function run(src, vf, out) {
-		calls.push({src: src, vf: vf, out: out});
-		if (onRun) await onRun(src, vf, out);
+	async function run(spec) {
+		calls.push(spec);
+		if (onRun) await onRun(spec);
 		if (delayMs) await new Promise(function (resolve) { setTimeout(resolve, delayMs); });
-		fs.writeFileSync(out, 'icon');
+		fs.writeFileSync(spec.out, 'icon');
 		return true;
 	}
 	return {calls: calls, run: run};
@@ -109,7 +119,8 @@ test('очередь не запускает два ffmpeg одновремен�
 	let active = 0;
 	let maxActive = 0;
 	let calls = 0;
-	async function serialRun(src, vf, out) {
+	async function serialRun(spec) {
+		const out = spec.out;
 		active++;
 		maxActive = Math.max(maxActive, active);
 		calls++;
@@ -125,4 +136,97 @@ test('очередь не запускает два ffmpeg одновремен�
 	assert.equal(calls, 2);
 	assert.equal(maxActive, 1, 'ffmpeg должен запускаться только по одному');
 	assert.equal(JSON.parse(fs.readFileSync(path.join(env.iconsDir, 'wave_0.json'), 'utf8')).m, 'fun');
+});
+
+test('иконка собирается из утверждённых слоёв: язык, звёзды, две шкалы и подпись Zvuk Headline', async function (t) {
+	const env = setup(t);
+	const fake = runner(0);
+	const options = {
+		assetsDir: env.assetsDir, iconsDir: env.iconsDir,
+		fontPath: env.fontPath, ffmpegRun: fake.run
+	};
+	const st = stream('Первый', 'fun');
+	st.energy = 'energy';
+	st.genres = {classical: true, instrumental: true};
+	const twoGenres = [
+		{name: 'classical', label: 'Классическая'},
+		{name: 'instrumental', label: 'Инструментальная'}
+	];
+	await WaveIcons.buildAll({streams: [st]}, twoGenres, options);
+
+	assert.equal(fake.calls.length, 1);
+	const spec = fake.calls[0];
+	assert.deepEqual(spec.inputs.map(function (p) { return path.basename(p); }),
+		['wave_all.png', 'wave_rating_all_3.png', 'wave_gauge_all_3_3.png']);
+	assert.match(spec.graph, /overlay=x=790:y=64/);
+	assert.match(spec.graph, /overlay=x=88:y=622/);
+	const draws = spec.graph.match(/drawtext=/g) || [];
+	assert.equal(draws.length, 2, 'длинные жанры перенесены на две строки, у каждой свой drawtext');
+	assert.match(spec.graph, /fontsize=72/);
+	assert.match(spec.graph, /:x=\(w-text_w\)\/2:y=786/);
+	assert.match(spec.graph, /:x=\(w-text_w\)\/2:y=858/);
+	assert.ok(!fs.readdirSync(env.iconsDir).some(function (f) { return f.startsWith('.wave_label_'); }),
+		'временные текстовые файлы убраны после сборки');
+
+	const cached = JSON.parse(fs.readFileSync(path.join(env.iconsDir, 'wave_0.json'), 'utf8'));
+	assert.equal(cached.v, 5);
+	assert.equal(cached.p, 3);
+});
+
+test('популярность выбирает одну, две или три звезды и сбрасывает кэш', async function (t) {
+	const env = setup(t);
+	const fake = runner(0);
+	const options = {
+		assetsDir: env.assetsDir, iconsDir: env.iconsDir,
+		fontPath: env.fontPath, ffmpegRun: fake.run
+	};
+	assert.equal(WaveIcons.starsFor({popular: '0'}), 3);
+	assert.equal(WaveIcons.starsFor({popular: '1'}), 1);
+	assert.equal(WaveIcons.starsFor({popular: 'null'}), 2);
+	assert.equal(WaveIcons.starsFor({popular: null}), 2);
+	assert.equal(WaveIcons.starsFor({}), 2);
+
+	const data = {streams: [stream('Первый')]};
+	await WaveIcons.buildAll(data, GENRES, options);
+	assert.ok(fake.calls[0].inputs.some(function (p) { return p.endsWith('wave_rating_all_3.png'); }));
+	data.streams[0].popular = '1';
+	await WaveIcons.buildAll(data, GENRES, options);
+	assert.equal(fake.calls.length, 2);
+	assert.ok(fake.calls[1].inputs.some(function (p) { return p.endsWith('wave_rating_all_1.png'); }));
+});
+
+test('подпись Zvuk Headline: узкий шрифт умещает больше, а четвёртая строка даёт МИКС', function () {
+	const genres = [
+		{name: 'classical', label: 'Классическая'},
+		{name: 'electronic', label: 'Электронная'},
+		{name: 'instrumental', label: 'Инструментальная'},
+		{name: 'soundtrack', label: 'Саундтреки'},
+		{name: 'pop', label: 'Поп'},
+		{name: 'rock', label: 'Рок'}
+	];
+	const st = {genres: {pop: true, rock: true}};
+	assert.equal(WaveIcons.labelFor(st, genres), 'ПОП · РОК');
+	st.genres = {classical: true, electronic: true, hip_hop: true};
+	assert.equal(WaveIcons.labelFor(st, genres.concat([{name: 'hip_hop', label: 'Хип-хоп'}])),
+		'КЛАССИЧЕСКАЯ\nЭЛЕКТРОННАЯ · ХИП-ХОП');
+	st.genres = {classical: true, electronic: true, instrumental: true, soundtrack: true};
+	assert.equal(WaveIcons.labelFor(st, genres), null);
+});
+
+test('без шрифта собирается карточка с настоящими слоями, но без подписи', async function (t) {
+	const env = setup(t);
+	const fake = runner(0);
+	const options = {
+		assetsDir: env.assetsDir, iconsDir: env.iconsDir,
+		fontPath: path.join(env.dir, 'missing.ttf'), ffmpegRun: fake.run
+	};
+	await WaveIcons.buildAll({streams: [stream('Первый')]}, GENRES, options);
+
+	assert.equal(fake.calls.length, 1);
+	assert.equal(path.basename(fake.calls[0].out), 'wave_0.png');
+	assert.match(fake.calls[0].graph, /overlay=x=790:y=64/);
+	assert.match(fake.calls[0].graph, /overlay=x=88:y=622/);
+	assert.doesNotMatch(fake.calls[0].graph, /drawtext/);
+	assert.ok(fs.existsSync(path.join(env.iconsDir, 'wave_0.png')));
+	assert.ok(!fs.existsSync(path.join(env.iconsDir, 'wave_0.json')), 'неполный рендер не кэшируется');
 });
