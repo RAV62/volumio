@@ -9,10 +9,10 @@ const { loadCatalog } = require('./helpers/load-catalog');
 
 const Catalog = loadCatalog();
 
-function makeCatalog() {
+function makeCatalog(Ctor) {
 	const toasts = [];
 	const errors = [];
-	const plugin = new Catalog({
+	const plugin = new (Ctor || Catalog)({
 		coreCommand: {
 			pushToastMessage: function (type, title, message) {
 				toasts.push({ type: type, title: title, message: message });
@@ -101,6 +101,27 @@ test('bookworm-catalog: источник RAV62 читает папку plugins �
 	assert.equal(catalog.plugins[0].repoDir, 'plugins/one');
 });
 
+test('bookworm-catalog: отсутствие или пустой список architectures означает все архитектуры', async function () {
+	const { plugin } = makeCatalog();
+	plugin._currentArch = function () { return 'armhf'; };
+	plugin._fetch = fakeTreeAndPackages({
+		missing: {
+			name: 'missing', version: '1.0.0',
+			volumio_info: { prettyName: 'Без поля', plugin_type: 'music_service', os: ['bookworm'] }
+		},
+		empty: {
+			name: 'empty', version: '1.0.0',
+			volumio_info: { prettyName: 'Пустой список', plugin_type: 'music_service', os: ['bookworm'], architectures: [] }
+		},
+		foreign: {
+			name: 'foreign', version: '1.0.0',
+			volumio_info: { prettyName: 'Чужая архитектура', plugin_type: 'music_service', os: ['bookworm'], architectures: ['amd64'] }
+		}
+	});
+	const catalog = await plugin._fetchCatalog();
+	assert.deepEqual(catalog.plugins.map(function (p) { return p.name; }).sort(), ['empty', 'missing']);
+});
+
 test('bookworm-catalog: UI содержит источник, переключатели установки и обновления без switch для актуальных', function () {
 	const { plugin } = makeCatalog();
 	plugin._installedVersions = function () {
@@ -185,10 +206,11 @@ test('bookworm-catalog: installSelected последовательно став�
 	plugin._installedVersions = function () { return { 'system_hardware/alpha': '1.0.0', 'music_service/beta': '1.0.0' }; };
 	plugin._ensureCatalog = async function () { return catalog; };
 	plugin._pushUIConfig = function () {};
+	plugin._progressHeartbeatMs = 15;
 	const calls = [];
 	plugin._installPlugin = async function (dir, sourceId) {
 		calls.push({ dir: dir, sourceId: sourceId });
-		await new Promise(function (resolve) { setImmediate(resolve); });
+		await new Promise(function (resolve) { setTimeout(resolve, 70); });
 		const p = catalog.plugins.filter(function (x) { return x.dir === dir; })[0];
 		return { prettyName: p.prettyName, plugin: p, action: dir === 'beta' ? 'update' : 'install' };
 	};
@@ -206,9 +228,78 @@ test('bookworm-catalog: installSelected последовательно став�
 	assert.equal(plugin._installing, false);
 	assert.deepEqual(calls, [{ dir: 'beta', sourceId: 'official' }, { dir: 'gamma', sourceId: 'official' }]);
 	assert.equal(restartCalls, 1);
-	assert.equal(toasts.some(function (t) { return t.type === 'success' && t.message.indexOf('Обновлён: Beta 2.0.0') !== -1; }), true);
-	assert.equal(toasts.some(function (t) { return t.type === 'success' && t.message.indexOf('Установлен: Gamma 1.0.0') !== -1; }), true);
-	assert.equal(toasts.some(function (t) { return t.message.indexOf('перезапустится через 5 с') !== -1; }), true);
+	const progress = toasts.filter(function (t) {
+		return t.type === 'info' && t.message.indexOf('Устанавливаю или обновляю выбранные плагины') === 0;
+	});
+	assert.ok(progress.length >= 3, 'прогресс должен продлеваться, пока идут операции');
+	assert.equal(progress.length, toasts.length - 1, 'кроме прогресса должен быть только один итоговый тост');
+	const finalToast = toasts[toasts.length - 1];
+	assert.equal(finalToast.type, 'success');
+	assert.equal(finalToast.message.indexOf('Готово: 2') === 0, true);
+	assert.equal(finalToast.message.indexOf('перезапустится через 5 с') !== -1, true);
+	assert.equal(toasts.some(function (t) { return t.message.indexOf('Обновлён:') !== -1 || t.message.indexOf('Установлен:') !== -1; }), false);
+	const countAtFinish = toasts.length;
+	await new Promise(function (resolve) { setTimeout(resolve, 60); });
+	assert.equal(toasts.length, countAtFinish, 'сердцебиение должно останавливаться после операции');
+});
+
+test('bookworm-catalog: ошибка одного плагина не создаёт отдельный тост, очередь продолжается', async function () {
+	const { plugin, toasts } = makeCatalog();
+	const alpha = { dir: 'alpha', repoDir: 'alpha', name: 'alpha', prettyName: 'Alpha', version: '1.0.0', category: 'music_service' };
+	const beta = { dir: 'beta', repoDir: 'beta', name: 'beta', prettyName: 'Beta', version: '1.0.0', category: 'music_service' };
+	const catalog = { sourceId: 'rav62', arch: 'armhf', plugins: [alpha, beta] };
+	plugin._ensureCatalog = async function () { return catalog; };
+	plugin._installedVersions = function () { return {}; };
+	plugin._pushUIConfig = function () {};
+	plugin._progressHeartbeatMs = 15;
+	const calls = [];
+	plugin._installPlugin = async function (dir) {
+		calls.push(dir);
+		await new Promise(function (resolve) { setTimeout(resolve, 65); });
+		if (dir === 'alpha') throw new Error('сломанный архив');
+		return { prettyName: 'Beta', plugin: beta, action: 'install' };
+	};
+	let restarts = 0;
+	plugin._scheduleRestart = function () { restarts++; };
+	const data = {};
+	plugin._actionsForCatalog(catalog, {}).forEach(function (item) { data[item.id] = true; });
+	await plugin.installSelected(data);
+	await plugin._installQueue;
+	assert.deepEqual(calls, ['alpha', 'beta']);
+	assert.equal(restarts, 1);
+	const finals = toasts.filter(function (t) { return t.message.indexOf('Готово:') === 0; });
+	assert.equal(finals.length, 1);
+	assert.equal(finals[0].type, 'warning');
+	assert.ok(finals[0].message.indexOf('Не удалось: 1') !== -1);
+	assert.equal(toasts.some(function (t) { return t.type === 'error' || t.type === 'warning' && t !== finals[0]; }), false);
+	assert.equal(toasts.some(function (t) { return t.message.indexOf('сломанный архив') !== -1; }), false);
+});
+
+test('bookworm-catalog: фоновая проверка обновлений подключена к уведомлению и статусу', function () {
+	const updaterPath = require.resolve('../plugins/bookworm-catalog/plugin-update');
+	const updater = require(updaterPath);
+	const original = updater.createUpdater;
+	let options;
+	try {
+		updater.createUpdater = function (opts) {
+			options = opts;
+			return { startAutoCheck: function () {}, stopAutoCheck: function () {} };
+		};
+		const FreshCatalog = loadCatalog();
+		const { plugin, toasts } = makeCatalog(FreshCatalog);
+		assert.equal(typeof options.onUpdateAvailable, 'function');
+		let pushed = 0;
+		plugin._pushUIConfig = function () { pushed++; };
+		options.onUpdateAvailable({ localVersion: '0.2.1', remoteVersion: '0.2.2', updateAvailable: true });
+		assert.equal(plugin._updateInfo.remoteVersion, '0.2.2');
+		assert.equal(pushed, 1);
+		assert.equal(toasts.length, 1);
+		assert.equal(toasts[0].type, 'success');
+		assert.ok(toasts[0].message.indexOf('0.2.1 → 0.2.2') !== -1);
+	} finally {
+		updater.createUpdater = original;
+		loadCatalog();
+	}
 });
 
 test('bookworm-catalog: installSelected без выбранных плагинов ничего не запускает', async function () {

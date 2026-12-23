@@ -263,7 +263,7 @@ Zvuk.prototype.onStart = function () {
     uri: 'zvuk',
     plugin_type: 'music_service',
     plugin_name: 'zvuk',
-    albumart: '/albumart?sourceicon=music_service/zvuk/icons/zvuk.png'
+    albumart: self._iconUrl('zvuk.png')
   });
 
   defer.resolve({});
@@ -3297,7 +3297,7 @@ Zvuk.prototype._radioStatusItem = function (status) {
 Zvuk.prototype.getBrowseSources = function () {
   return [{
     name: 'Звук',
-    albumart: '/albumart?sourceicon=music_service/zvuk/icons/zvuk.png',
+    albumart: self._iconUrl('zvuk.png'),
     uri: 'zvuk',
     plugin_type: 'music_service',
     plugin_name: 'zvuk',
@@ -3324,14 +3324,14 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
                 service: 'zvuk',
                 type: 'item-no-action',
                 title: 'Избранное',
-                albumart: '/albumart?sourceicon=music_service/zvuk/icons/favorites.png',
+                albumart: self._iconUrl('favorites.png'),
                 uri: 'zvuk/favorites'
               },
               {
                 service: 'zvuk',
                 type: 'item-no-action',
                 title: 'Плейлисты',
-                albumart: '/albumart?sourceicon=music_service/zvuk/icons/playlists.png',
+                albumart: self._iconUrl('playlists.png'),
                 uri: 'zvuk/playlists'
               },
               {
@@ -3345,7 +3345,7 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
                 service: 'zvuk',
                 type: 'item-no-action',
                 title: 'Исполнители',
-                albumart: '/albumart?sourceicon=music_service/zvuk/icons/artists.png',
+                albumart: self._iconUrl('artists.png'),
                 uri: 'zvuk/artists'
               },
               {
@@ -3353,35 +3353,35 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
                 type: 'item-no-action',
                 title: 'Альбомы',
                 // v0.0.83: иконка albums.png из комплекта, как у радио
-                albumart: '/albumart?sourceicon=music_service/zvuk/icons/albums.png',
+                albumart: self._iconUrl('albums.png'),
                 uri: 'zvuk/albums'
               },
               {
                 service: 'zvuk',
                 type: 'item-no-action',
                 title: 'Подкасты',
-                albumart: '/albumart?sourceicon=music_service/zvuk/icons/podcasts.png',
+                albumart: self._iconUrl('podcasts.png'),
                 uri: 'zvuk/podcasts'
               },
               {
                 service: 'zvuk',
                 type: 'item-no-action',
                 title: 'Книги',
-                albumart: '/albumart?sourceicon=music_service/zvuk/icons/books.png',
+                albumart: self._iconUrl('books.png'),
                 uri: 'zvuk/books'
               },
               {
                 service: 'zvuk',
                 type: 'item-no-action',
                 title: 'Радио',
-                albumart: '/albumart?sourceicon=music_service/zvuk/icons/radio_stations.png',
+                albumart: self._iconUrl('radio_stations.png'),
                 uri: 'zvuk/radio'
               },
               {
                 service: 'zvuk',
                 type: 'item-no-action',
                 title: 'Мои потоки',
-                albumart: '/albumart?sourceicon=music_service/zvuk/icons/my_streams.png',
+                albumart: self._iconUrl('my_streams.png'),
                 uri: 'zvuk/wave'
               }
             ]
@@ -3567,17 +3567,7 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
       // v0.1.5: версия в URL заставляет браузер/albumart перечитать иконку
       // после удаления потока и сдвига индексов. Без неё остаётся старая картинка.
       var _iconFile = path.join(__dirname, 'icons', 'wave_' + idx + '.png');
-      var _iconUrl;
-      if (fs.existsSync(_iconFile)) {
-        var _iconV = '';
-        try {
-          var _iconStat = fs.statSync(_iconFile);
-          _iconV = '&v=' + Math.floor(_iconStat.mtimeMs) + '-' + _iconStat.size;
-        } catch (e) { /* best-effort */ }
-        _iconUrl = '/albumart?sourceicon=music_service/zvuk/icons/wave_' + idx + '.png' + _iconV;
-      } else {
-        _iconUrl = '/albumart?sourceicon=music_service/zvuk/icons/my_streams.png';
-      }
+      var _iconUrl = self._iconUrl(fs.existsSync(_iconFile) ? 'wave_' + idx + '.png' : 'my_streams.png');
       return {
         service: 'zvuk',
         type: 'folder',
@@ -3956,8 +3946,8 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
   } else if (uri === 'zvuk/radio') {
     // v0.0.60: корень радио — две папки, каталог разделён через BroadcastType
     var radioItems = [
-      { service: 'zvuk', type: 'folder', title: 'FM-радио', albumart: '/albumart?sourceicon=music_service/zvuk/icons/radio_fm.png', uri: 'zvuk/radio/group/fm' },
-      { service: 'zvuk', type: 'folder', title: 'Цифровые станции', albumart: '/albumart?sourceicon=music_service/zvuk/icons/radio_digital.png', uri: 'zvuk/radio/group/digital' }
+      { service: 'zvuk', type: 'folder', title: 'FM-радио', albumart: self._iconUrl('radio_fm.png'), uri: 'zvuk/radio/group/fm' },
+      { service: 'zvuk', type: 'folder', title: 'Цифровые станции', albumart: self._iconUrl('radio_digital.png'), uri: 'zvuk/radio/group/digital' }
     ];
     var radioStatusItem = self._radioStatusItem(self.radio.loadStatus ? self.radio.loadStatus() : null);
     if (radioStatusItem) { radioItems.unshift(radioStatusItem); }

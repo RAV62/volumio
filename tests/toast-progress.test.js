@@ -75,8 +75,10 @@ test('stop before the flush cancels the pending heartbeat', async () => {
 	assert.equal(emitted.length, 1);
 });
 
-test('both plugins ship the same pulse implementation', () => {
+test('all plugins with progress toasts ship the same pulse implementation', () => {
 	const a = fs.readFileSync(path.join(__dirname, '../plugins/radio-for-me/toast-progress.js'), 'utf8');
 	const b = fs.readFileSync(path.join(__dirname, '../plugins/sberzvuk/toast-progress.js'), 'utf8');
+	const c = fs.readFileSync(path.join(__dirname, '../plugins/bookworm-catalog/toast-progress.js'), 'utf8');
 	assert.equal(a, b);
+	assert.equal(a, c);
 });

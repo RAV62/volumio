@@ -5,6 +5,7 @@ const path = require('path');
 const child = require('child_process');
 const libQ = require('/volumio/node_modules/kew');
 const PluginUpdater = require('./plugin-update');
+const ToastProgress = require('./toast-progress');
 
 const CATEGORY = 'system_controller';
 const NAME = 'bookworm-catalog';
@@ -19,6 +20,7 @@ const MAX_CACHE_AGE = 24 * 60 * 60 * 1000;
 const RESTART_DELAY = 5000;
 const USER_AGENT = 'volumio-bookworm-catalog';
 const PICK_PREFIX = 'catalog_pick_';
+const INSTALL_PROGRESS_MESSAGE = 'Устанавливаю или обновляю выбранные плагины… Это может занять несколько минут. Не выключайте питание.';
 
 // repoPath — папка внутри репозитория, в которой лежат папки плагинов.
 const SOURCES = {
@@ -52,6 +54,7 @@ const CATEGORY_LABELS = {
 module.exports = BookwormCatalog;
 
 function BookwormCatalog(context) {
+	var self = this;
 	this.context = context;
 	this.commandRouter = context.coreCommand;
 	this.logger = context.logger;
@@ -71,7 +74,10 @@ function BookwormCatalog(context) {
 		skipPrefixes: ['screenshots/'],
 		runInstall: false,
 		restart: true,
-		restartDelay: RESTART_DELAY
+		restartDelay: RESTART_DELAY,
+		onUpdateAvailable: function (info) {
+			self._onUpdateAvailable(info);
+		}
 	});
 }
 
@@ -188,6 +194,26 @@ BookwormCatalog.prototype.saveSource = function (data) {
 	return libQ.resolve({});
 };
 
+BookwormCatalog.prototype._onUpdateAvailable = function (info) {
+	var self = this;
+	if (!info || !info.updateAvailable) return;
+	self._updateInfo = info;
+	self.commandRouter.pushToastMessage('success', 'Каталог плагинов',
+		'Доступно обновление каталога: ' + info.localVersion + ' → ' + info.remoteVersion + '.');
+	self._pushUIConfig();
+};
+
+BookwormCatalog.prototype._startInstallProgress = function () {
+	var self = this;
+	return ToastProgress.startToastPulse({
+		emit: function (type, message) {
+			self.commandRouter.pushToastMessage(type, 'Каталог плагинов', message);
+		},
+		message: INSTALL_PROGRESS_MESSAGE,
+		heartbeatMs: self._progressHeartbeatMs
+	});
+};
+
 BookwormCatalog.prototype.installSelected = function (data) {
 	var self = this;
 
@@ -199,6 +225,7 @@ BookwormCatalog.prototype.installSelected = function (data) {
 	self._installing = true;
 	var sourceId = self._currentSourceId();
 	var work = (async function () {
+		var pulse = null;
 		try {
 			var catalog = await self._ensureCatalog(false, sourceId);
 			var actions = self._actionsForCatalog(catalog, self._installedVersions());
@@ -210,9 +237,11 @@ BookwormCatalog.prototype.installSelected = function (data) {
 				return;
 			}
 
-			var names = selected.map(function (item) { return item.plugin.prettyName; });
-			self.commandRouter.pushToastMessage('info', 'Каталог плагинов',
-				'Начинаю: ' + names.join(', ') + '. Это может занять несколько минут.');
+			// Один тост на всю очередь: WebUI показывает его 5 секунд, поэтому
+			// поддерживаем жизнь пульсом. Промежуточные тосты не нужны — они
+			// перекрывали бы прогресс и создавали очередь сообщений.
+			pulse = self._startInstallProgress();
+			pulse.start();
 
 			var done = [];
 			var failed = [];
@@ -221,17 +250,15 @@ BookwormCatalog.prototype.installSelected = function (data) {
 				try {
 					var result = await self._installPlugin(plugin.dir, sourceId);
 					done.push(result);
-					var word = result.action === 'update' ? 'Обновлён' : 'Установлен';
-					self.commandRouter.pushToastMessage('success', 'Каталог плагинов',
-						word + ': ' + result.prettyName + ' ' + result.plugin.version + '.');
+					self.logger.info('BOOKWORM-CATALOG: готово: ' + result.prettyName + ' ' + result.plugin.version);
 				} catch (e) {
 					failed.push(plugin.prettyName + ': ' + e.message);
 					self.logger.error('BOOKWORM-CATALOG: действие с ' + plugin.dir + ': ' + e.message);
-					self.commandRouter.pushToastMessage('error', 'Каталог плагинов',
-						'Ошибка: ' + plugin.prettyName + ' — ' + e.message);
 				}
 			}
 
+			pulse.stop();
+			pulse = null;
 			if (done.length) {
 				self._scheduleRestart(RESTART_DELAY);
 				var message = 'Готово: ' + done.length + ' — установлено или обновлено. Volumio перезапустится через ' +
@@ -243,9 +270,12 @@ BookwormCatalog.prototype.installSelected = function (data) {
 					'Ничего не установлено. Ошибок: ' + failed.length + '. Подробности в журнале.');
 			}
 		} catch (e) {
+			if (pulse) pulse.stop();
+			pulse = null;
 			self.logger.error('BOOKWORM-CATALOG: установка: ' + (e.message || e));
 			self.commandRouter.pushToastMessage('error', 'Каталог плагинов', 'Ошибка: ' + (e.message || e));
 		} finally {
+			if (pulse) pulse.stop();
 			self._installing = false;
 			self._pushUIConfig();
 		}
@@ -436,7 +466,8 @@ BookwormCatalog.prototype._fetchCatalog = async function (sourceId) {
 		var os = Array.isArray(info.os) ? info.os : [];
 		var archs = Array.isArray(info.architectures) ? info.architectures : [];
 		if (os.length && os.indexOf('bookworm') === -1) return;
-		if (archs.indexOf(arch) === -1) return;
+		// Пустой список (как у наших плагинов) означает «для всех архитектур».
+		if (archs.length && archs.indexOf(arch) === -1) return;
 		plugins.push({
 			dir: dir,
 			repoDir: repoDir,
