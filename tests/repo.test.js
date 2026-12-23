@@ -80,7 +80,8 @@ test('Копии plugin-update внутри плагинов синхрониз�
 		path.join(root, 'plugins/radio-for-me/plugin-update'),
 		path.join(root, 'plugins/sberzvuk/plugin-update'),
 		path.join(root, 'plugins/yandex_music/plugin-update'),
-		path.join(root, 'plugins/bluetooth-audio/plugin-update')
+		path.join(root, 'plugins/bluetooth-audio/plugin-update'),
+		path.join(root, 'plugins/bookworm-catalog/plugin-update')
 	];
 	['index.js', 'update_guard.js', 'README.md'].forEach(function (name) {
 		const src = fs.readFileSync(path.join(source, name));
@@ -91,4 +92,5 @@ test('Копии plugin-update внутри плагинов синхрониз�
 	assert.ok(fs.existsSync(path.join(root, 'plugins/radio-for-me/plugin-update/index.js')));
 	assert.ok(fs.existsSync(path.join(root, 'plugins/sberzvuk/plugin-update/index.js')));
 	assert.ok(fs.existsSync(path.join(root, 'plugins/yandex_music/plugin-update/index.js')));
+	assert.ok(fs.existsSync(path.join(root, 'plugins/bookworm-catalog/plugin-update/index.js')));
 });

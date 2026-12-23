@@ -18,7 +18,8 @@ const targets = [
 	path.join(root, 'plugins', 'sberzvuk', 'plugin-update'),
 	path.join(root, 'plugins', 'boot-tuner', 'plugin-update'),
 	path.join(root, 'plugins', 'bluetooth-audio', 'plugin-update'),
-	path.join(root, 'plugins', 'yandex_music', 'plugin-update')
+	path.join(root, 'plugins', 'yandex_music', 'plugin-update'),
+	path.join(root, 'plugins', 'bookworm-catalog', 'plugin-update')
 ];
 const files = ['index.js', 'update_guard.js', 'README.md'];
 const checkOnly = process.argv.indexOf('--check') !== -1;

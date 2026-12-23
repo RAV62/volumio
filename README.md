@@ -9,7 +9,7 @@ plugins/
 ├── yandex_music/    — Яндекс Музыка (улучшенный форк плагина Chaa)
 ├── boot-tuner/      — тюнер загрузки и сети
 ├── bluetooth-audio/ — приём и передача Bluetooth-аудио
-├── bookworm-catalog/ — каталог официальных плагинов Bookworm (прототип)
+├── bookworm-catalog/ — каталог плагинов Bookworm: официальные и RAV62, установка и обновление
 └── plugin-update/   — общий код обновления (GitHub raw + SHA + откат)
 scripts/
 └── sync-plugin-update.js
@@ -60,7 +60,7 @@ lossless, замер характеристик через `ffprobe`, скрыт
 самообновление. Подробности и ограничения — в
 [plugins/yandex_music/README.md](plugins/yandex_music/README.md).
 
-### Каталог плагинов Bookworm (прототип)
+### Каталог плагинов Bookworm
 
 ```bash
 cd /home/volumio
@@ -69,10 +69,15 @@ cd bookworm-catalog
 volumio plugin install
 ```
 
-После установки включите **«Каталог плагинов Bookworm»** в Installed Plugins,
-откройте его настройки и выберите плагин для установки. Каталог берёт список
-из официального `volumio/volumio-plugins-sources-bookworm`, поэтому работает
-без `plugins.volumio.workers.dev` и MyVolumio.
+После установки включите **«Каталог плагинов Bookworm»** в Installed Plugins и
+откройте его настройки. Можно выбрать источник — официальный
+`volumio/volumio-plugins-sources-bookworm` или наши плагины из `RAV62/volumio`,
+отметить несколько переключателей и установить или обновить их одной кнопкой.
+Установленные актуальные версии не имеют переключателя; для старых версий
+показывается «обновить: старая → новая». После успешных действий Volumio
+перезапускается через 5 секунд, новые плагины остаётся включить вручную. Каталог
+работает без `plugins.volumio.workers.dev` и MyVolumio и сам обновляется через
+`plugin-update`.
 
 ### Тюнер загрузки (boot-tuner)
 
@@ -192,10 +197,13 @@ request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-updat
 This is the RAV62 monorepo for Volumio plugins. Users install one plugin only,
 from the ZIP attached to GitHub Releases (`radio-for-me-latest`,
 `sberzvuk-latest` or `yandex_music-latest`), then run `volumio plugin install` from the extracted
-folder. The `bookworm-catalog` prototype lists official Bookworm plugins from
-`volumio/volumio-plugins-sources-bookworm` and installs the selected plugin
-without the blocked plugin-store API. Cloning the monorepo is only needed for
-development. Radio for Me, Zvuk, Yandex Music, Boot Tuner and Bluetooth Audio use the shared
+folder. The `bookworm-catalog` plugin lists official Bookworm plugins from
+`volumio/volumio-plugins-sources-bookworm` or RAV62 plugins from this repository,
+offers switches for installing/updating several selected plugins in sequence,
+and skips switches for installed up-to-date versions. It restarts Volumio after
+successful operations and works without the blocked plugin-store API. Cloning
+the monorepo is only needed for development. Radio for Me, Zvuk, Yandex Music, Boot Tuner, Bluetooth Audio and
+Bookworm Catalog use the shared
 `plugins/plugin-update` module, which fetches the GitHub tree and raw files,
 verifies SHA-1/syntax and rolls back on failure. Bluetooth Audio adds A2DP
 receive and transmit for Volumio 4; see its README for limitations. The old

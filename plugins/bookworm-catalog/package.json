@@ -1,7 +1,7 @@
 {
   "name": "bookworm-catalog",
-  "version": "0.1.0",
-  "description": "Каталог официальных плагинов Volumio Bookworm с установкой из GitHub",
+  "version": "0.2.0",
+  "description": "Каталог плагинов Volumio Bookworm: официальные и RAV62, установка и обновление пачкой",
   "main": "index.js",
   "category": "system_controller",
   "author": "RAV62",
@@ -21,7 +21,7 @@
     "os": [
       "bookworm"
     ],
-    "details": "Показывает плагины из официального репозитория volumio/volumio-plugins-sources-bookworm и устанавливает выбранный плагин."
+    "details": "Показывает плагины из официального репозитория Volumio или из наших плагинов, позволяет установить или обновить несколько выбранных плагинов и перезапустить Volumio."
   },
   "engines": {
     "node": ">=20",
