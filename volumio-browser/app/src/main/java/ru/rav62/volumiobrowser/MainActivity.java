@@ -396,6 +396,12 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         webView.addJavascriptInterface(new VoiceOverlayBridge(), "VolumioBrowser");
         webView.addJavascriptInterface(new BluetoothBridge(), "VolumioBrowserBluetoothNative");
+        webView.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                syncWebViewportMetrics();
+            }
+        });
 
         webView.setBackgroundColor(getColor(R.color.background));
         webView.setOnTouchListener((view, event) -> {
@@ -460,6 +466,7 @@ public class MainActivity extends Activity {
                     injectVoiceQuery(query);
                 }
                 applyUiScale();
+                syncWebViewportMetrics();
                 injectBluetoothBridge();
             }
 
@@ -914,6 +921,27 @@ public class MainActivity extends Activity {
         root.setPadding(root.getPaddingLeft(), root.getPaddingTop(), root.getPaddingRight(), px);
     }
 
+    private void syncWebViewportMetrics() {
+        if (webView == null) {
+            return;
+        }
+        webView.post(() -> {
+            if (webView == null) {
+                return;
+            }
+            // Volumio caches the viewport size in --vh/--vw and normally refreshes
+            // it on window.resize. Some WebViews do not deliver that event when the
+            // native parent changes WebView bounds after the bottom clearance is
+            // changed, leaving the old viewport clipped by the new black inset.
+            webView.evaluateJavascript(
+                    "(function(){var e=document.documentElement;if(!e){return;}"
+                            + "e.style.setProperty('--vh',(e.clientHeight*0.01)+'px');"
+                            + "e.style.setProperty('--vw',(e.clientWidth*0.01)+'px');"
+                            + "})()",
+                    null);
+        });
+    }
+
     private void applyUiScale() {
         if (webView == null || voiceOverlayOpen) {
             return;
@@ -1258,8 +1286,8 @@ public class MainActivity extends Activity {
                 } else {
                     showVoiceSearchButton();
                 }
-        });
-    }
+            });
+        }
 
         @JavascriptInterface
         public void onVoicePauseReady(final boolean wasPlaying) {
