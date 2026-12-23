@@ -30,12 +30,12 @@ const ENERGY_LEVEL = { calm: 1, neutral: 2, energy: 3 };
 // Одинаковые для всех языков и состояний позиции должны совпадать с
 // RATING_BOX / GAUGE_BOX в .scratch/zvuk-icon-concepts/production_postcards.py.
 const RATING_BOX = { x: 790, y: 64 };
-const GAUGE_BOX = { x: 88, y: 622 };
+const GAUGE_BOX = { x: 88, y: 606 };
 
 const FONT_SIZE = 72;
 const FIELD_W = 880;        // ширина текстового поля
-const GENRES_TOP = 740;     // верх контейнера подписей (1001 - 45 - 216)
-const GENRES_H = 216;
+const LINE_STEP = 86;       // v0.1.47: межстрочный интервал 72 → 86 px
+const GENRES_CENTER_Y = 822; // общий центр сетки подписей в 1, 2 или 3 строки
 const TEXT_COLOR = 'white';
 const TEXT_SHADOW = { color: 'black@0.45', x: 0, y: 2 };
 const MAX_LABEL_LINES = 3;
@@ -176,13 +176,11 @@ function compositionFor(layers, label, env, withText) {
   const textFiles = [];
   if (withText && fs.existsSync(env.fontPath)) {
     const lines = label.split('\n');
-    // Как и в макете: строки по 72px собраны в блок высотой 216px и
-    // центрированы по вертикали. Для одной строки верх = 812, для двух — 776,
-    // для трёх — 740. Первая строка каждой пары рисуется своим drawtext:
-    // общий drawtext выровнял бы блок иначе.
-    // FreeType начинает контур глифа на 10 px ниже CSS-строки макета
-    // (проверено на реальном рендере: верхние пиксели 750/786/822 для 3/2/1 строк).
-    const blockTop = GENRES_TOP + (GENRES_H - lines.length * FONT_SIZE) / 2;
+    // Строки центрируются вокруг общего центра блока. Раньше шаг был равен
+    // кеглю (72px): при уменьшении карточки прописные буквы почти слипались.
+    // Шаг 86px даёт заметный просвет, а три строки по-прежнему помещаются
+    // между шкалами и нижним краем. Каждая строка — отдельный drawtext.
+    const firstLineY = GENRES_CENTER_Y - (lines.length - 1) * LINE_STEP / 2;
     for (let li = 0; li < lines.length; li++) {
       const tf = path.join(env.iconsDir, '.wave_label_' + env.idx + '_' + li + '.txt');
       fs.writeFileSync(tf, lines[li]);
@@ -191,7 +189,7 @@ function compositionFor(layers, label, env, withText) {
         ':textfile=' + quoteFilter(tf) +
         ':fontsize=' + FONT_SIZE + ':fontcolor=' + TEXT_COLOR +
         ':shadowcolor=' + TEXT_SHADOW.color + ':shadowx=' + TEXT_SHADOW.x + ':shadowy=' + TEXT_SHADOW.y +
-        ':x=(w-text_w)/2:y=' + (blockTop + li * FONT_SIZE + 10) + '[dt' + li + ']');
+        ':x=(w-text_w)/2:y=' + (firstLineY + li * LINE_STEP) + '[dt' + li + ']');
       current = 'dt' + li;
     }
   }
@@ -209,7 +207,7 @@ async function buildOne(idx, st, WAVE_GENRES, env) {
   const hashFile = path.join(env.iconsDir, 'wave_' + idx + '.json');
   const label = labelFor(st, WAVE_GENRES) || 'МИКС';
   const params = JSON.stringify({
-    v: 5, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label
+    v: 6, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label
   });
   try {
     if (fs.existsSync(out) && fs.existsSync(hashFile) && fs.readFileSync(hashFile, 'utf8') === params) return;

@@ -159,17 +159,19 @@ test('иконка собирается из утверждённых слоёв
 	assert.deepEqual(spec.inputs.map(function (p) { return path.basename(p); }),
 		['wave_all.png', 'wave_rating_all_3.png', 'wave_gauge_all_3_3.png']);
 	assert.match(spec.graph, /overlay=x=790:y=64/);
-	assert.match(spec.graph, /overlay=x=88:y=622/);
+	assert.match(spec.graph, /overlay=x=88:y=606/);
 	const draws = spec.graph.match(/drawtext=/g) || [];
 	assert.equal(draws.length, 2, 'длинные жанры перенесены на две строки, у каждой свой drawtext');
 	assert.match(spec.graph, /fontsize=72/);
-	assert.match(spec.graph, /:x=\(w-text_w\)\/2:y=786/);
-	assert.match(spec.graph, /:x=\(w-text_w\)\/2:y=858/);
+	assert.match(spec.graph, /:x=\(w-text_w\)\/2:y=779/,
+		'первая строка двухстрочной подписи центрируется с новым шагом 86 px');
+	assert.match(spec.graph, /:x=\(w-text_w\)\/2:y=865/,
+		'вторая строка отстоит от первой на 86 px, а не на прежние 72 px');
 	assert.ok(!fs.readdirSync(env.iconsDir).some(function (f) { return f.startsWith('.wave_label_'); }),
 		'временные текстовые файлы убраны после сборки');
 
 	const cached = JSON.parse(fs.readFileSync(path.join(env.iconsDir, 'wave_0.json'), 'utf8'));
-	assert.equal(cached.v, 5);
+	assert.equal(cached.v, 6);
 	assert.equal(cached.p, 3);
 });
 
@@ -213,6 +215,31 @@ test('подпись Zvuk Headline: узкий шрифт умещает бол�
 	assert.equal(WaveIcons.labelFor(st, genres), null);
 });
 
+test('подписи из одной, двух и трёх строк центрируются с шагом 86 px', function (t) {
+	const env = setup(t);
+	fs.mkdirSync(env.iconsDir);
+	const renderEnv = Object.assign({}, env, {idx: 0});
+	const layers = WaveIcons.layersFor(stream('Первый'));
+	const cases = [
+		['ПОП', [822]],
+		['ПОП · РОК\nСАУНДТРЕКИ', [779, 865]],
+		['КЛАССИЧЕСКАЯ\nЭЛЕКТРОННАЯ\nИНСТРУМЕНТАЛЬНАЯ', [736, 822, 908]]
+	];
+	for (const item of cases) {
+		const built = WaveIcons.compositionFor(layers, item[0], renderEnv, true);
+		try {
+			const ys = Array.from(built.spec.graph.matchAll(/:y=(\d+)\[dt\d+\]/g),
+				function (m) { return Number(m[1]); });
+			assert.deepEqual(ys, item[1], item[0]);
+			for (let i = 1; i < ys.length; i++) {
+				assert.equal(ys[i] - ys[i - 1], 86, 'межстрочный шаг должен быть 86 px');
+			}
+		} finally {
+			built.textFiles.forEach(function (file) { fs.rmSync(file, {force: true}); });
+		}
+	}
+});
+
 test('без шрифта собирается карточка с настоящими слоями, но без подписи', async function (t) {
 	const env = setup(t);
 	const fake = runner(0);
@@ -225,7 +252,7 @@ test('без шрифта собирается карточка с настоя�
 	assert.equal(fake.calls.length, 1);
 	assert.equal(path.basename(fake.calls[0].out), 'wave_0.png');
 	assert.match(fake.calls[0].graph, /overlay=x=790:y=64/);
-	assert.match(fake.calls[0].graph, /overlay=x=88:y=622/);
+	assert.match(fake.calls[0].graph, /overlay=x=88:y=606/);
 	assert.doesNotMatch(fake.calls[0].graph, /drawtext/);
 	assert.ok(fs.existsSync(path.join(env.iconsDir, 'wave_0.png')));
 	assert.ok(!fs.existsSync(path.join(env.iconsDir, 'wave_0.json')), 'неполный рендер не кэшируется');
