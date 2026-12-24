@@ -16,6 +16,7 @@ const Proxy = require('../plugins/yandex_music/proxy');
 const getTrackUrl = require('../plugins/yandex_music/track');
 const StreamInfo = require('../plugins/yandex_music/stream-info');
 const Bookmarks = require('../plugins/yandex_music/bookmarks');
+const DiagnosticLog = require('../plugins/yandex_music/diagnostic-log');
 
 const MP3_LIST = [
   { codec: 'mp3', bitrateInKbps: 192, preview: false, downloadInfoUrl: 'https://api.yandex.net/low' },
@@ -485,6 +486,7 @@ function loadYandexMusic() {
     if (name === './favorites.js') return Favorites;
     if (name === './pages.js') return Pages;
     if (name === './bookmarks.js') return Bookmarks;
+    if (name === './diagnostic-log.js') return require('../plugins/yandex_music/diagnostic-log.js');
     if (name === 'v-conf' || name === 'node-cache') return function () {};
     if (name === 'yandex-music-client') return { YandexMusicClient: function () {} };
     if (name === './track.js') return getTrackUrl;
@@ -1621,7 +1623,7 @@ test('Yandex UI: в настройках есть секция с семью п�
   const conf = await plugin.getUIConfig();
   assert.deepEqual(Array.from(conf.sections, function (x) { return x.id; }), [
     'section_account', 'section_playback', 'yandex_music_sections', 'yandex_music_wave_groups',
-    'yandex_music_updates'
+    'yandex_music_updates', 'yandex_music_diagnostics'
   ]);
   const section = conf.sections.find(function (x) { return x.id === 'yandex_music_sections'; });
   assert.equal(section.label, 'Разделы на главной');
@@ -1686,7 +1688,7 @@ test('Yandex UI: настройки «Моей Волны» показывают
     'section_account', 'section_playback', 'yandex_music_sections', 'yandex_music_wave_groups',
     'yandex_music_wave_items_' + Pages.waveKey('mix'),
     'yandex_music_wave_items_' + Pages.waveKey('mood'),
-    'yandex_music_updates'
+    'yandex_music_updates', 'yandex_music_diagnostics'
   ]);
   const groups = conf.sections.find(function (x) { return x.id === 'yandex_music_wave_groups'; });
   assert.equal(groups.label, 'Группы «Моей Волны»');
@@ -1850,4 +1852,119 @@ test('Yandex audiobooks: перемотка в миллисекундах пос
   assert.deepEqual(seeks, [27000, 123000]);
   assert.equal(plugin.commandRouter.stateMachine.currentSeek, 123000);
   assert.equal(pushes, 2);
+});
+
+test('Yandex diagnostics: switch, redaction, durable writes and rotation', async function () {
+  const dir = fs.mkdtempSync(path.join(__dirname, '.yandex-diagnostics-test-'));
+  try {
+    const file = path.join(dir, 'diagnostic.log');
+    const proc = new EventEmitter();
+    const calls = [];
+    const logger = {
+      info: function () { calls.push(['info'].concat(Array.from(arguments))); },
+      warn: function () { calls.push(['warn'].concat(Array.from(arguments))); },
+      error: function () { calls.push(['error'].concat(Array.from(arguments))); }
+    };
+    const d = new DiagnosticLog({ file: file, maxBytes: 5000, maxBackups: 2, process: proc });
+    d.setSecret('secret-login-token');
+    const wrapped = d.wrapLogger(logger);
+    wrapped.error('before enable');
+    assert.equal(fs.existsSync(file), false);
+    assert.equal(calls.length, 1);
+
+    const loaded = loadYandexMusic();
+    const plugin = Object.create(loaded.YandexMusic.prototype);
+    plugin.i18n = JSON.parse(fs.readFileSync(path.join(__dirname, '../plugins/yandex_music/i18n/strings_ru.json'), 'utf8'));
+    plugin.i18nDefaults = plugin.i18n;
+    const toasts = [];
+    const values = { diagnostic_log: false };
+    plugin.config = {
+      get: function (key, fallback) { return values[key] === undefined ? fallback : values[key]; },
+      set: function (key, value) { values[key] = value; }
+    };
+    plugin.commandRouter = { pushToastMessage: function () { toasts.push(Array.from(arguments)); } };
+    plugin._diagnostics = d;
+    const section = plugin._diagnosticsUIConfig();
+    assert.equal(section.id, 'yandex_music_diagnostics');
+    assert.equal(section.label, 'Диагностика');
+    assert.equal(section.onSave.method, 'configDiagnosticsSave');
+    assert.deepEqual(Array.from(section.saveButton.data), ['diagnostic_log']);
+    assert.equal(section.content[0].id, 'diagnostic_log');
+    assert.equal(section.content[0].element, 'switch');
+    assert.equal(section.content[0].value, false);
+    assert.ok(section.description.indexOf(file) !== -1);
+
+    await plugin.configDiagnosticsSave({ diagnostic_log: true });
+    assert.equal(values.diagnostic_log, true);
+    assert.equal(d.enabled, true);
+    assert.equal(plugin._diagnosticsUIConfig().content[0].value, true);
+    assert.equal(toasts[toasts.length - 1][2], 'Журнал ошибок включён');
+
+    wrapped.error('OAuth failed', new Error('boom https://api.example/stream?token=topsecret Authorization: Bearer abc.def password=hunter2'));
+    wrapped.warn('token=inspect42 secret-login-token still here');
+    wrapped.info('ordinary message');
+    let text = fs.readFileSync(file, 'utf8');
+    assert.ok(text.indexOf('[ERROR]') !== -1);
+    assert.ok(text.indexOf('Error: boom') !== -1);
+    assert.ok(text.indexOf('[WARN]') !== -1);
+    assert.ok(text.indexOf('[INFO]') !== -1);
+    for (const leaked of ['topsecret', 'abc.def', 'hunter2', 'inspect42', 'secret-login-token']) {
+      assert.equal(text.indexOf(leaked), -1, 'secret leaked: ' + leaked);
+    }
+    assert.ok(text.indexOf('[REDACTED]') !== -1);
+    const errorCall = calls.find(function (entry) { return entry[0] === 'error' && entry[1] === 'OAuth failed'; });
+    assert.ok(errorCall && errorCall[2] instanceof Error, 'original logger receives the Error object');
+    assert.equal(proc.listenerCount('uncaughtExceptionMonitor'), 1);
+    assert.equal(proc.listenerCount('exit'), 1);
+
+    await plugin.configDiagnosticsSave({ diagnostic_log: false });
+    assert.equal(values.diagnostic_log, false);
+    const before = fs.readFileSync(file, 'utf8');
+    wrapped.error('after disable');
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    assert.equal(proc.listenerCount('uncaughtExceptionMonitor'), 0);
+    assert.equal(proc.listenerCount('warning'), 0);
+    assert.equal(proc.listenerCount('exit'), 0);
+
+    const crashFile = path.join(dir, 'crash.log');
+    const crashProc = new EventEmitter();
+    crashProc.pid = 4321;
+    crashProc.uptime = function () { return 12; };
+    crashProc.memoryUsage = function () { return { rss: 64 * 1048576, heapUsed: 8 * 1048576 }; };
+    let handledRejections = 0;
+    crashProc.on('unhandledRejection', function () { handledRejections++; });
+    const crash = new DiagnosticLog({ file: crashFile, process: crashProc });
+    crash.setEnabled(true);
+    crashProc.emit('uncaughtExceptionMonitor', new Error('fatal crash'), 'uncaughtException');
+    crashProc.emit('unhandledRejection', new Error('rejected task'), Promise.resolve());
+    crashProc.emit('warning', new Error('slow warning'));
+    crashProc.emit('exit', 7);
+    const crashText = fs.readFileSync(crashFile, 'utf8');
+    assert.ok(crashText.indexOf('fatal crash') !== -1);
+    assert.ok(crashText.indexOf('[uncaughtException') !== -1);
+    assert.ok(crashText.indexOf('rejected task') !== -1);
+    assert.ok(crashText.indexOf('[WARN]') !== -1);
+    assert.ok(crashText.indexOf('slow warning') !== -1);
+    assert.ok(crashText.indexOf('process exit, code=7') !== -1);
+    assert.ok(crashText.indexOf('pid 4321') !== -1);
+    assert.ok(crashText.indexOf('rss 64MB') !== -1);
+    assert.equal(handledRejections, 1);
+    crash.setEnabled(false);
+    assert.equal(crashProc.listenerCount('uncaughtExceptionMonitor'), 0);
+    assert.equal(crashProc.listenerCount('unhandledRejection'), 1);
+
+    const rotatedFile = path.join(dir, 'rotated.log');
+    const rotated = new DiagnosticLog({ file: rotatedFile, maxBytes: 320, maxBackups: 2, process: new EventEmitter() });
+    rotated.setEnabled(true);
+    for (let i = 0; i < 30; i++) {
+      rotated._write('ERROR', 'rotation', ['record ' + i + ' ' + 'x'.repeat(90)]);
+    }
+    assert.ok(fs.statSync(rotatedFile).size <= 320);
+    assert.ok(fs.statSync(rotatedFile + '.1').size <= 320);
+    assert.ok(fs.statSync(rotatedFile + '.2').size <= 320);
+    assert.equal(fs.existsSync(rotatedFile + '.3'), false);
+    rotated.setEnabled(false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

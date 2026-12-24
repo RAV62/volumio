@@ -113,8 +113,13 @@ function Proxy(logger, options) {
 
 Proxy.prototype._logError = function (message, err) {
 	try {
-		this.logger.error('YANDEX_MUSIC proxy: ' + message +
-			(err && err.code ? ' (' + err.code + ')' : ''));
+		var text = 'YANDEX_MUSIC proxy: ' + message +
+			(err && err.code ? ' (' + err.code + ')' : '');
+		if (err && err.stack) {
+			this.logger.error(text, err);
+		} else {
+			this.logger.error(text);
+		}
 	} catch (e) { /* логирование не должно ронять сервис */ }
 };
 
