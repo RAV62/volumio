@@ -171,7 +171,7 @@ test('иконка собирается из утверждённых слоёв
 		'временные текстовые файлы убраны после сборки');
 
 	const cached = JSON.parse(fs.readFileSync(path.join(env.iconsDir, 'wave_0.json'), 'utf8'));
-	assert.equal(cached.v, 7);
+	assert.equal(cached.v, 8);
 	assert.equal(cached.p, 3);
 });
 
@@ -213,6 +213,33 @@ test('подпись Zvuk Headline: узкий шрифт умещает бол�
 		'КЛАССИЧЕСКАЯ\nЭЛЕКТРОННАЯ · ХИП-ХОП');
 	st.genres = {classical: true, electronic: true, instrumental: true, soundtrack: true};
 	assert.equal(WaveIcons.labelFor(st, genres), null);
+});
+
+test('многословные жанры делятся точкой и переносятся по словам', function () {
+	const genres = [
+		{name: 'classical', label: 'Классическая'},
+		{name: 'easy_listening_ambient', label: 'Лёгкая · музыка · эмбиент'},
+		{name: 'folk_world_country', label: 'Фолк · мир · кантри'}
+	];
+	assert.equal(WaveIcons.labelFor({genres: {easy_listening_ambient: true}}, genres),
+		'ЛЁГКАЯ · МУЗЫКА\nЭМБИЕНТ');
+	assert.equal(WaveIcons.labelFor({genres: {folk_world_country: true}}, genres),
+		'ФОЛК · МИР · КАНТРИ');
+	assert.equal(WaveIcons.labelFor({genres: {easy_listening_ambient: true, folk_world_country: true}}, genres),
+		'ЛЁГКАЯ · МУЗЫКА\nЭМБИЕНТ · ФОЛК · МИР\nКАНТРИ');
+	assert.equal(WaveIcons.labelFor({genres: {classical: true, easy_listening_ambient: true}}, genres),
+		'КЛАССИЧЕСКАЯ · ЛЁГКАЯ\nМУЗЫКА · ЭМБИЕНТ');
+	for (const genresState of [
+		{easy_listening_ambient: true},
+		{easy_listening_ambient: true, folk_world_country: true},
+		{classical: true, easy_listening_ambient: true}
+	]) {
+		const lines = WaveIcons.labelFor({genres: genresState}, genres).split('\n');
+		assert.ok(lines.length <= 3);
+		for (const line of lines) {
+			assert.doesNotMatch(line, /^·|·$/u, 'точка не должна висеть на переносе');
+		}
+	}
 });
 
 test('подписи из одной, двух и трёх строк центрируются с шагом 104 px', function (t) {

@@ -4,9 +4,10 @@
 // добавляет стеклянную капсулу со звёздами, настроение и энергия — две
 // шкалы, а подпись жанров рисуется шрифтом Zvuk Headline Demo Bold.
 //
-// Правила подписи прежние: все выбранные жанры помещаются в три строки —
-// перечисление; не помещается хотя бы одна буква — МИКС. Строки центрируются
-// по горизонтали. Логотип станции не используется и не перекрашивается.
+// Правила подписи: все выбранные жанры помещаются в три строки. Длинные
+// названия переносятся по словам; внутри строки слова разделяются точкой.
+// Если не помещается хотя бы одна буква — МИКС. Строки центрируются по
+// горизонтали. Логотип станции не используется и не перекрашивается.
 
 const fs = require('fs');
 const path = require('path');
@@ -50,24 +51,35 @@ function textWidth(s) {
   return w;
 }
 
-// Подпись жанров: null → МИКС
+// Подпись жанров: null → МИКС. Слова многословного жанра можно переносить:
+// разделитель «·» остаётся только между словами одной строки, на переносе
+// он не висит в конце или начале строки.
 function labelFor(st, WAVE_GENRES) {
   if (!WAVE_GENRES || !WAVE_GENRES.length) return 'МИКС';
   const words = [];
   WAVE_GENRES.forEach(function (g) {
-    if (st && st.genres && st.genres[g.name]) words.push(String(g.label).toUpperCase());
+    if (!(st && st.genres && st.genres[g.name])) return;
+    // Точка в подписи — отдельное слово-разделитель; между жанрами она
+    // ставится всегда, а внутри названия сохраняет заданный вид.
+    let sep = words.length ? ' · ' : '';
+    String(g.label).trim().split(/\s+/).forEach(function (part) {
+      if (part === '·') { sep = ' · '; return; }
+      if (!part) return;
+      words.push({ text: part.toUpperCase(), sep: sep });
+      sep = ' ';
+    });
   });
   if (!words.length) return 'МИКС';
   const lines = [];
   let cur = '';
   for (let i = 0; i < words.length; i++) {
-    const cand = cur ? cur + ' · ' + words[i] : words[i];
+    const word = words[i].text;
+    if (textWidth(word) > FIELD_W) return null; // одно слово шире поля
+    const cand = cur ? cur + words[i].sep + word : word;
     if (textWidth(cand) <= FIELD_W) { cur = cand; continue; }
-    if (!cur) return null;                 // одно слово шире поля
     lines.push(cur);
     if (lines.length >= MAX_LABEL_LINES) return null; // в три строки не влезает
-    cur = words[i];
-    if (textWidth(cur) > FIELD_W) return null;
+    cur = word;
   }
   if (cur) lines.push(cur);
   return lines.join('\n');
@@ -209,7 +221,7 @@ async function buildOne(idx, st, WAVE_GENRES, env) {
   const hashFile = path.join(env.iconsDir, 'wave_' + idx + '.json');
   const label = labelFor(st, WAVE_GENRES) || 'МИКС';
   const params = JSON.stringify({
-    v: 7, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label
+    v: 8, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label
   });
   try {
     if (fs.existsSync(out) && fs.existsSync(hashFile) && fs.readFileSync(hashFile, 'utf8') === params) return;

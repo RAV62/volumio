@@ -43,12 +43,13 @@ const Q_SYNTH = 'query getSynth($ids: [ID!]!) { synthesisPlaylist(ids: $ids) { i
 // v0.0.69: персональный поток — запрос, проверенный с устройства (HTTP 200)
 const Q_PERSONAL_WAVE = 'query getPersonalWave($contentInput: PersonalWaveContentInput, $first: PositiveInt! = 2, $options: PersonalWaveOptions, $waveInput: WaveInput, $waveSrc: MagicSource) { personalWaveContent(contentInput: $contentInput, first: $first, options: $options, waveInput: $waveInput, waveSrc: $waveSrc) { id title duration artists { title } release { title } } }';
 
-// v0.0.73: жанры волны — сняты с сайта по HAR (снимок 11.txt): массив объектов {name, type:'LVL1'}
+// v0.0.73: жанры волны — сняты с сайта по HAR (снимок 11.txt): массив объектов {name, type:'LVL1'}.
+// v0.1.49: многословные названия разделяются точкой, как и отдельные жанры.
 var WAVE_GENRES = [
   { name: 'classical',              label: 'Классическая' },
-  { name: 'easy_listening_ambient', label: 'Лёгкая' },
+  { name: 'easy_listening_ambient', label: 'Лёгкая · музыка · эмбиент' },
   { name: 'electronic',             label: 'Электронная' },
-  { name: 'folk_world_country',     label: 'Фолк, мир, кантри' },
+  { name: 'folk_world_country',     label: 'Фолк · мир · кантри' },
   { name: 'hip_hop',                label: 'Хип-хоп' },
   { name: 'indie',                  label: 'Инди' },
   { name: 'instrumental_acoustic',  label: 'Инструментальная' },

@@ -309,7 +309,7 @@
           "id": "wave_g_easy_listening_ambient",
           "type": "boolean",
           "element": "switch",
-          "label": "Лёгкая музыка / эмбиент",
+          "label": "Лёгкая · музыка · эмбиент",
           "value": true
         },
         {
@@ -323,7 +323,7 @@
           "id": "wave_g_folk_world_country",
           "type": "boolean",
           "element": "switch",
-          "label": "Фолк, мир, кантри",
+          "label": "Фолк · мир · кантри",
           "value": true
         },
         {
