@@ -162,3 +162,54 @@ test('ZVUK saveOptions: число строк подписи сохраняет�
 	assert.match(plugin._toasts[1].message, /4/);
 	assert.equal(plugin.uiPushes, 1);
 });
+
+test('ZVUK saveOptions: explicit_filter глобальный, сохраняется отдельно и не переписывает выбранный поток', async function () {
+	const plugin = makePlugin();
+	plugin._streamsLoad = function () {
+		return {active: 0, streams: [{name: 'Первый', langvocal: 'all', popular: 'null', mood: 'neutral', energy: 'neutral', genres: {}, fineGenres: {world: 'chanson'}}]};
+	};
+	let mirrored = 0;
+	let saved = 0;
+	plugin._streamsMirrorFromConfig = function () { mirrored++; };
+	plugin._streamsSave = function () { saved++; };
+	await plugin.saveOptions({explicit_filter: {value: 'only', label: 'Только explicit-треки [E]'}});
+	await sleepTick();
+	assert.equal(plugin._values.explicit_filter, 'only');
+	assert.equal(mirrored, 0, 'глобальный explicit-фильтр не зеркалится в поток');
+	assert.equal(saved, 0, 'глобальный explicit-фильтр не пересобирает иконки');
+	assert.equal(plugin._toasts.length, 2);
+	assert.match(plugin._toasts[1].message, /только explicit-треки \[E\]/i);
+
+	await plugin.saveOptions({explicit_filter: {value: 'exclude'}});
+	await sleepTick();
+	assert.equal(plugin._values.explicit_filter, 'exclude');
+	assert.equal(mirrored, 0);
+});
+
+test('ZVUK saveOptions: точный жанр сохраняется в выбранный поток, но не в широкие переключатели', async function () {
+	const plugin = makePlugin();
+	plugin._values.wave_stream_sel = 0;
+	const stream = {name: 'Первый', langvocal: 'all', popular: 'null', mood: 'neutral', energy: 'neutral', genres: {}, fineGenres: {}};
+	plugin._streamsLoad = function () { return {active: 0, streams: [stream]}; };
+	let savedData = null;
+	plugin._streamsSave = function (data) {
+		savedData = data;
+		plugin._waveIconsTask = Promise.resolve();
+		return plugin._waveIconsTask;
+	};
+	await plugin.saveOptions({wave_f_world: {value: 'chanson', label: 'Русский шансон'}});
+	await sleepTick();
+	assert.equal(plugin._values.wave_f_world, 'chanson');
+	assert.equal(plugin._values.wave_g_folk_world_country, undefined, 'широкий жанр не изменился');
+	assert.ok(savedData);
+	assert.deepEqual(savedData.streams[0].fineGenres, {world: 'chanson'});
+	assert.equal(plugin._values.wave_g_rock, undefined, 'mirror не записал широкие жанры в конфиг');
+	assert.equal(savedData.streams[0].genres.rock, true, 'прежние широкие жанры сохранены');
+	assert.equal(plugin._toasts.length, 2);
+	assert.match(plugin._toasts[1].message, /Фильтры применены/);
+
+	plugin._waveIconsTask = null;
+	await plugin.saveOptions({wave_f_world: {value: 'not-a-zvuk-genre'}});
+	await sleepTick();
+	assert.equal(plugin._values.wave_f_world, '', 'неизвестный жанр сбрасывается, а не уходит в API');
+});

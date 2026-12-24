@@ -7,6 +7,10 @@
     "type": "string",
     "value": "high"
   },
+  "explicit_filter": {
+    "type": "string",
+    "value": "all"
+  },
   "repo_url": {
     "type": "string",
     "value": "RAV62/volumio"

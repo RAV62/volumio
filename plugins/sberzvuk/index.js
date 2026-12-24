@@ -12,6 +12,7 @@ module.exports = Zvuk;
 
 const Radio = require('./radio.js');
 const WaveIcons = require('./wave_icons.js'); // v0.0.94: иконки потоков
+const WaveGenres = require('./wave_genres.js'); // v0.1.51: точные жанры каталога Звука
 const PluginUpdater = require('./plugin-update'); // v0.1.37: общий модуль обновления плагинов RAV62
 const StreamInfo = require('./stream-info.js'); // v0.1.40: фактические кодек/частота/разрядность/битрейт
 const ToastProgress = require('./toast-progress');
@@ -41,7 +42,7 @@ const Q_STREAM = 'query getMedia($ids: [ID!]!) { getTracks(ids: $ids) { id strea
 // v0.0.15: синтез-плейлисты — потоки, которые Звук собирает сам (среди них и персональный)
 const Q_SYNTH = 'query getSynth($ids: [ID!]!) { synthesisPlaylist(ids: $ids) { id tracks { id } } }';
 // v0.0.69: персональный поток — запрос, проверенный с устройства (HTTP 200)
-const Q_PERSONAL_WAVE = 'query getPersonalWave($contentInput: PersonalWaveContentInput, $first: PositiveInt! = 2, $options: PersonalWaveOptions, $waveInput: WaveInput, $waveSrc: MagicSource) { personalWaveContent(contentInput: $contentInput, first: $first, options: $options, waveInput: $waveInput, waveSrc: $waveSrc) { id title duration artists { title } release { title } } }';
+const Q_PERSONAL_WAVE = 'query getPersonalWave($contentInput: PersonalWaveContentInput, $first: PositiveInt! = 2, $options: PersonalWaveOptions, $waveInput: WaveInput, $waveSrc: MagicSource) { personalWaveContent(contentInput: $contentInput, first: $first, options: $options, waveInput: $waveInput, waveSrc: $waveSrc) { id title duration explicit artists { title } release { title } } }';
 
 // v0.0.73: жанры волны — сняты с сайта по HAR (снимок 11.txt): массив объектов {name, type:'LVL1'}.
 // v0.1.49: многословные названия разделяются точкой, как и отдельные жанры.
@@ -60,6 +61,11 @@ var WAVE_GENRES = [
 ];
 var BROWSE_SOURCE_NAME = 'Звук';
 const WAVE_BATCH = 10; // размер порции персонального потока
+const WAVE_SCAN_BATCH = 50; // сколько просим у Звука, когда его ответ надо отфильтровать по explicit
+const WAVE_SCAN_TRIES = 6; // предел дополнительных запросов на одну порцию
+var EXPLICIT_FILTER_MODES = { all: 1, exclude: 1, only: 1 };
+var WAVE_FINE_GENRES = WaveGenres.all();
+var WAVE_ICON_GENRES = WAVE_GENRES.concat(WAVE_FINE_GENRES);
 // v0.0.56: заголовки строк запуска книги
 var BOOK_RESUME_TITLE = 'Продолжить с автозакладки';
 var BOOK_START_TITLE = 'Начать с начала';
@@ -328,7 +334,22 @@ Zvuk.prototype._waveLabelLines = function () {
 };
 
 Zvuk.prototype._rebuildWaveIcons = function (data) {
-  return WaveIcons.buildAll(data, WAVE_GENRES, { maxLines: this._waveLabelLines() });
+  var streams = ((data && data.streams) || []).map(function (st) {
+    var src = (st && st.genres) || {};
+    var fine = (st && st.fineGenres) || {};
+    var hasFine = false;
+    var visible = {};
+    Object.keys(fine).forEach(function (familyId) {
+      var g = WaveGenres.find(familyId, fine[familyId]);
+      if (g) { visible[g.name] = true; hasFine = true; }
+    });
+    // Точный выбор заменяет широкие жанры — и в запросе, и на подписи иконки.
+    if (!hasFine) {
+      Object.keys(src).forEach(function (name) { if (src[name] === true) { visible[name] = true; } });
+    }
+    return Object.assign({}, st, { genres: visible });
+  });
+  return WaveIcons.buildAll({ streams: streams }, WAVE_ICON_GENRES, { maxLines: this._waveLabelLines() });
 };
 
 Zvuk.prototype.getUIConfig = function () {
@@ -398,7 +419,7 @@ Zvuk.prototype.getUIConfig = function () {
     }
     // v0.0.80: подстановка сохранённых значений — селекторы объектом-вариантом,
     // совпавшая опция ищется по строковому сравнению значения
-    var selectIds = { quality: 1, wave_langvocal: 1, wave_popular: 1, wave_mood: 1, wave_energy: 1, wave_label_lines: 1 };
+    var selectIds = { quality: 1, explicit_filter: 1, wave_langvocal: 1, wave_popular: 1, wave_mood: 1, wave_energy: 1, wave_label_lines: 1 };
     uiconf.sections.forEach(function (sec) {
       (sec.content || []).forEach(function (item) {
         if (!item || !item.id) return;
@@ -455,10 +476,20 @@ Zvuk.prototype.getUIConfig = function () {
             if (_selStream.genres && _selStream.genres[_slug] !== undefined) {
               item.value = _selStream.genres[_slug] === true;
             }
+          } else if (item.id.indexOf('wave_f_') === 0) {
+            var _fam = item.id.slice(7);
+            var _fv = String((_selStream.fineGenres && _selStream.fineGenres[_fam]) || '');
+            var _fopts = item.options || [];
+            for (var _fi = 0; _fi < _fopts.length; _fi++) {
+              if (String(_fopts[_fi].value) === _fv) {
+                item.value = { value: _fopts[_fi].value, label: _fopts[_fi].label };
+                break;
+              }
+            }
           }
         });
         sec.description = 'Фильтры показывают и меняют поток «' + (_selStream.name || ('Поток ' + (_selIdx + 1))) +
-          '». Чтобы перейти к другому потоку, нажмите его кнопку выше — форма перерисуется (если нет — обновите страницу). Активный (играющий) поток остаётся прежним — он указан в разделе «Управление потоками».';
+          '». Чтобы перейти к другому потоку, нажмите его кнопку выше — форма перерисуется (если нет — обновите страницу). Активный (играющий) поток остаётся прежним — он указан в разделе «Управление потоками». Точный жанр из списков ниже имеет приоритет над широкими жанрами.';
       }
     });
     // v0.0.89: панель потоков — динамический список удаления и живое описание
@@ -525,6 +556,15 @@ Zvuk.prototype.saveOptions = function (data) {
     // v0.0.73: фильтры персонального потока — полный словарь, снят с сайта по HAR (снимки 6–14)
     // Правило сайта: нет поля — сервер не фильтрует; mood и popular сайт шлёт всегда
     function readVal(v) { return (typeof v === 'object' && v !== null) ? (v.value || '') : v; }
+    var _explicitChanged = false;
+    if (data && data.explicit_filter !== undefined) {
+      var ef = String(readVal(data.explicit_filter) || 'all');
+      if (EXPLICIT_FILTER_MODES[ef]) {
+        var _oldExplicit = self._explicitFilter();
+        self.config.set('explicit_filter', ef);
+        _explicitChanged = _oldExplicit !== ef;
+      }
+    }
     if (data && data.wave_langvocal !== undefined) {
       var lv = readVal(data.wave_langvocal);
       if (['all', 'foreign', 'russian', 'instrumental'].indexOf(lv) >= 0) { self.config.set('wave_langvocal', lv); }
@@ -558,6 +598,14 @@ Zvuk.prototype.saveOptions = function (data) {
           self.config.set(gkey, gv === true || gv === 'true' || gv === 1 || gv === '1');
         }
       }
+      // v0.1.51: точные жанры — по одному select wave_f_<family> на семейство
+      WaveGenres.FAMILIES.forEach(function (family) {
+        var fineKey = 'wave_f_' + family.id;
+        if (data[fineKey] !== undefined) {
+          var fineVal = String(readVal(data[fineKey]) || '');
+          self.config.set(fineKey, (fineVal && WaveGenres.find(family.id, fineVal)) ? fineVal : '');
+        }
+      });
     }
     // v0.0.91: цель редактирования — поток, выбранный кнопкой «Настроить: …»
     var _waveTouched = false;
@@ -565,6 +613,7 @@ Zvuk.prototype.saveOptions = function (data) {
       var _wKeys = ['wave_langvocal', 'wave_popular', 'wave_mood', 'wave_energy'];
       for (var _wi = 0; _wi < _wKeys.length; _wi++) { if (data[_wKeys[_wi]] !== undefined) { _waveTouched = true; } }
       for (var _wg = 0; _wg < WAVE_GENRES.length; _wg++) { if (data['wave_g_' + WAVE_GENRES[_wg].name] !== undefined) { _waveTouched = true; } }
+      for (var _wf = 0; _wf < WaveGenres.FAMILIES.length; _wf++) { if (data['wave_f_' + WaveGenres.FAMILIES[_wf].id] !== undefined) { _waveTouched = true; } }
     }
     // v0.0.89: панель потоков — добавление и удаление
     var _streamsMsg = '';
@@ -624,6 +673,7 @@ Zvuk.prototype.saveOptions = function (data) {
       ', popular: ' + self.config.get('wave_popular') +
       ', mood: ' + self.config.get('wave_mood') +
       ', energy: ' + self.config.get('wave_energy') +
+      ', explicit: ' + self._explicitFilter() +
       ', label lines: ' + self._waveLabelLines() +
       ', genres: ' + WAVE_GENRES.filter(function (x) { return self.config.get('wave_g_' + x.name) !== false; }).map(function (x) { return x.name; }).join(', '));
 
@@ -641,6 +691,9 @@ Zvuk.prototype.saveOptions = function (data) {
           'Фильтры применены к потоку «' + (_svd.streams[_saveSel].name || ('Поток ' + (_saveSel + 1))) + '»');
       } else if (_labelLinesChanged) {
         toast('success', 'Звук', 'Количество строк подписей на иконках: ' + self._waveLabelLines());
+      } else if (_explicitChanged) {
+        var _explicitLabels = { all: 'показывать все треки', exclude: 'исключать explicit-треки [E]', only: 'только explicit-треки [E]' };
+        toast('success', 'Звук', 'Explicit-фильтр: ' + _explicitLabels[self._explicitFilter()]);
       } else if (!_waveTouched) {
         toast('success', 'Звук',
           'Настройки сохранены, токен: ' + (self.token ? 'задан' : 'не задан'));
@@ -1116,9 +1169,18 @@ function gridActionName(action) {
   try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
 }
 
+// v0.1.51: только пометка/фильтр списков. Прямой запуск и уже играющий трек не блокируются.
+function explicitAllowed(flag, mode) {
+  if (mode === 'exclude') { return flag !== true; }
+  if (mode === 'only') { return flag === true; }
+  return true;
+}
+
 function trackToItem(t) {
   if (!t || t.id === null || t.id === undefined || !t.title) { return null; }
   var rel = t.release || {};
+  var explicit = t.explicit === true;
+  var title = fixMojibake(t.title) + (explicit ? ' [E]' : '');
   var art = cover(rel);
   if (!art && t.artists) {
     for (var i = 0; i < t.artists.length; i++) {
@@ -1129,8 +1191,9 @@ function trackToItem(t) {
   return {
     service: 'zvuk',
     type: 'song',
-    title: fixMojibake(t.title),
-    name: fixMojibake(t.title),
+    title: title,
+    name: title,
+    explicit: explicit,
     artist: fixMojibake(artistsStr(t)),
     album: fixMojibake(rel.title || ''),
     albumart: art,
@@ -1171,9 +1234,10 @@ Zvuk.prototype._applyBookMeta = function (item) {
   return item;
 };
 
-Zvuk.prototype._getTracksMeta = function (ids) {
+Zvuk.prototype._getTracksMeta = function (ids, options) {
   var self = this;
   if (!ids || !ids.length) { return libQ.resolve([]); }
+  var explicitMode = (options && options.ignoreExplicitFilter) ? 'all' : self._explicitFilter();
   var unique = [];
   var requested = [];
   var seen = {};
@@ -1201,6 +1265,7 @@ Zvuk.prototype._getTracksMeta = function (ids) {
     return self._gql(Q_TRACKS, 'getTracks', { ids: chunk })
       .then(function (data) {
         (data.getTracks || []).forEach(function (t) {
+          if (!explicitAllowed(t && t.explicit, explicitMode)) { return; }
           var item = trackToItem(t);
           if (item) { byId[String(t.id)] = self._applyBookMeta(item); }
         });
@@ -1374,6 +1439,7 @@ Zvuk.prototype._getSapiGrid = function (name, force) {
 };
 
 Zvuk.prototype._gridItem = function (grid, row, liked, allowSynth) {
+  var self = this;
   if (!grid || !row) { return null; }
   var type = row.type;
   var id = row.id;
@@ -1443,13 +1509,16 @@ Zvuk.prototype._gridItem = function (grid, row, liked, allowSynth) {
   if (type === 'track') {
     var t = (grid.tracks || {})[key];
     if (!t || !t.title) { return null; }
+    if (!explicitAllowed(t.explicit, self._explicitFilter())) { return null; }
     var tart = gridImage(t);
-    var ttitle = fixMojibake(t.title);
+    var texplicit = t.explicit === true;
+    var ttitle = fixMojibake(t.title) + (texplicit ? ' [E]' : '');
     return {
       service: 'zvuk',
       type: 'song',
       title: ttitle,
       name: ttitle,
+      explicit: texplicit,
       artist: gridArtistNames(t),
       album: fixMojibake(t.release_title || ''),
       albumart: tart,
@@ -1859,6 +1928,11 @@ Zvuk.prototype._getSynthTracks = function (synthId) {
 //  - популярность — null (как сайт) / 0 / 1;
 //  - настроение — строка energy:X,fun:Y; крайности и центр сайт шлёт целыми/короткими (1, 0, 0.5, 0.99);
 //  - жанры — массив {name, type:'LVL1'}; не отмечено ничего — поле не шлём.
+Zvuk.prototype._explicitFilter = function () {
+  var mode = String(this.config.get('explicit_filter') || 'all');
+  return EXPLICIT_FILTER_MODES[mode] ? mode : 'all';
+};
+
 Zvuk.prototype._getWaveOptions = function (streamIdx) {
   var self = this;
   var opts = {};
@@ -1892,6 +1966,18 @@ Zvuk.prototype._getWaveOptions = function (streamIdx) {
     return s;
   }
   opts.mood = 'energy:' + fmtWave(e) + ',fun:' + fmtWave(f);
+  var fineOn = [];
+  if (st && st.fineGenres && typeof st.fineGenres === 'object') {
+    Object.keys(st.fineGenres).forEach(function (familyId) {
+      var genre = WaveGenres.find(familyId, st.fineGenres[familyId]);
+      if (genre) { fineOn.push(genre); }
+    });
+  }
+  // v0.1.51: точные жанры каталога (LVL1/LVL2/LVL3) заменяют широкие LVL1-фильтры.
+  if (fineOn.length > 0) {
+    opts.genre = fineOn.map(function (x) { return { name: x.name, type: x.type }; });
+    return opts;
+  }
   var gOn;
   if (st && st.genres && typeof st.genres === 'object') {
     gOn = WAVE_GENRES.filter(function (x) { return st.genres[x.name] !== false; });
@@ -1908,19 +1994,67 @@ Zvuk.prototype._getPersonalWave = function (first, streamIdx) {
   var self = this;
   var f = first || WAVE_BATCH;
   var opts = self._getWaveOptions(streamIdx);
-  self.logger.info('ZVUK: wave — порция ' + f + ', фильтры: ' + JSON.stringify(opts));
-  return self._gql(Q_PERSONAL_WAVE, 'getPersonalWave', {
-    waveSrc: 'AMAZME',
-    first: f,
-    options: opts
-  }).then(function (data) {
-    var rows = data.personalWaveContent || [];
-    if (!rows.length) { throw new Error('Звук: персональный поток вернул пусто'); }
-    // отсеиваем уже исполненные в этой сессии потока
-    var fresh = rows.filter(function (t) { return !self._waveSeen[String(t.id)]; });
-    if (!fresh.length) { self._waveSeen = {}; fresh = rows; } // всё уже играли — сброс памяти
-    fresh.forEach(function (t) { self._waveSeen[String(t.id)] = true; });
-    return self._getTracksMeta(fresh.map(function (t) { return String(t.id); }));
+  var mode = self._explicitFilter();
+  self.logger.info('ZVUK: wave — порция ' + f + ', explicit: ' + mode + ', фильтры: ' + JSON.stringify(opts));
+  function fetch(firstCount) {
+    return self._gql(Q_PERSONAL_WAVE, 'getPersonalWave', {
+      waveSrc: 'AMAZME',
+      first: firstCount,
+      options: opts
+    });
+  }
+  if (mode === 'all') {
+    return fetch(f).then(function (data) {
+      var rows = data.personalWaveContent || [];
+      if (!rows.length) { throw new Error('Звук: персональный поток вернул пусто'); }
+      // отсеиваем уже исполненные в этой сессии потока
+      var fresh = rows.filter(function (t) { return !self._waveSeen[String(t.id)]; });
+      if (!fresh.length) { self._waveSeen = {}; fresh = rows; } // всё уже играли — сброс памяти
+      fresh.forEach(function (t) { self._waveSeen[String(t.id)] = true; });
+      return self._getTracksMeta(fresh.map(function (t) { return String(t.id); }), { ignoreExplicitFilter: true });
+    });
+  }
+  // Серверный personalWaveContent не принимает explicit. Просим больше треков,
+  // отбрасываем неподходящие ДО памяти о прослушанном и добираем порцию.
+  var scanFirst = Math.max(f, WAVE_SCAN_BATCH);
+  var collected = [];
+  var taken = {};
+  var attempts = 0;
+  function scan(allowReset) {
+    if (collected.length >= f || attempts >= WAVE_SCAN_TRIES) { return libQ.resolve(); }
+    attempts++;
+    return fetch(scanFirst).then(function (data) {
+      var rows = data.personalWaveContent || [];
+      if (!rows.length) { return; }
+      var hasEligible = false;
+      rows.forEach(function (t) {
+        if (!t || t.id === null || t.id === undefined) { return; }
+        if (!explicitAllowed(t.explicit, mode)) { return; }
+        hasEligible = true;
+        var id = String(t.id);
+        if (self._waveSeen[id] || taken[id]) { return; }
+        taken[id] = true;
+        collected.push(t);
+      });
+      if (!collected.length && hasEligible && allowReset) {
+        // В выборке есть подходящие, но все уже играли: один раз сбрасываем память.
+        self._waveSeen = {};
+        return scan(false);
+      }
+      if (collected.length >= f) { return; }
+      return scan(false);
+    });
+  }
+  return scan(true).then(function () {
+    if (!collected.length) {
+      throw new Error('Звук: персональный поток не вернул треков под фильтр explicit (' + mode + ')');
+    }
+    if (collected.length < f) {
+      self.logger.info('ZVUK: wave — explicit-фильтр (' + mode + ') нашёл ' + collected.length + ' из ' + f + ' за ' + attempts + ' запрос(ов)');
+    }
+    var chosen = collected.slice(0, f);
+    chosen.forEach(function (t) { self._waveSeen[String(t.id)] = true; });
+    return self._getTracksMeta(chosen.map(function (t) { return String(t.id); }), { ignoreExplicitFilter: true });
   });
 };
 
@@ -1991,7 +2125,7 @@ Zvuk.prototype.explodeUri = function (uri) {
       self._applyBookMeta(self._metaCache[tid]);
       defer.resolve([self._metaCache[tid]]);
     } else {
-      self._getTracksMeta([tid])
+      self._getTracksMeta([tid], { ignoreExplicitFilter: true })
         .then(function (items) {
           if (!items.length) { defer.reject(new Error('Звук: трек не найден')); return; }
           self._rememberMeta(items[0]);
@@ -2043,7 +2177,7 @@ Zvuk.prototype.explodeUri = function (uri) {
     // v0.0.22: эпизоды подкаста играются штатными треками (разведка это подтвердила)
     self._getPodcastEpisodes(uri.replace('zvuk/podcast/', ''))
       .then(function (res) {
-        return self._getTracksMeta(res.itemIds);
+        return self._getTracksMeta(res.itemIds, { ignoreExplicitFilter: true });
       })
       .then(function (items) {
         items.forEach(function (i) { self._rememberMeta(i); });
@@ -2062,7 +2196,7 @@ Zvuk.prototype.explodeUri = function (uri) {
         res.itemIds.forEach(function (id) { self._bookChapters[String(id)] = true; });
         try { fs.mkdirSync(path.dirname(self._bookChapterPath), { recursive: true }); } catch (e) { /* best-effort */ }
         try { self._atomicWrite(self._bookChapterPath, JSON.stringify(self._bookChapters)); } catch (e) { /* best-effort */ }
-        return self._getTracksMeta(res.itemIds);
+        return self._getTracksMeta(res.itemIds, { ignoreExplicitFilter: true });
       })
       .then(function (items) {
         items.sort(chapterCompare); // v0.0.25: главы по порядку
@@ -2502,13 +2636,21 @@ Zvuk.prototype._streamFromConfig = function (name) {
   var self = this;
   var genres = {};
   WAVE_GENRES.forEach(function (x) { genres[x.name] = self.config.get('wave_g_' + x.name) !== false; });
+  var fineGenres = {};
+  WaveGenres.FAMILIES.forEach(function (family) {
+    var raw = self.config.get('wave_f_' + family.id);
+    if (raw === undefined || raw === null || raw === '') { return; }
+    var genre = WaveGenres.find(family.id, String(raw));
+    if (genre) { fineGenres[family.id] = genre.name; }
+  });
   return {
     name: name || 'Поток 1',
     langvocal: self.config.get('wave_langvocal') || 'all',
     popular: self.config.get('wave_popular') || 'null',
     mood: self.config.get('wave_mood') || 'neutral',
     energy: self.config.get('wave_energy') || 'neutral',
-    genres: genres
+    genres: genres,
+    fineGenres: fineGenres
   };
 };
 
@@ -2543,6 +2685,7 @@ Zvuk.prototype._streamsAdd = function (name) {
   }
   var st = self._streamFromConfig(clean);
   WAVE_GENRES.forEach(function (x) { st.genres[x.name] = false; });
+  st.fineGenres = {};
   data.streams.push(st);
   self._streamsSave(data);
   self.logger.info('ZVUK: поток «' + clean + '» добавлен (всего потоков: ' + data.streams.length + ')');
@@ -3178,7 +3321,13 @@ Zvuk.prototype.search = function (query) {
     var liked = results[1] || {};
     var sections = [];
 
-    var tracks = ((search.tracks || {}).items || []).map(trackToItem).filter(function (item) { return item; });
+    var explicitMode = self._explicitFilter();
+    var tracks = [];
+    ((search.tracks || {}).items || []).forEach(function (t) {
+      if (!t || !explicitAllowed(t.explicit, explicitMode)) { return; }
+      var item = trackToItem(t);
+      if (item) { tracks.push(item); }
+    });
     if (tracks.length) {
       tracks.forEach(function (item) { self._rememberMeta(item); });
       sections.push({ title: 'Треки', availableListViews: ['list'], items: tracks });
@@ -3882,7 +4031,7 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
     var podId = uri.replace('zvuk/podcast/', '');
     self._getPodcastEpisodes(podId)
       .then(function (res) {
-        return self._getTracksMeta(res.itemIds).then(function (items) {
+        return self._getTracksMeta(res.itemIds, { ignoreExplicitFilter: true }).then(function (items) {
           items.forEach(function (i) { self._rememberMeta(i); });
           defer.resolve({
             navigation: {
@@ -3947,7 +4096,7 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
     var bookId = uri.replace('zvuk/book/', '').split('?')[0];
     self._getBookChapters(bookId)
       .then(function (res) {
-        return self._getTracksMeta(res.itemIds).then(function (items) {
+        return self._getTracksMeta(res.itemIds, { ignoreExplicitFilter: true }).then(function (items) {
           items.sort(chapterCompare); // v0.0.25: главы по порядку
           items.forEach(function (i) { self._rememberMeta(i); });
           // v0.0.56: строка запуска с закладки — в шапке списка глав

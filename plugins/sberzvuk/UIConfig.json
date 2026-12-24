@@ -18,7 +18,8 @@
         "label": "Сохранить",
         "data": [
           "token",
-          "quality"
+          "quality",
+          "explicit_filter"
         ]
       },
       "content": [
@@ -54,6 +55,31 @@
             }
           ],
           "description": "FLAC — звук без потерь, нужна подписка. Высокое (320) — почти неотличимо на слух и работает на любой подписке. Среднее — экономит трафик, хорошо для фона."
+        },
+        {
+          "id": "explicit_filter",
+          "type": "select",
+          "element": "select",
+          "label": "Explicit-треки (18+)",
+          "value": {
+            "value": "all",
+            "label": "Показывать все треки"
+          },
+          "options": [
+            {
+              "value": "all",
+              "label": "Показывать все треки"
+            },
+            {
+              "value": "exclude",
+              "label": "Исключать explicit-треки [E]"
+            },
+            {
+              "value": "only",
+              "label": "Только explicit-треки [E]"
+            }
+          ],
+          "description": "Метка [E] означает explicit — взрослое содержание или ненормативную лексику. Режим действует на списки треков, поиск, подборки и персональные потоки. Уже играющий трек и прямой запуск по ссылке не блокируются. Настройка общая для всех потоков."
         }
       ]
     },
@@ -113,6 +139,13 @@
           "description": "Вверху секции кнопки выбирают редактируемый поток: жанры, настроение, энергия, язык и популярность применяются после «Сохранить». Активный поток выбирается в разделе «Управление потоками», там же потоки создаются и удаляются; новый поток настраивается в «Моих потоках»."
         },
         {
+          "id": "instr_explicit",
+          "type": "label",
+          "element": "label",
+          "label": "Explicit-треки [E]",
+          "description": "В названиях explicit-треков показывается метка [E]. В «Аккаунт Звук» есть общий режим: показывать все, исключать explicit или оставить только explicit. Он применяется к спискам треков, поиску, подборкам и персональным потокам."
+        },
+        {
           "id": "instr_indicators",
           "type": "label",
           "element": "label",
@@ -152,7 +185,7 @@
           "type": "label",
           "element": "label",
           "label": "Место на диске после установки",
-"description": "После установки и проверки плагина можно вручную удалить старый клон /home/volumio/SberZvuk (если остался), /tmp/plugins, /data/temp/downloaded_plugin, /tmp/installog и старые .bak в каталоге плагина. Клон монорепозитория /home/volumio/volumio не удаляйте: он общий для radio-for-me и zvuk. Не удаляйте /data/configuration/music_service/zvuk, node_modules, icons/radio_*.png, icons/.bgver и radio_catalog.json."
+          "description": "После установки и проверки плагина можно вручную удалить старый клон /home/volumio/SberZvuk (если остался), /tmp/plugins, /data/temp/downloaded_plugin, /tmp/installog и старые .bak в каталоге плагина. Клон монорепозитория /home/volumio/volumio не удаляйте: он общий для radio-for-me и zvuk. Не удаляйте /data/configuration/music_service/zvuk, node_modules, icons/radio_*.png, icons/.bgver и radio_catalog.json."
         }
       ]
     },
@@ -184,7 +217,14 @@
           "wave_g_metal",
           "wave_g_pop",
           "wave_g_rock",
-          "wave_g_soundtrack"
+          "wave_g_soundtrack",
+          "wave_f_rock",
+          "wave_f_electronic",
+          "wave_f_pop",
+          "wave_f_urban",
+          "wave_f_jazz",
+          "wave_f_world",
+          "wave_f_calm"
         ]
       },
       "content": [
@@ -404,9 +444,660 @@
           "element": "switch",
           "label": "Саундтреки",
           "value": true
+        },
+        {
+          "id": "wave_fine_catalog_hint",
+          "type": "label",
+          "element": "label",
+          "label": "Точные жанры из каталога Звука",
+          "description": "Семь списков ниже открывают полный каталог жанров Звука: рок, электроника, поп, хип-хоп, джаз, фолк и классика. Например, «Русский шансон» выберите в списке «Фолк и мир». Если для потока выбран хотя бы один точный жанр, широкие переключатели выше для него не применяются. Чтобы вернуться к широким жанрам, поставьте «Не выбирать» во всех точных списках."
+        },
+        {
+          "id": "wave_f_rock",
+          "type": "select",
+          "element": "select",
+          "label": "Точный жанр · Рок и метал",
+          "value": {
+            "value": "",
+            "label": "Не выбирать"
+          },
+          "options": [
+            {
+              "value": "",
+              "label": "Не выбирать"
+            },
+            {
+              "value": "alternative_metal",
+              "label": "Альтернативный метал"
+            },
+            {
+              "value": "anatolian_rock",
+              "label": "Анатолийский рок"
+            },
+            {
+              "value": "art_rock",
+              "label": "Арт-рок"
+            },
+            {
+              "value": "christian_rock",
+              "label": "Христианский рок"
+            },
+            {
+              "value": "classic_rock",
+              "label": "Классический рок"
+            },
+            {
+              "value": "death_metal",
+              "label": "Дэт-метал"
+            },
+            {
+              "value": "deathcore",
+              "label": "Дэскор"
+            },
+            {
+              "value": "djent",
+              "label": "Джент"
+            },
+            {
+              "value": "doom_metal",
+              "label": "Дум-метал"
+            },
+            {
+              "value": "folk_metal",
+              "label": "Фолк-метал"
+            },
+            {
+              "value": "folk_rock",
+              "label": "Фолк-рок"
+            },
+            {
+              "value": "funk_rock",
+              "label": "Фанк-рок"
+            },
+            {
+              "value": "garage_rock",
+              "label": "Гаражный рок"
+            },
+            {
+              "value": "glam_metal",
+              "label": "Глэм-метал"
+            },
+            {
+              "value": "gothic_metal",
+              "label": "Готик-метал"
+            },
+            {
+              "value": "gothic_rock",
+              "label": "Готик-рок"
+            },
+            {
+              "value": "grunge",
+              "label": "Гранж"
+            },
+            {
+              "value": "hard_rock",
+              "label": "Хард-рок"
+            },
+            {
+              "value": "hardcore_punk",
+              "label": "Хардкор-панк"
+            },
+            {
+              "value": "heavy_metal",
+              "label": "Хэви-метал"
+            },
+            {
+              "value": "indie_rock",
+              "label": "Инди-рок"
+            },
+            {
+              "value": "industrial_metal",
+              "label": "Индастриал-метал"
+            },
+            {
+              "value": "industrial_rock",
+              "label": "Индастриал-рок"
+            },
+            {
+              "value": "j_rock",
+              "label": "J-Rock"
+            },
+            {
+              "value": "melodic_metal",
+              "label": "Мелодик-метал"
+            },
+            {
+              "value": "metalcore",
+              "label": "Металкор"
+            },
+            {
+              "value": "pop_punk",
+              "label": "Поп-панк"
+            },
+            {
+              "value": "pop_rock",
+              "label": "Поп-рок"
+            },
+            {
+              "value": "post_grunge",
+              "label": "Пост-гранж"
+            },
+            {
+              "value": "post_hardcore",
+              "label": "Пост-хардкор"
+            },
+            {
+              "value": "post_punk",
+              "label": "Пост-панк"
+            },
+            {
+              "value": "post_rock",
+              "label": "Пост-рок"
+            },
+            {
+              "value": "power_metal",
+              "label": "Пауэр-метал"
+            },
+            {
+              "value": "prog_rock",
+              "label": "Прогрессивный рок"
+            },
+            {
+              "value": "progressive_metal",
+              "label": "Прогрессивный метал"
+            },
+            {
+              "value": "psychedelic_rock",
+              "label": "Психоделический рок"
+            },
+            {
+              "value": "punk_rock",
+              "label": "Панк-рок"
+            },
+            {
+              "value": "russian_rock",
+              "label": "Русский рок"
+            },
+            {
+              "value": "shoegaze",
+              "label": "Шугейз"
+            },
+            {
+              "value": "ska",
+              "label": "Ска"
+            },
+            {
+              "value": "ska_punk",
+              "label": "Ска-панк"
+            },
+            {
+              "value": "space_rock",
+              "label": "Спейс-рок"
+            },
+            {
+              "value": "surf_rock",
+              "label": "Сёрф-рок"
+            },
+            {
+              "value": "symphonic_metal",
+              "label": "Симфоник-метал"
+            }
+          ]
+        },
+        {
+          "id": "wave_f_electronic",
+          "type": "select",
+          "element": "select",
+          "label": "Точный жанр · Электроника",
+          "value": {
+            "value": "",
+            "label": "Не выбирать"
+          },
+          "options": [
+            {
+              "value": "",
+              "label": "Не выбирать"
+            },
+            {
+              "value": "breakbeat_breaks",
+              "label": "Брейкбит"
+            },
+            {
+              "value": "breakcore",
+              "label": "Брейккор"
+            },
+            {
+              "value": "chillwave",
+              "label": "Чиллвейв"
+            },
+            {
+              "value": "darkwave",
+              "label": "Дарквейв"
+            },
+            {
+              "value": "digital_hardcore",
+              "label": "Диджитал-хардкор"
+            },
+            {
+              "value": "downtempo",
+              "label": "Даунтемпо"
+            },
+            {
+              "value": "dubstep",
+              "label": "Дабстеп"
+            },
+            {
+              "value": "ebm",
+              "label": "EBM"
+            },
+            {
+              "value": "edm",
+              "label": "EDM"
+            },
+            {
+              "value": "electro",
+              "label": "Электро"
+            },
+            {
+              "value": "french_house",
+              "label": "Французский хаус"
+            },
+            {
+              "value": "future_bass",
+              "label": "Фьючер-бэйс"
+            },
+            {
+              "value": "future_funk",
+              "label": "Фьючер-фанк"
+            },
+            {
+              "value": "glitch",
+              "label": "Глитч"
+            },
+            {
+              "value": "hardbass",
+              "label": "Хардбасс"
+            },
+            {
+              "value": "house",
+              "label": "Хаус"
+            },
+            {
+              "value": "idm",
+              "label": "IDM"
+            },
+            {
+              "value": "industrial",
+              "label": "Индастриал"
+            },
+            {
+              "value": "lo_fi_house",
+              "label": "Lo-Fi хаус"
+            },
+            {
+              "value": "neurofunk",
+              "label": "Нейрофанк"
+            },
+            {
+              "value": "progressive_house",
+              "label": "Прогрессив-хаус"
+            },
+            {
+              "value": "synthwave",
+              "label": "Синтвейв"
+            },
+            {
+              "value": "tech_house",
+              "label": "Тех-хаус"
+            },
+            {
+              "value": "trance",
+              "label": "Транс"
+            },
+            {
+              "value": "trip_hop",
+              "label": "Трип-хоп"
+            },
+            {
+              "value": "witch_house",
+              "label": "Вич-хаус"
+            }
+          ]
+        },
+        {
+          "id": "wave_f_pop",
+          "type": "select",
+          "element": "select",
+          "label": "Точный жанр · Поп и ретро",
+          "value": {
+            "value": "",
+            "label": "Не выбирать"
+          },
+          "options": [
+            {
+              "value": "",
+              "label": "Не выбирать"
+            },
+            {
+              "value": "alternative_pop",
+              "label": "Альтернативный поп"
+            },
+            {
+              "value": "art_pop",
+              "label": "Арт-поп"
+            },
+            {
+              "value": "bedroom_pop",
+              "label": "Бедрум-поп"
+            },
+            {
+              "value": "c_pop",
+              "label": "C-Pop"
+            },
+            {
+              "value": "children",
+              "label": "Детские песни"
+            },
+            {
+              "value": "city_pop",
+              "label": "Сити-поп"
+            },
+            {
+              "value": "disco",
+              "label": "Диско"
+            },
+            {
+              "value": "electro_swing",
+              "label": "Электро-свинг"
+            },
+            {
+              "value": "estrada",
+              "label": "Эстрада"
+            },
+            {
+              "value": "eurodance",
+              "label": "Евродэнс"
+            },
+            {
+              "value": "italo_disco",
+              "label": "Итало-диско"
+            },
+            {
+              "value": "j_pop",
+              "label": "J-Pop"
+            },
+            {
+              "value": "new_wave",
+              "label": "Новая волна"
+            },
+            {
+              "value": "nu_disco",
+              "label": "Ну-диско"
+            },
+            {
+              "value": "synthpop",
+              "label": "Синти-поп"
+            }
+          ]
+        },
+        {
+          "id": "wave_f_urban",
+          "type": "select",
+          "element": "select",
+          "label": "Точный жанр · Хип-хоп и R&B",
+          "value": {
+            "value": "",
+            "label": "Не выбирать"
+          },
+          "options": [
+            {
+              "value": "",
+              "label": "Не выбирать"
+            },
+            {
+              "value": "brazilian_phonk",
+              "label": "Бразильский фонк"
+            },
+            {
+              "value": "emo_rap",
+              "label": "Эмо-рэп"
+            },
+            {
+              "value": "funk",
+              "label": "Фанк"
+            },
+            {
+              "value": "grime",
+              "label": "Грайм"
+            },
+            {
+              "value": "instrumental_hip_hop",
+              "label": "Инструментальный хип-хоп"
+            },
+            {
+              "value": "k_rap",
+              "label": "K-Rap"
+            },
+            {
+              "value": "lo_fi_hip_hop",
+              "label": "Lo-Fi хип-хоп"
+            },
+            {
+              "value": "neo_soul",
+              "label": "Нео-соул"
+            },
+            {
+              "value": "pop_rap",
+              "label": "Поп-рэп"
+            },
+            {
+              "value": "rap_rock",
+              "label": "Рэп-рок"
+            },
+            {
+              "value": "reggaeton",
+              "label": "Реггетон"
+            },
+            {
+              "value": "rnb",
+              "label": "R&B"
+            },
+            {
+              "value": "soul",
+              "label": "Соул"
+            },
+            {
+              "value": "trap",
+              "label": "Трэп"
+            },
+            {
+              "value": "underground_hip_hop",
+              "label": "Андеграундный хип-хоп"
+            }
+          ]
+        },
+        {
+          "id": "wave_f_jazz",
+          "type": "select",
+          "element": "select",
+          "label": "Точный жанр · Джаз и блюз",
+          "value": {
+            "value": "",
+            "label": "Не выбирать"
+          },
+          "options": [
+            {
+              "value": "",
+              "label": "Не выбирать"
+            },
+            {
+              "value": "jazz",
+              "label": "Джаз"
+            },
+            {
+              "value": "bebop",
+              "label": "Бибоп"
+            },
+            {
+              "value": "gospel",
+              "label": "Госпел"
+            },
+            {
+              "value": "jazz_fusion",
+              "label": "Джаз-фьюжн"
+            },
+            {
+              "value": "smooth_jazz",
+              "label": "Смус-джаз"
+            },
+            {
+              "value": "swing",
+              "label": "Свинг"
+            }
+          ]
+        },
+        {
+          "id": "wave_f_world",
+          "type": "select",
+          "element": "select",
+          "label": "Точный жанр · Фолк и мир",
+          "value": {
+            "value": "",
+            "label": "Не выбирать"
+          },
+          "options": [
+            {
+              "value": "",
+              "label": "Не выбирать"
+            },
+            {
+              "value": "latin",
+              "label": "Латиноамериканская"
+            },
+            {
+              "value": "afrobeat",
+              "label": "Афробит"
+            },
+            {
+              "value": "bollywood",
+              "label": "Болливуд"
+            },
+            {
+              "value": "bossa_nova",
+              "label": "Босса-нова"
+            },
+            {
+              "value": "chanson",
+              "label": "Русский шансон"
+            },
+            {
+              "value": "christian",
+              "label": "Христианская"
+            },
+            {
+              "value": "dark_folk",
+              "label": "Дарк-фолк"
+            },
+            {
+              "value": "folk",
+              "label": "Фолк"
+            },
+            {
+              "value": "folk_pop",
+              "label": "Фолк-поп"
+            },
+            {
+              "value": "mambo",
+              "label": "Мамбо"
+            },
+            {
+              "value": "non_music",
+              "label": "Не музыка"
+            },
+            {
+              "value": "religion",
+              "label": "Религиозная"
+            },
+            {
+              "value": "romance",
+              "label": "Романсы"
+            },
+            {
+              "value": "rumba",
+              "label": "Румба"
+            },
+            {
+              "value": "russian_bard",
+              "label": "Бардовская песня"
+            },
+            {
+              "value": "salsa",
+              "label": "Сальса"
+            },
+            {
+              "value": "samba",
+              "label": "Самба"
+            },
+            {
+              "value": "singer_songwriter",
+              "label": "Авторская песня"
+            },
+            {
+              "value": "soviet_music",
+              "label": "Советская музыка"
+            },
+            {
+              "value": "world",
+              "label": "Мир"
+            }
+          ]
+        },
+        {
+          "id": "wave_f_calm",
+          "type": "select",
+          "element": "select",
+          "label": "Точный жанр · Классика и атмосфера",
+          "value": {
+            "value": "",
+            "label": "Не выбирать"
+          },
+          "options": [
+            {
+              "value": "",
+              "label": "Не выбирать"
+            },
+            {
+              "value": "ambient",
+              "label": "Эмбиент"
+            },
+            {
+              "value": "easy_listening",
+              "label": "Лёгкая музыка"
+            },
+            {
+              "value": "lounge",
+              "label": "Лаунж"
+            },
+            {
+              "value": "lullaby",
+              "label": "Колыбельные"
+            },
+            {
+              "value": "neo_classical",
+              "label": "Неоклассика"
+            },
+            {
+              "value": "new_age",
+              "label": "Нью-эйдж"
+            },
+            {
+              "value": "symphony",
+              "label": "Симфоническая музыка"
+            }
+          ]
         }
       ],
-      "description": "Кнопки вверху выбирают поток для редактирования: фильтры ниже показывают и меняют именно его. Активный (играющий) поток остаётся прежним — он указан в разделе «Управление потоками». На иконке потока отображаются выбранные жанры: если выбраны все жанры или ни один — вместо перечисления будет надпись «МИКС». Изменения применяются после кнопки «Сохранить». На иконке потока: левая колонка полосок — Настроение (зелёная), правая — Энергия (оранжевая); чем больше полосок, тем сильнее параметр."
+      "description": "Кнопки вверху выбирают поток для редактирования: фильтры ниже показывают и меняют именно его. Активный (играющий) поток остаётся прежним — он указан в разделе «Управление потоками». На иконке потока отображаются выбранные жанры: если выбраны все жанры или ни один — вместо перечисления будет надпись «МИКС». Изменения применяются после кнопки «Сохранить». На иконке потока: левая колонка полосок — Настроение (зелёная), правая — Энергия (оранжевая); чем больше полосок, тем сильнее параметр. Точный жанр из списков ниже имеет приоритет над широкими жанрами."
     },
     {
       "id": "section_streams",
