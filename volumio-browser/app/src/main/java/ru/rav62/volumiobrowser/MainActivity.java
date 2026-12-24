@@ -935,9 +935,9 @@ public class MainActivity extends Activity {
         int miniScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_MINI, legacyScale), 100, 200);
         int buttonGap = clamp(preferences.getInt(SettingsActivity.KEY_BUTTON_GAP, 8), 0, 32);
         int miniShift = clamp(preferences.getInt(SettingsActivity.KEY_MINI_SHIFT, 20), 0, 40);
-        int bottomLift = clamp(preferences.getInt(
-                SettingsActivity.KEY_BOTTOM_LIFT,
-                SettingsActivity.DEFAULT_BOTTOM_LIFT_DP), 0, SettingsActivity.MAX_BOTTOM_LIFT_DP);
+        int formatSpacing = clamp(preferences.getInt(
+                SettingsActivity.KEY_FORMAT_SPACING,
+                SettingsActivity.DEFAULT_FORMAT_SPACING_DP), 0, SettingsActivity.MAX_FORMAT_SPACING_DP);
         int miniWidth = (int) Math.round(100.0 * miniScale / 100.0 + 2.0 * buttonGap);
         boolean hideAudioOutput = preferences.getBoolean(
                 SettingsActivity.KEY_HIDE_AUDIO_OUTPUT, true);
@@ -1021,10 +1021,10 @@ public class MainActivity extends Activity {
                 + "margin:0 !important;}"
                 + "#playerButtons.mini .fa{font-size:" + px(20 * z) + " !important;}";
         }
-        // Lift the player itself, not a native inset below the WebView. The
-        // page keeps filling the whole screen and the background continues
-        // behind the panel instead of turning into a black strip.
-        css += PlayerLayout.footerLiftCss(bottomLift);
+        // Add bottom padding inside the anchored footer, below the format row.
+        // The footer grows upward and its background covers the padding, so no
+        // transparent strip appears under the mini player.
+        css += PlayerLayout.formatRowSpacingCss(formatSpacing);
         String body = "s.disabled=false;s.textContent=" + JSONObject.quote(css) + ";";
         String script = "(function(){var id='vb-ui-scale';"
                 + "var s=document.getElementById(id);"

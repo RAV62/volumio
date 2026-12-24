@@ -6,13 +6,17 @@ final class PlayerLayout {
     }
 
     /**
-     * Moves the actual player footer up by the requested CSS-pixel distance.
-     * The native WebView stays full-screen, so no separate black inset exists.
+     * Adds real bottom padding to the mini-player footer, below the format row
+     * (FLAC/MP3 and audio parameters). The footer stays anchored to the bottom
+     * edge and grows upward; its background fills the new padding, so there is
+     * no transparent strip below it. Content-box keeps the existing content
+     * height intact while adding the requested space.
      */
-    static String footerLiftCss(int bottomLiftDp) {
-        if (bottomLiftDp <= 0) {
+    static String formatRowSpacingCss(int spacingDp) {
+        if (spacingDp <= 0) {
             return "";
         }
-        return "#footer{transform:translateY(-" + bottomLiftDp + "px) !important;}";
+        return "#footer.mini{box-sizing:content-box !important;padding-bottom:"
+                + spacingDp + "px !important;}";
     }
 }

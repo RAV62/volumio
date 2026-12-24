@@ -6,15 +6,15 @@ import org.junit.Test;
 
 public class PlayerLayoutTest {
     @Test
-    public void zeroLiftLeavesFooterUntouched() {
-        assertEquals("", PlayerLayout.footerLiftCss(0));
-        assertEquals("", PlayerLayout.footerLiftCss(-10));
+    public void zeroSpacingLeavesFooterUntouched() {
+        assertEquals("", PlayerLayout.formatRowSpacingCss(0));
+        assertEquals("", PlayerLayout.formatRowSpacingCss(-10));
     }
 
     @Test
-    public void positiveLiftMovesTheRealFooterUpward() {
+    public void positiveSpacingAddsRealBottomPaddingToTheMiniPlayerFooter() {
         assertEquals(
-                "#footer{transform:translateY(-32px) !important;}",
-                PlayerLayout.footerLiftCss(32));
+                "#footer.mini{box-sizing:content-box !important;padding-bottom:8px !important;}",
+                PlayerLayout.formatRowSpacingCss(8));
     }
 }

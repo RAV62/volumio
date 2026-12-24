@@ -159,7 +159,7 @@
             android:thumbTint="@color/accent" />
 
         <TextView
-            android:id="@+id/bottomClearanceLabel"
+            android:id="@+id/formatSpacingLabel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -167,11 +167,11 @@
             android:textSize="15sp" />
 
         <SeekBar
-            android:id="@+id/bottomClearanceSeek"
+            android:id="@+id/formatSpacingSeek"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:max="160"
+            android:max="32"
             android:progressTint="@color/accent"
             android:thumbTint="@color/accent" />
 
@@ -180,7 +180,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:lineSpacingExtra="3dp"
-            android:text="@string/bottom_clearance_help"
+            android:text="@string/format_spacing_help"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
