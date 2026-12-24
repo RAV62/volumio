@@ -1194,17 +1194,60 @@ yandexMusic.prototype._makeBookStartRow = function (p, tracks) {
     };
 };
 
+yandexMusic.prototype._recordBookPosition = function (chapterId, rawSeek, duration) {
+    var self = this;
+    var mark = Bookmarks.recordPosition(self._bookState, chapterId, rawSeek, duration, Date.now());
+    if (mark) self._saveBookState();
+    return mark;
+};
+
+yandexMusic.prototype._bookPositionFromMpdStatus = function (status, fallbackDuration) {
+    if (!status || typeof status !== 'object') return null;
+    if (status.state !== 'play' && status.state !== 'pause') return null;
+    var elapsed = Number(status.elapsed);
+    if (!isFinite(elapsed) || elapsed < 0) return null;
+    var duration = Number(status.duration);
+    if (!(duration > 0) && typeof status.time === 'string') {
+        duration = Number(status.time.split(':')[1]);
+    }
+    if (!(duration > 0)) duration = Number(fallbackDuration);
+    return { seek: elapsed * 1000, duration: duration > 0 ? duration : 0 };
+};
+
 yandexMusic.prototype._saveBookMarkNow = function () {
     var self = this;
+    function warn(e) {
+        self.logger.warn('YANDEX_MUSIC: позиция книги не сохранена: ' + (e.message || e));
+    }
     try {
         var state = self.commandRouter.stateMachine.getState();
-        if (!state || state.status !== 'play') return;
+        if (!state || state.status !== 'play') return Promise.resolve(null);
         var chapterId = self._trackIdFromState(state);
-        if (!chapterId) return;
-        var mark = Bookmarks.recordPosition(self._bookState, chapterId, state.seek, state.duration, Date.now());
-        if (mark) self._saveBookState();
+        if (!chapterId) return Promise.resolve(null);
+        var fallbackDuration = state.duration;
+        var mpd = self.mpdPlugin;
+        if (!mpd || typeof mpd.sendMpdCommand !== 'function') {
+            return Promise.resolve(self._recordBookPosition(chapterId, state.seek, fallbackDuration));
+        }
+        // В consume-режиме Volumio getState().seek — это локальный таймер,
+        // который не учитывает перемотку MPD. Для закладки читаем реальную
+        // позицию у MPD, иначе после «Продолжить с закладки» она откатится
+        // к нескольким секундам и перезапишет правильное место в книге.
+        return Promise.resolve()
+            .then(function () { return mpd.sendMpdCommand('status', []); })
+            .then(function (status) {
+                var position = self._bookPositionFromMpdStatus(status, fallbackDuration);
+                if (!position) return null;
+                // Пока ждали MPD, глава могла смениться. Старую позицию
+                // новой главе не приписываем.
+                var latest = self.commandRouter.stateMachine.getState();
+                if (!latest || self._trackIdFromState(latest) !== chapterId) return null;
+                return self._recordBookPosition(chapterId, position.seek, position.duration);
+            })
+            .catch(function (e) { warn(e); return null; });
     } catch (e) {
-        self.logger.warn('YANDEX_MUSIC: позиция книги не сохранена: ' + (e.message || e));
+        warn(e);
+        return Promise.resolve(null);
     }
 };
 
@@ -1280,14 +1323,36 @@ yandexMusic.prototype._applyBookSeek = function (track, seq) {
             // и сама делит их на 1000 перед командой MPD. В закладке — секунды.
             self.logger.info('YANDEX_MUSIC: продолжаю книгу с позиции ' + seek + ' с');
             return self.mpdPlugin.seek(seek * 1000);
-        }).then(function () {
-            defer.resolve();
+        }).then(function (result) {
+            // getState() в consume-режиме отдаёт currentSeek локального таймера,
+            // а не позицию, которую мы только что передали MPD. Переставляем
+            // его вместе с UI, иначе полоса и закладки снова начнутся с нуля.
+            self._syncStateMachineSeek(seek * 1000);
+            defer.resolve(result);
         }, function (e) {
             self.logger.warn('YANDEX_MUSIC: не удалось продолжить книгу с позиции ' + seek + ': ' + (e.message || e));
             defer.resolve();
         });
     }, 250);
     return defer.promise;
+};
+
+yandexMusic.prototype._syncStateMachineSeek = function (positionMs) {
+    var self = this;
+    try {
+        var stateMachine = self.commandRouter && self.commandRouter.stateMachine;
+        var position = Number(positionMs);
+        if (!stateMachine || !isFinite(position) || position < 0) return;
+        stateMachine.currentSeek = Math.round(position);
+        if (typeof stateMachine.pushState === 'function') {
+            var pushed = stateMachine.pushState();
+            if (pushed && typeof pushed.catch === 'function') pushed.catch(function (e) {
+                self.logger.warn('YANDEX_MUSIC: не удалось обновить позицию в UI: ' + (e && e.message ? e.message : e));
+            });
+        }
+    } catch (e) {
+        self.logger.warn('YANDEX_MUSIC: не удалось обновить позицию в UI: ' + (e.message || e));
+    }
 };
 
 yandexMusic.prototype._refreshFavouriteItems = function () {
@@ -2065,7 +2130,10 @@ yandexMusic.prototype.onPushState = function (state) {
 yandexMusic.prototype.seek = function (timepos) {
     var self = this;
 
-    return self.mpdPlugin.seek(timepos);
+    return self.mpdPlugin.seek(timepos).then(function (result) {
+        self._syncStateMachineSeek(Number(timepos));
+        return result;
+    });
 };
 
 // Stop

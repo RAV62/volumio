@@ -1770,6 +1770,56 @@ test('Yandex audiobooks: глава помечается книгой, закл�
   }
 });
 
+test('Yandex audiobooks: закладка берёт реальную позицию MPD, а не таймер Volumio после перемотки', async function () {
+  const YandexMusic = loadYandexMusic().YandexMusic;
+  const plugin = Object.create(YandexMusic.prototype);
+  const dir = fs.mkdtempSync(path.join(__dirname, '.yandex-book-test-'));
+  const file = path.join(dir, 'book_state.json');
+  plugin.logger = { warn: function () {}, info: function () {} };
+  plugin._bookState = Bookmarks.emptyState();
+  plugin._bookStatePath = file;
+  plugin._streamToTrack = { 'http://127.0.0.1:6601/book-stream': '101' };
+  const commands = [];
+  const liveState = { status: 'play', uri: 'http://127.0.0.1:6601/book-stream', seek: 38368, duration: 311 };
+  plugin.commandRouter = { stateMachine: { getState: function () { return liveState; } } };
+  let mpdStatus = { state: 'play', elapsed: '119.250', duration: '311.000' };
+  plugin.mpdPlugin = {
+    sendMpdCommand: async function (command) {
+      commands.push(command);
+      return mpdStatus;
+    }
+  };
+  try {
+    plugin._rememberBookTracks([{
+      isAudiobook: true, uri: 'yandex_music/track/101@book1', bookId: 'book1',
+      title: 'Глава 1', album: 'Книга', duration: 311
+    }]);
+    // После восстановления закладки MPD уже на 119 секунде, а getState()
+    // продолжает показывать локальный таймер Volumio (38 секунд).
+    const mark = await plugin._saveBookMarkNow();
+    assert.deepEqual(commands, ['status']);
+    assert.equal(mark.seek, 119);
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).books.book1.seek, 119);
+
+    // Пауза могла примениться до ответа status — позицию всё равно сохраняем.
+    mpdStatus = { state: 'pause', elapsed: '122.800', duration: '311.000' };
+    const paused = await plugin._saveBookMarkNow();
+    assert.equal(paused.seek, 122);
+
+    // Если за время запроса глава сменилась, старую позицию не приписываем новой.
+    plugin.mpdPlugin.sendMpdCommand = async function () {
+      liveState.uri = 'http://127.0.0.1:6601/other-book-stream';
+      plugin._streamToTrack[liveState.uri] = '102';
+      return { state: 'play', elapsed: '5.000', duration: '311.000' };
+    };
+    const skipped = await plugin._saveBookMarkNow();
+    assert.equal(skipped, null);
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).books.book1.seek, 122);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('Yandex audiobooks: перемотка в миллисекундах после старта главы отменяется при смене трека', async function () {
   const YandexMusic = loadYandexMusic().YandexMusic;
   const plugin = Object.create(YandexMusic.prototype);
@@ -1777,6 +1827,11 @@ test('Yandex audiobooks: перемотка в миллисекундах пос
   var logged = [];
   plugin.logger = { warn: function () {}, info: function (line) { logged.push(line); } };
   plugin.mpdPlugin = { seek: async function (position) { seeks.push(position); } };
+  let pushes = 0;
+  plugin.commandRouter = { stateMachine: {
+    currentSeek: 4000,
+    pushState: function () { pushes++; return Promise.resolve(); }
+  } };
   plugin._bookSeekSeq = 5;
   const track = { resumeBookId: 'book1', resumeSeek: 27 };
   const cancelled = plugin._applyBookSeek(track, 5);
@@ -1785,7 +1840,14 @@ test('Yandex audiobooks: перемотка в миллисекундах пос
   assert.deepEqual(seeks, []);
   await plugin._applyBookSeek(track, 6);
   assert.deepEqual(seeks, [27000]);
+  assert.equal(plugin.commandRouter.stateMachine.currentSeek, 27000);
+  assert.equal(pushes, 1);
   assert.ok(logged.some(function (line) { return line.indexOf('27 с') !== -1; }));
   await plugin._applyBookSeek({}, 7);
   assert.deepEqual(seeks, [27000]);
+
+  await plugin.seek(123000);
+  assert.deepEqual(seeks, [27000, 123000]);
+  assert.equal(plugin.commandRouter.stateMachine.currentSeek, 123000);
+  assert.equal(pushes, 2);
 });
