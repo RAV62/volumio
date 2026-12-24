@@ -3,8 +3,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background"
-    android:paddingBottom="@dimen/screen_bottom_clearance">
+    android:background="@color/background">
 
     <WebView
         android:id="@+id/webView"

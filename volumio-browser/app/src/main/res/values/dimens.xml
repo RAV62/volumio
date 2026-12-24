@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Extra clearance for displays whose lower edge hides part of the WebUI. -->
-    <dimen name="screen_bottom_clearance">48dp</dimen>
-</resources>

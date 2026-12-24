@@ -225,8 +225,6 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        applyBottomClearance();
-
         webView = findViewById(R.id.webView);
         progressBar = findViewById(R.id.progressBar);
         errorPanel = findViewById(R.id.errorPanel);
@@ -275,8 +273,6 @@ public class MainActivity extends Activity {
         if (webView == null) {
             return;
         }
-        applyBottomClearance();
-
         String savedUrl = getSavedUrl();
         if (savedUrl.isEmpty()) {
             hideVoiceSearchButton();
@@ -907,20 +903,6 @@ public class MainActivity extends Activity {
         webView.evaluateJavascript(script, null);
     }
 
-    private void applyBottomClearance() {
-        View root = findViewById(R.id.root);
-        if (root == null) {
-            return;
-        }
-        int dp = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE)
-                .getInt(
-                        SettingsActivity.KEY_BOTTOM_CLEARANCE,
-                        SettingsActivity.DEFAULT_BOTTOM_CLEARANCE_DP);
-        dp = clamp(dp, 0, SettingsActivity.MAX_BOTTOM_CLEARANCE_DP);
-        int px = Math.round(dp * getResources().getDisplayMetrics().density);
-        root.setPadding(root.getPaddingLeft(), root.getPaddingTop(), root.getPaddingRight(), px);
-    }
-
     private void syncWebViewportMetrics() {
         if (webView == null) {
             return;
@@ -953,6 +935,9 @@ public class MainActivity extends Activity {
         int miniScale = clamp(preferences.getInt(SettingsActivity.KEY_UI_SCALE_MINI, legacyScale), 100, 200);
         int buttonGap = clamp(preferences.getInt(SettingsActivity.KEY_BUTTON_GAP, 8), 0, 32);
         int miniShift = clamp(preferences.getInt(SettingsActivity.KEY_MINI_SHIFT, 20), 0, 40);
+        int bottomLift = clamp(preferences.getInt(
+                SettingsActivity.KEY_BOTTOM_LIFT,
+                SettingsActivity.DEFAULT_BOTTOM_LIFT_DP), 0, SettingsActivity.MAX_BOTTOM_LIFT_DP);
         int miniWidth = (int) Math.round(100.0 * miniScale / 100.0 + 2.0 * buttonGap);
         boolean hideAudioOutput = preferences.getBoolean(
                 SettingsActivity.KEY_HIDE_AUDIO_OUTPUT, true);
@@ -1029,13 +1014,17 @@ public class MainActivity extends Activity {
                     + "#playerButtons.mini .skip-backward{"
                     + "position:relative !important;}"
                     + "#playerButtons.mini .skip-forward .fa,"
-                    + "#playerButtons.mini .skip-backward .fa{"
-                    + "position:absolute !important;left:50% !important;"
-                    + "top:" + px(Math.max(0, 67.2 - 33.6 * z)) + " !important;"
-                    + "transform:translateX(-50%) !important;"
-                    + "margin:0 !important;}"
-                    + "#playerButtons.mini .fa{font-size:" + px(20 * z) + " !important;}";
+                + "#playerButtons.mini .skip-backward .fa{"
+                + "position:absolute !important;left:50% !important;"
+                + "top:" + px(Math.max(0, 67.2 - 33.6 * z)) + " !important;"
+                + "transform:translateX(-50%) !important;"
+                + "margin:0 !important;}"
+                + "#playerButtons.mini .fa{font-size:" + px(20 * z) + " !important;}";
         }
+        // Lift the player itself, not a native inset below the WebView. The
+        // page keeps filling the whole screen and the background continues
+        // behind the panel instead of turning into a black strip.
+        css += PlayerLayout.footerLiftCss(bottomLift);
         String body = "s.disabled=false;s.textContent=" + JSONObject.quote(css) + ";";
         String script = "(function(){var id='vb-ui-scale';"
                 + "var s=document.getElementById(id);"
