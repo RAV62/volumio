@@ -137,3 +137,28 @@ test('ZVUK saveOptions: сбой ffmpeg не отменяет сохранени
 	assert.ok(plugin.warns >= 1);
 	assert.equal(plugin.uiPushes, 1);
 });
+
+test('ZVUK saveOptions: число строк подписи сохраняется глобально и пересобирает все иконки', async function () {
+	const icon = iconDeferred();
+	const plugin = makePlugin();
+	plugin._values.wave_label_lines = 3;
+	const streams = {active: 0, streams: [{name: 'Первый', genres: {}}, {name: 'Второй', genres: {}}]};
+	plugin._streamsLoad = function () { return streams; };
+	let rebuilds = 0;
+	plugin._streamsSave = function (data) {
+		rebuilds++;
+		assert.equal(data, streams);
+		plugin._waveIconsTask = icon.promise;
+		return icon.promise;
+	};
+	const done = plugin.saveOptions({wave_label_lines: {value: '4'}});
+	await sleepTick();
+	assert.equal(plugin._values.wave_label_lines, 4);
+	assert.equal(rebuilds, 1);
+	assert.equal(plugin._toasts.length, 1, 'итоговый тост ждёт окончания сборки');
+	icon.resolve();
+	await done;
+	assert.equal(plugin._toasts.length, 2);
+	assert.match(plugin._toasts[1].message, /4/);
+	assert.equal(plugin.uiPushes, 1);
+});

@@ -204,7 +204,7 @@ Zvuk.prototype.onVolumioStart = function () {
   // v0.1.3: миграция и иконки — только после загрузки config.json,
   // иначе старые настройки волны теряются и заменяются дефолтами.
   try {
-    WaveIcons.buildAll(self._streamsLoad() || self._streamsMigrate(), WAVE_GENRES).catch(function (e) {
+    self._rebuildWaveIcons(self._streamsLoad() || self._streamsMigrate()).catch(function (e) {
       self.logger.warn('ZVUK: иконки потоков не собраны при старте: ' + e);
     });
   } catch (e) {
@@ -322,6 +322,15 @@ Zvuk.prototype.onStop = function () {
 
 // ---------- Настройки плагина ----------
 
+// v0.1.50: количество строк подписи жанров — общая настройка всех потоков.
+Zvuk.prototype._waveLabelLines = function () {
+  return WaveIcons.labelLinesLimit(this.config.get('wave_label_lines'));
+};
+
+Zvuk.prototype._rebuildWaveIcons = function (data) {
+  return WaveIcons.buildAll(data, WAVE_GENRES, { maxLines: this._waveLabelLines() });
+};
+
 Zvuk.prototype.getUIConfig = function () {
   var self = this;
   var defer = libQ.defer();
@@ -389,7 +398,7 @@ Zvuk.prototype.getUIConfig = function () {
     }
     // v0.0.80: подстановка сохранённых значений — селекторы объектом-вариантом,
     // совпавшая опция ищется по строковому сравнению значения
-    var selectIds = { quality: 1, wave_langvocal: 1, wave_popular: 1, wave_mood: 1, wave_energy: 1 };
+    var selectIds = { quality: 1, wave_langvocal: 1, wave_popular: 1, wave_mood: 1, wave_energy: 1, wave_label_lines: 1 };
     uiconf.sections.forEach(function (sec) {
       (sec.content || []).forEach(function (item) {
         if (!item || !item.id) return;
@@ -533,6 +542,13 @@ Zvuk.prototype.saveOptions = function (data) {
       var ee = readVal(data.wave_energy);
       if (['calm', 'neutral', 'energy'].indexOf(ee) >= 0) { self.config.set('wave_energy', ee); }
     }
+    var _labelLinesChanged = false;
+    if (data && data.wave_label_lines !== undefined) {
+      var _oldLines = self._waveLabelLines();
+      var _newLines = WaveIcons.labelLinesLimit(readVal(data.wave_label_lines));
+      self.config.set('wave_label_lines', _newLines);
+      _labelLinesChanged = _newLines !== _oldLines;
+    }
     // v0.0.76: жанры — одиннадцать переключателей wave_g_<slug>
     if (data) {
       for (var gi = 0; gi < WAVE_GENRES.length; gi++) {
@@ -608,13 +624,23 @@ Zvuk.prototype.saveOptions = function (data) {
       ', popular: ' + self.config.get('wave_popular') +
       ', mood: ' + self.config.get('wave_mood') +
       ', energy: ' + self.config.get('wave_energy') +
+      ', label lines: ' + self._waveLabelLines() +
       ', genres: ' + WAVE_GENRES.filter(function (x) { return self.config.get('wave_g_' + x.name) !== false; }).map(function (x) { return x.name; }).join(', '));
+
+    // v0.1.50: смена числа строк пересобирает подписи всех потоков, даже если
+    // фильтры не менялись. Если зеркало/добавление уже поставили задачу —
+    // не дублируем её. _streamsSave сам пишет журнал ошибок сборки.
+    if (_labelLinesChanged && !self._waveIconsTask) {
+      self._streamsSave(_svd);
+    }
 
     // Тост: подтверждение сохранения — не дублируем тосты потоков
     if (!_streamsTouched) {
       if (_waveTouched && _saveSel !== null) {
         toast('success', 'Звук',
           'Фильтры применены к потоку «' + (_svd.streams[_saveSel].name || ('Поток ' + (_saveSel + 1))) + '»');
+      } else if (_labelLinesChanged) {
+        toast('success', 'Звук', 'Количество строк подписей на иконках: ' + self._waveLabelLines());
       } else if (!_waveTouched) {
         toast('success', 'Звук',
           'Настройки сохранены, токен: ' + (self.token ? 'задан' : 'не задан'));
@@ -2458,7 +2484,7 @@ Zvuk.prototype._streamsSave = function (data) {
   // v0.1.42: асинхронно и по очереди — ffmpeg больше не блокирует event loop.
   var task;
   try {
-    task = WaveIcons.buildAll(data, WAVE_GENRES);
+    task = self._rebuildWaveIcons(data);
   } catch (e) {
     self.logger.warn('ZVUK: иконки потоков не пересобраны: ' + e);
     task = Promise.reject(e);

@@ -171,8 +171,9 @@ test('иконка собирается из утверждённых слоёв
 		'временные текстовые файлы убраны после сборки');
 
 	const cached = JSON.parse(fs.readFileSync(path.join(env.iconsDir, 'wave_0.json'), 'utf8'));
-	assert.equal(cached.v, 8);
+	assert.equal(cached.v, 9);
 	assert.equal(cached.p, 3);
+	assert.equal(cached.n, 3);
 });
 
 test('популярность выбирает одну, две или три звезды и сбрасывает кэш', async function (t) {
@@ -213,6 +214,63 @@ test('подпись Zvuk Headline: узкий шрифт умещает бол�
 		'КЛАССИЧЕСКАЯ\nЭЛЕКТРОННАЯ · ХИП-ХОП');
 	st.genres = {classical: true, electronic: true, instrumental: true, soundtrack: true};
 	assert.equal(WaveIcons.labelFor(st, genres), null);
+});
+
+test('лимит строк настраивается от 1 до 4; некорректное значение возвращает три', function () {
+	const genres = [
+		{name: 'easy_listening_ambient', label: 'Лёгкая · музыка · эмбиент'},
+		{name: 'electronic', label: 'Электронная'},
+		{name: 'instrumental_acoustic', label: 'Инструментальная'},
+		{name: 'soundtrack', label: 'Саундтреки'}
+	];
+	const st = {genres: {easy_listening_ambient: true, electronic: true, instrumental_acoustic: true, soundtrack: true}};
+	assert.equal(WaveIcons.labelFor(st, genres), null, 'в три строки подпись не помещается');
+	assert.equal(WaveIcons.labelFor(st, genres, 4),
+		'ЛЁГКАЯ · МУЗЫКА\nЭМБИЕНТ · ЭЛЕКТРОННАЯ\nИНСТРУМЕНТАЛЬНАЯ\nСАУНДТРЕКИ');
+	assert.equal(WaveIcons.labelLinesLimit('4'), 4);
+	assert.equal(WaveIcons.labelLinesLimit(4), 4);
+	for (const bad of [undefined, null, '', 0, 5, 2.5, 'abc']) {
+		assert.equal(WaveIcons.labelLinesLimit(bad), 3, String(bad));
+	}
+	for (const limit of [1, 2, 3]) assert.equal(WaveIcons.labelFor(st, genres, limit), null);
+});
+
+test('четыре строки: кегль 66 px, шаг 76 px, подпись не закрывает индикаторы и не обрезается', function (t) {
+	const env = setup(t);
+	fs.mkdirSync(env.iconsDir);
+	const renderEnv = Object.assign({}, env, {idx: 0});
+	const label = 'ЛЁГКАЯ · МУЗЫКА\nЭМБИЕНТ · ЭЛЕКТРОННАЯ\nИНСТРУМЕНТАЛЬНАЯ\nСАУНДТРЕКИ';
+	const built = WaveIcons.compositionFor(WaveIcons.layersFor(stream('Первый')), label, renderEnv, true);
+	try {
+		const ys = Array.from(built.spec.graph.matchAll(/:y=(\d+)\[dt\d+\]/g),
+			function (m) { return Number(m[1]); });
+		assert.deepEqual(ys, [709, 785, 861, 937]);
+		for (const size of built.spec.graph.matchAll(/fontsize=(\d+)/g)) assert.equal(Number(size[1]), 66);
+		assert.equal(built.spec.graph.match(/drawtext=/g).length, 4);
+		assert.ok(ys[0] > 698, 'первая строка ниже шкал');
+		// У Zvuk Headline видимая высота строки заметно меньше кегля:
+		// при 66 px последняя строка (y=937) видимо заканчивается около 990 px
+		// и помещается в квадрат 1001 px. Проверяем по фактическому рендеру.
+		assert.ok(ys[3] + 58 <= 1001, 'низ последней строки в пределах иконки');
+	} finally {
+		built.textFiles.forEach(function (file) { fs.rmSync(file, {force: true}); });
+	}
+});
+
+test('смена лимита строк пересобирает подписи, не меняя фильтры и настройки одного потока', async function (t) {
+	const env = setup(t);
+	const fake = runner(0);
+	const options = {
+		assetsDir: env.assetsDir, iconsDir: env.iconsDir,
+		fontPath: env.fontPath, ffmpegRun: fake.run
+	};
+	const data = {streams: [stream('Первый')]};
+	await WaveIcons.buildAll(data, GENRES, Object.assign({}, options, {maxLines: 3}));
+	await WaveIcons.buildAll(data, GENRES, Object.assign({}, options, {maxLines: 3}));
+	assert.equal(fake.calls.length, 1, 'тот же лимит использует кэш');
+	await WaveIcons.buildAll(data, GENRES, Object.assign({}, options, {maxLines: 4}));
+	assert.equal(fake.calls.length, 2, 'новый лимит меняет хеш и вызывает ffmpeg');
+	assert.equal(JSON.parse(fs.readFileSync(path.join(env.iconsDir, 'wave_0.json'), 'utf8')).n, 4);
 });
 
 test('многословные жанры делятся точкой и переносятся по словам', function () {

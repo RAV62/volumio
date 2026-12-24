@@ -27,6 +27,10 @@
     "type": "string",
     "value": "neutral"
   },
+  "wave_label_lines": {
+    "type": "number",
+    "value": 3
+  },
   "wave_stream_sel": {
     "type": "number",
     "value": 0

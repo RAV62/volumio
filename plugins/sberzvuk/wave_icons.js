@@ -4,10 +4,11 @@
 // добавляет стеклянную капсулу со звёздами, настроение и энергия — две
 // шкалы, а подпись жанров рисуется шрифтом Zvuk Headline Demo Bold.
 //
-// Правила подписи: все выбранные жанры помещаются в три строки. Длинные
-// названия переносятся по словам; внутри строки слова разделяются точкой.
-// Если не помещается хотя бы одна буква — МИКС. Строки центрируются по
-// горизонтали. Логотип станции не используется и не перекрашивается.
+// Правила подписи: пользователь выбирает максимум строк (1–4, по умолчанию
+// три). Длинные названия переносятся по словам; внутри строки слова
+// разделяются точкой. Если не помещается хотя бы одна буква — МИКС. Строки
+// центрируются по горизонтали. Логотип станции не используется и не
+// перекрашивается.
 
 const fs = require('fs');
 const path = require('path');
@@ -39,7 +40,12 @@ const LINE_STEP = 104;      // v0.1.48: межстрочный интервал 
 const GENRES_CENTER_Y = 822; // общий центр сетки подписей в 1, 2 или 3 строки
 const TEXT_COLOR = 'white';
 const TEXT_SHADOW = { color: 'black@0.45', x: 0, y: 2 };
-const MAX_LABEL_LINES = 3;
+const DEFAULT_LABEL_LINES = 3;
+const MAX_LABEL_LINES = 4;
+// v0.1.50: четыре строки 72px с шагом 104px уже перекрывают шкалы и нижний
+// край. Для них — чуть меньший кегль и плотнее интерлиньяж; 1–3 строки
+// сохраняют утверждённую предыдущими сборками вёрстку без изменений.
+const FOUR_LINE_LAYOUT = { fontSize: 66, lineStep: 76, centerY: 823 };
 
 // Ширины букв Zvuk Headline Demo Bold 72px (единицы шрифта при 72px).
 // Перенос считается без рендера и без системных шрифтов.
@@ -51,11 +57,19 @@ function textWidth(s) {
   return w;
 }
 
+// Значение из настроек может прийти строкой или числом. Некорректное —
+// прежнее поведение (три строки).
+function labelLinesLimit(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_LABEL_LINES ? n : DEFAULT_LABEL_LINES;
+}
+
 // Подпись жанров: null → МИКС. Слова многословного жанра можно переносить:
 // разделитель «·» остаётся только между словами одной строки, на переносе
 // он не висит в конце или начале строки.
-function labelFor(st, WAVE_GENRES) {
+function labelFor(st, WAVE_GENRES, maxLines) {
   if (!WAVE_GENRES || !WAVE_GENRES.length) return 'МИКС';
+  const lineLimit = labelLinesLimit(maxLines);
   const words = [];
   WAVE_GENRES.forEach(function (g) {
     if (!(st && st.genres && st.genres[g.name])) return;
@@ -78,7 +92,7 @@ function labelFor(st, WAVE_GENRES) {
     const cand = cur ? cur + words[i].sep + word : word;
     if (textWidth(cand) <= FIELD_W) { cur = cand; continue; }
     lines.push(cur);
-    if (lines.length >= MAX_LABEL_LINES) return null; // в три строки не влезает
+    if (lines.length >= lineLimit) return null; // не влезает в выбранный лимит
     cur = word;
   }
   if (cur) lines.push(cur);
@@ -125,6 +139,11 @@ function filterPath(p) {
 
 function quoteFilter(s) {
   return "'" + filterPath(s) + "'";
+}
+
+function layoutFor(lineCount) {
+  if (lineCount === MAX_LABEL_LINES) return FOUR_LINE_LAYOUT;
+  return { fontSize: FONT_SIZE, lineStep: LINE_STEP, centerY: GENRES_CENTER_Y };
 }
 
 // v0.1.42: запуск ffmpeg только асинхронно. Раньше spawnSync блокировал
@@ -194,16 +213,17 @@ function compositionFor(layers, label, env, withText) {
     // (примерно 10px на карточке шириной 300px). Шкалы подняты до y=572,
     // чтобы три строки помещались между ними и нижним краем. Каждая строка —
     // отдельный drawtext.
-    const firstLineY = GENRES_CENTER_Y - (lines.length - 1) * LINE_STEP / 2;
+    const layout = layoutFor(lines.length);
+    const firstLineY = layout.centerY - (lines.length - 1) * layout.lineStep / 2;
     for (let li = 0; li < lines.length; li++) {
       const tf = path.join(env.iconsDir, '.wave_label_' + env.idx + '_' + li + '.txt');
       fs.writeFileSync(tf, lines[li]);
       textFiles.push(tf);
       chain.push('[' + current + ']drawtext=fontfile=' + quoteFilter(env.fontPath) +
         ':textfile=' + quoteFilter(tf) +
-        ':fontsize=' + FONT_SIZE + ':fontcolor=' + TEXT_COLOR +
+        ':fontsize=' + layout.fontSize + ':fontcolor=' + TEXT_COLOR +
         ':shadowcolor=' + TEXT_SHADOW.color + ':shadowx=' + TEXT_SHADOW.x + ':shadowy=' + TEXT_SHADOW.y +
-        ':x=(w-text_w)/2:y=' + (firstLineY + li * LINE_STEP) + '[dt' + li + ']');
+        ':x=(w-text_w)/2:y=' + (firstLineY + li * layout.lineStep) + '[dt' + li + ']');
       current = 'dt' + li;
     }
   }
@@ -219,9 +239,10 @@ async function buildOne(idx, st, WAVE_GENRES, env) {
   if (!fs.existsSync(src)) return;
   const out = path.join(env.iconsDir, 'wave_' + idx + '.png');
   const hashFile = path.join(env.iconsDir, 'wave_' + idx + '.json');
-  const label = labelFor(st, WAVE_GENRES) || 'МИКС';
+  const maxLines = labelLinesLimit(env.maxLines);
+  const label = labelFor(st, WAVE_GENRES, maxLines) || 'МИКС';
   const params = JSON.stringify({
-    v: 8, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label
+    v: 9, l: layers.lang, m: st && st.mood, e: st && st.energy, p: layers.stars, t: label, n: maxLines
   });
   try {
     if (fs.existsSync(out) && fs.existsSync(hashFile) && fs.readFileSync(hashFile, 'utf8') === params) return;
@@ -267,6 +288,7 @@ async function buildAllNow(data, WAVE_GENRES, options) {
     assetsDir: opts.assetsDir || ASSETS_DIR,
     iconsDir: opts.iconsDir || ICONS_DIR,
     fontPath: opts.fontPath || FONT_PATH,
+    maxLines: labelLinesLimit(opts.maxLines),
     run: opts.ffmpegRun || ffmpegRun
   };
   if (!fs.existsSync(path.join(env.assetsDir, 'wave_all.png'))) return;
@@ -306,5 +328,7 @@ module.exports = {
   labelFor: labelFor,
   starsFor: starsFor,
   layersFor: layersFor,
-  compositionFor: compositionFor
+  compositionFor: compositionFor,
+  labelLinesLimit: labelLinesLimit,
+  layoutFor: layoutFor
 };
