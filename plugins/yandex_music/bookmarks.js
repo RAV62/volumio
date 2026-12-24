@@ -86,14 +86,19 @@ function rememberSongs(state, songs) {
 	return changed;
 }
 
+function clampSeconds(raw, duration) {
+	var seconds = finiteNumber(raw);
+	var dur = finiteNumber(duration);
+	if (dur > 0 && seconds > dur) seconds = dur;
+	return Math.floor(seconds);
+}
+
 function normalizeSeek(raw, duration) {
 	var seek = Number(raw);
-	var dur = finiteNumber(duration);
 	if (!isFinite(seek) || seek < 0) return 0;
-	// MPD/Volumio сообщают seek в миллисекундах, а duration — в секундах.
-	if (dur > 0 && seek > dur) seek = seek / 1000;
-	if (dur > 0 && seek > dur) seek = dur;
-	return Math.floor(seek);
+	// MPD/Volumio всегда сообщают seek в миллисекундах, а duration — в секундах.
+	// Не угадываем единицы по величине: 91 мс в начале главы — это не 91 секунда.
+	return clampSeconds(seek / 1000, duration);
 }
 
 function recordPosition(state, chapterId, rawSeek, rawDuration, now, randomFn) {
@@ -139,7 +144,8 @@ function resumePlan(state, bookId, items, randomFn) {
 	}
 	if (index === -1) return { mode: 'none', stale: true };
 	var duration = finiteNumber(tracks[index].duration);
-	var saved = normalizeSeek(mark.seek, duration);
+	// В book_state.json позиция уже хранится в секундах.
+	var saved = clampSeconds(mark.seek, duration);
 	if (saved <= 0 || (duration > 0 && saved >= duration - 10)) return { mode: 'none', stale: true };
 	// Небольшой откат, как в Звуке: после паузы не теряем первые слова главы.
 	var rnd = typeof randomFn === 'function' ? randomFn() : Math.random();

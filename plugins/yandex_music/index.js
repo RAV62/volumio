@@ -1276,7 +1276,10 @@ yandexMusic.prototype._applyBookSeek = function (track, seq) {
             return;
         }
         Promise.resolve().then(function () {
-            return self.mpdPlugin.seek(seek);
+            // Активная реализация ControllerMpd.seek в Volumio ждёт миллисекунды
+            // и сама делит их на 1000 перед командой MPD. В закладке — секунды.
+            self.logger.info('YANDEX_MUSIC: продолжаю книгу с позиции ' + seek + ' с');
+            return self.mpdPlugin.seek(seek * 1000);
         }).then(function () {
             defer.resolve();
         }, function (e) {

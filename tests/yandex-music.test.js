@@ -1770,11 +1770,12 @@ test('Yandex audiobooks: глава помечается книгой, закл�
   }
 });
 
-test('Yandex audiobooks: перемотка после старта главы отменяется при смене трека', async function () {
+test('Yandex audiobooks: перемотка в миллисекундах после старта главы отменяется при смене трека', async function () {
   const YandexMusic = loadYandexMusic().YandexMusic;
   const plugin = Object.create(YandexMusic.prototype);
   const seeks = [];
-  plugin.logger = { warn: function () {} };
+  var logged = [];
+  plugin.logger = { warn: function () {}, info: function (line) { logged.push(line); } };
   plugin.mpdPlugin = { seek: async function (position) { seeks.push(position); } };
   plugin._bookSeekSeq = 5;
   const track = { resumeBookId: 'book1', resumeSeek: 27 };
@@ -1783,7 +1784,8 @@ test('Yandex audiobooks: перемотка после старта главы �
   await cancelled;
   assert.deepEqual(seeks, []);
   await plugin._applyBookSeek(track, 6);
-  assert.deepEqual(seeks, [27]);
+  assert.deepEqual(seeks, [27000]);
+  assert.ok(logged.some(function (line) { return line.indexOf('27 с') !== -1; }));
   await plugin._applyBookSeek({}, 7);
-  assert.deepEqual(seeks, [27]);
+  assert.deepEqual(seeks, [27000]);
 });

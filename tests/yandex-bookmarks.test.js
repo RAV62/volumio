@@ -40,7 +40,8 @@ test('Закладки: метаданные глав берутся тольк�
 
 test('Закладки: позиция переводится из миллисекунд MPD и не сохраняется в конце главы', function () {
   assert.equal(Bookmarks.normalizeSeek(12345, 100), 12);
-  assert.equal(Bookmarks.normalizeSeek(42, 100), 42);
+  assert.equal(Bookmarks.normalizeSeek(42, 100), 0);
+  assert.equal(Bookmarks.normalizeSeek(91, 311), 0, 'короткий старт главы не превращается в 91 секунду');
   assert.equal(Bookmarks.normalizeSeek(500, 100), 0, 'полсекунды в миллисекундах округляются вниз');
   assert.equal(Bookmarks.normalizeSeek(150000, 100), 100, 'позиция не выходит за длительность главы');
   assert.equal(Bookmarks.normalizeSeek(-5, 100), 0);
