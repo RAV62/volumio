@@ -19,7 +19,6 @@ var favorites = require('./favorites.js');
 var pages = require('./pages.js');
 var PluginUpdater = require('./plugin-update');
 var Bookmarks = require('./bookmarks.js');
-var DiagnosticLog = require('./diagnostic-log.js');
 var nodePath = require('path');
 var util = require('util');
 
@@ -66,11 +65,7 @@ function yandexMusic(context) {
 
     self.context = context;
     self.commandRouter = self.context.coreCommand;
-    self._diagnostics = new DiagnosticLog({
-        file: '/data/configuration/music_service/yandex_music/diagnostic.log',
-        process: process
-    });
-    self.logger = self._diagnostics.wrapLogger(self.context.logger);
+    self.logger = self.context.logger;
     self.configManager = self.context.configManager;
     self._updater = PluginUpdater.createUpdater({
         repo: 'RAV62/volumio',
@@ -130,9 +125,6 @@ yandexMusic.prototype.onVolumioStart = function()
     var configFile = self.commandRouter.pluginManager.getConfigurationFile(this.context,'config.json');
     self.config = new (require('v-conf'))();
     self.config.loadFile(configFile);
-    self._diagnostics.setFile(nodePath.join(nodePath.dirname(configFile), 'diagnostic.log'));
-    self._diagnostics.setSecret(self.config.get('token'));
-    self._diagnostics.setEnabled(DiagnosticLog.truthy(self.config.get('diagnostic_log')));
     self._bookStatePath = nodePath.join(nodePath.dirname(configFile), 'book_state.json');
     self._bookState = Bookmarks.readState(self._bookStatePath, self.logger);
     self.loadI18n();
@@ -145,10 +137,6 @@ yandexMusic.prototype.onVolumioStart = function()
 yandexMusic.prototype.onStart = function() {
     var self = this;
 
-    if (self._diagnostics) {
-        self._diagnostics.attachProcessHooks();
-        self._diagnostics.info('plugin onStart');
-    }
     self.addToBrowseSources();
     self.mpdPlugin = self.commandRouter.pluginManager.getPlugin('music_service', 'mpd');
 
@@ -170,10 +158,6 @@ yandexMusic.prototype.onStart = function() {
 yandexMusic.prototype.onStop = function() {
     var self = this;
 
-    if (self._diagnostics) {
-        self._diagnostics.info('plugin onStop');
-        self._diagnostics.detachProcessHooks();
-    }
     self._uninstallFavouriteHook();
     self._updater.stopAutoCheck();
     self._stopBookMarkTimer();
@@ -218,9 +202,6 @@ yandexMusic.prototype.getI18n = function (key) {
 yandexMusic.prototype.initClient = function() {
     var self = this;
 
-    if (self._diagnostics) {
-        self._diagnostics.setSecret(self.config.get('token'));
-    }
     self.uid = undefined;
     self.playlists = {};
     self.browseCache.del('root');
@@ -326,7 +307,6 @@ yandexMusic.prototype.getUIConfig = function() {
                     }
                 ]
             });
-            uiconf.sections.push(self._diagnosticsUIConfig());
             defer.resolve(uiconf);
             }).catch(function() {
                 defer.reject(new Error());
@@ -375,42 +355,6 @@ yandexMusic.prototype._sectionsUIConfig = function() {
                 value: self._sectionVisible(page.id)
             };
         })
-    };
-};
-
-yandexMusic.prototype._diagnosticLogPath = function() {
-    return this._diagnostics && this._diagnostics.file ?
-        this._diagnostics.file : '/data/configuration/music_service/yandex_music/diagnostic.log';
-};
-
-yandexMusic.prototype._diagnosticsEnabled = function() {
-    return !!(this.config && DiagnosticLog.truthy(this.config.get('diagnostic_log')));
-};
-
-yandexMusic.prototype._diagnosticsUIConfig = function() {
-    var self = this;
-    return {
-        id: 'yandex_music_diagnostics',
-        element: 'section',
-        label: self.getI18n('DIAGNOSTICS'),
-        icon: 'fa-file-text-o',
-        description: self.getI18n('DIAGNOSTIC_LOG_TIP') + '\n' + self._diagnosticLogPath(),
-        onSave: {
-            type: 'controller',
-            endpoint: 'music_service/yandex_music',
-            method: 'configDiagnosticsSave'
-        },
-        saveButton: {
-            label: self.getI18n('SAVE'),
-            data: ['diagnostic_log']
-        },
-        content: [{
-            id: 'diagnostic_log',
-            type: 'boolean',
-            element: 'switch',
-            label: self.getI18n('DIAGNOSTIC_LOG'),
-            value: self._diagnosticsEnabled()
-        }]
     };
 };
 
@@ -632,18 +576,6 @@ yandexMusic.prototype.configSectionsSave = function(data) {
     self.browseCache.del('root');
     self.commandRouter.pushToastMessage('success', self.getI18n('YM'), self.getI18n('SECTIONS_SAVED'));
     self._refreshCurrentPage();
-    return libQ.resolve();
-};
-
-yandexMusic.prototype.configDiagnosticsSave = function(data) {
-    var self = this;
-    var enabled = !!(data && DiagnosticLog.truthy(data.diagnostic_log));
-    self.config.set('diagnostic_log', enabled);
-    if (self._diagnostics) {
-        self._diagnostics.setEnabled(enabled);
-    }
-    self.commandRouter.pushToastMessage('success', self.getI18n('DIAGNOSTICS'),
-        self.getI18n(enabled ? 'DIAGNOSTIC_LOG_ENABLED' : 'DIAGNOSTIC_LOG_DISABLED'));
     return libQ.resolve();
 };
 

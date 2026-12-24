@@ -10,9 +10,5 @@
   "hq": {
     "type": "boolean",
     "value": false
-  },
-  "diagnostic_log": {
-    "type": "boolean",
-    "value": false
   }
 }

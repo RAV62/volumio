@@ -115,10 +115,5 @@
   "WAVE_FILTER_GROUP_TITLE":"My Wave —",
   "WAVE_FILTER_GROUP_TIP":"Turn off the streams you do not need in this group. Changes apply after saving.",
   "WAVE_FILTERS_SAVED":"Wave settings saved",
-  "WAVE_FILTER_NO_LIST":"The stream list is not available yet. Check your account sign-in and internet connection, then open My Wave and enter settings again.",
-  "DIAGNOSTICS":"Diagnostics",
-  "DIAGNOSTIC_LOG":"Save error log",
-  "DIAGNOSTIC_LOG_TIP":"Writes plugin errors and warnings to a file (4 MB max). The log survives restarts and plugin updates. Enable it while testing.",
-  "DIAGNOSTIC_LOG_ENABLED":"Error log enabled",
-  "DIAGNOSTIC_LOG_DISABLED":"Error log disabled"
+  "WAVE_FILTER_NO_LIST":"The stream list is not available yet. Check your account sign-in and internet connection, then open My Wave and enter settings again."
 }

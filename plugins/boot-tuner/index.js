@@ -7,6 +7,13 @@ var cp = require('child_process');
 var libQ = require('/volumio/node_modules/kew');
 var PluginUpdater = require('./plugin-update');
 var BT = require('./lib/boot-tuner');
+var DiagnosticLog = require('./diagnostic-log.js');
+var WinstonTransport = null;
+try {
+	WinstonTransport = require('/volumio/node_modules/winston-transport');
+} catch (e) {
+	WinstonTransport = null;
+}
 
 var CATEGORY = 'system_controller';
 var NAME = 'boot-tuner';
@@ -122,6 +129,12 @@ function BootTuner(context) {
 	this.context = context;
 	this.commandRouter = context.coreCommand;
 	this.logger = context.logger;
+	this._diagnostics = new DiagnosticLog({
+		file: path.join(DATA_DIR, 'diagnostic.log'),
+		process: process,
+		logger: this.logger,
+		Transport: WinstonTransport
+	});
 	this._busy = false;
 	this._testTimer = null;
 	this._testAttempts = 0;
@@ -163,7 +176,8 @@ BootTuner.prototype._defaultState = function () {
 		previousTest: null,
 		diskSpeed: null,
 		testPending: false,
-		lastCheckedVersion: ''
+		lastCheckedVersion: '',
+		diagnosticLog: false
 	};
 };
 
@@ -1067,6 +1081,27 @@ BootTuner.prototype._saveReapplyAsync = async function (data) {
 	return {};
 };
 
+BootTuner.prototype._saveDiagnosticsAsync = async function (data) {
+	var self = this;
+	var state = self._loadState();
+	var enabled = !!(data && DiagnosticLog.truthy(data.diagnostic_log));
+	state.diagnosticLog = enabled;
+	self._saveState(state);
+	var cleared = true;
+	if (self._diagnostics) {
+		cleared = self._diagnostics.setEnabled(enabled);
+	}
+	if (enabled) {
+		self._toast('success', 'Общий журнал ошибок включён.');
+	} else if (cleared === false) {
+		self._toast('warning', 'Журнал ошибок выключен, но очистить его файлы не удалось.');
+	} else {
+		self._toast('success', 'Журнал ошибок выключен и очищен.');
+	}
+	self._pushUIConfig();
+	return {};
+};
+
 BootTuner.prototype._reapplyTogglesAsync = async function () {
 	var self = this;
 	if (self._busy) { self._toast('warning', 'Дождитесь завершения текущей операции.'); return {}; }
@@ -1181,12 +1216,20 @@ BootTuner.prototype._onStart = async function () {
 
 BootTuner.prototype.onStart = function () {
 	var self = this;
+	if (self._diagnostics) {
+		try {
+			self._diagnostics.setEnabled(!!self._loadState().diagnosticLog);
+		} catch (e) {
+			self.logger.error('BOOT-TUNER: diagnostics start: ' + (e && e.message ? e.message : e));
+		}
+	}
 	if (self._updater) self._updater.startAutoCheck();
 	self._onStart().catch(function (e) { self.logger.error('BOOT-TUNER: onStart: ' + e.message); });
 	return libQ.resolve({});
 };
 
 BootTuner.prototype.onStop = function () {
+	if (this._diagnostics) this._diagnostics.suspend();
 	if (this._updater) this._updater.stopAutoCheck();
 	if (this._testTimer) { clearInterval(this._testTimer); this._testTimer = null; }
 	return libQ.resolve({});
@@ -1294,6 +1337,20 @@ BootTuner.prototype._buildUI = function (state, m) {
 		id: 'section_diag', element: 'section', label: 'Диагностика и тест', icon: 'fa-rocket',
 		description: 'Текущие параметры системы и кнопка теста загрузки.',
 		content: diagContent
+	});
+
+	sections.push({
+		id: 'section_error_log', element: 'section', label: 'Журнал ошибок', icon: 'fa-file-text-o',
+		description: 'Общий журнал ошибок и предупреждений всех плагинов и служб Volumio. ' +
+			'Файл до 4 МБ: ' + this._diagnostics.file + '. При выключении журнал очищается.',
+		onSave: {type: 'controller', endpoint: ENDPOINT, method: 'saveDiagnostics'},
+		saveButton: {label: 'Сохранить', data: ['diagnostic_log']},
+		content: [{
+			id: 'diagnostic_log', element: 'switch', type: 'boolean',
+			label: 'Сохранять общий журнал ошибок',
+			description: 'Записывает ошибки и предупреждения всех плагинов, включая ZVUK, Яндекс Музыку и этот плагин, а также необработанные ошибки процесса Volumio. Журнал сохраняется после перезапуска. Включайте на время тестирования; при выключении все его файлы удаляются.',
+			value: !!state.diagnosticLog
+		}]
 	});
 
 	// Главный результат: когда уже можно нажимать Play
@@ -1563,6 +1620,11 @@ BootTuner.prototype.saveToggles = function (data) {
 BootTuner.prototype.saveReapply = function (data) {
 	var self = this;
 	return self._kewAsync(function () { return self._saveReapplyAsync(data); });
+};
+
+BootTuner.prototype.saveDiagnostics = function (data) {
+	var self = this;
+	return self._kewAsync(function () { return self._saveDiagnosticsAsync(data); });
 };
 
 BootTuner.prototype.reapplyToggles = function () {
