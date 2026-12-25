@@ -56,6 +56,9 @@ function makePlugin(overrides) {
 	plugin._pushUIConfig = function () { plugin.uiPushes = (plugin.uiPushes || 0) + 1; };
 	plugin._resetUserCaches = function () {};
 	plugin._waveIconsTask = null;
+	plugin._startToastProgress = function () {
+		throw new Error('saveOptions не должен запускать периодический пульс тостов');
+	};
 	plugin.uiPushes = 0;
 	plugin._toasts = toasts;
 	plugin._values = values;
@@ -72,7 +75,7 @@ function iconDeferred(plugin) {
 	return {promise: promise, resolve: resolve, reject: reject};
 }
 
-test('ZVUK saveOptions: тост сохранения держится до конца сборки иконок, затем заменяется итогом', async function () {
+test('ZVUK saveOptions: стартовый тост показывается один раз, итог — после сборки иконок', async function () {
 	const icon = iconDeferred();
 	let streams = [{name: 'Первый', langvocal: 'all', popular: '0', mood: 'neutral', energy: 'neutral', genres: {}}];
 	const plugin = makePlugin();
@@ -98,7 +101,7 @@ test('ZVUK saveOptions: тост сохранения держится до ко
 	assert.equal(plugin.uiPushes, 1);
 });
 
-test('ZVUK saveOptions: предупреждение показывается один раз после остановки прогресса', async function () {
+test('ZVUK saveOptions: предупреждение показывается один раз после сохранения', async function () {
 	const plugin = makePlugin();
 	plugin._streamsLoad = function () {
 		return {active: 0, streams: [{name: 'Первый'}, {name: 'Второй'}]};
@@ -161,6 +164,37 @@ test('ZVUK saveOptions: число строк подписи сохраняет�
 	assert.equal(plugin._toasts.length, 2);
 	assert.match(plugin._toasts[1].message, /4/);
 	assert.equal(plugin.uiPushes, 1);
+});
+
+test('ZVUK wave_label_lines: сырое число из старого конфига читается, а сохранение создаёт typed-запись', function () {
+	const plugin = makePlugin();
+	// Повторяем поведение v-conf: голое число без {type,value} метод get() не видит.
+	const store = {wave_label_lines: 3};
+	plugin.config = {
+		data: store,
+		get: function (key) {
+			const prop = store[key];
+			if (prop === undefined) return undefined;
+			if (prop === null || typeof prop !== 'object' || !('type' in prop) || !('value' in prop)) return undefined;
+			return prop.value;
+		},
+		has: function (key) { return Object.prototype.hasOwnProperty.call(store, key); },
+		set: function (key, value) {
+			const prop = store[key];
+			if (prop !== undefined) {
+				if (prop !== null && typeof prop === 'object' && 'type' in prop && 'value' in prop) prop.value = value;
+				// Иначе v-conf пишет в .value примитива и get() продолжает возвращать undefined.
+			} else {
+				store[key] = {type: typeof value, value: value};
+			}
+		},
+		delete: function (key) { delete store[key]; }
+	};
+
+	assert.equal(plugin._waveLabelLines(), 3, 'старое число не должно молча превращаться в дефолт');
+	assert.equal(plugin._setWaveLabelLines(4), 4);
+	assert.deepEqual(store.wave_label_lines, {type: 'number', value: 4});
+	assert.equal(plugin._waveLabelLines(), 4);
 });
 
 test('ZVUK saveOptions: explicit_filter глобальный, сохраняется отдельно и не переписывает выбранный поток', async function () {

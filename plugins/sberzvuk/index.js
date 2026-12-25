@@ -264,6 +264,12 @@ Zvuk.prototype.onStart = function () {
   // v0.0.32: догляд тегов — независимая от фильтра защита от затирания MPD
   try { self._installTagWatcher(); } catch (e) { self.logger.error('ZVUK: tag watcher: ' + e); }
 
+  // v0.1.53: избранное Звука удаляется через его собственный раздел, а не
+  // через локальное избранное Volumio. Перехват нужен, чтобы ядро не
+  // подменило открытую страницу Звука списком локальных избранных треков.
+  self._currentBrowseUri = null;
+  try { self._installFavouriteHook(); } catch (e) { self.logger.error('ZVUK: favourite hook: ' + e); }
+
   // Регистрация источника «Звук» в сетке источников
   self.commandRouter.volumioAddToBrowseSources({
     name: BROWSE_SOURCE_NAME,
@@ -318,6 +324,8 @@ Zvuk.prototype.onStop = function () {
     self._waveActive = false;
     self._wavePlayingIdx = null;
     try { self._restoreStateFilter(); } catch (e) { /* best-effort */ }
+    try { self._uninstallFavouriteHook(); } catch (e) { /* best-effort */ }
+    self._currentBrowseUri = null;
   } catch (e) {
     self.logger.error('ZVUK: onStop: ' + e);
   }
@@ -330,7 +338,29 @@ Zvuk.prototype.onStop = function () {
 
 // v0.1.50: количество строк подписи жанров — общая настройка всех потоков.
 Zvuk.prototype._waveLabelLines = function () {
-  return WaveIcons.labelLinesLimit(this.config.get('wave_label_lines'));
+  var value = this.config.get('wave_label_lines');
+  if (value === undefined && this.config.data && typeof this.config.data === 'object') {
+    // Старые версии тестового сброса могли записать голое число вместо
+    // {type: 'number', value: N}. v-conf.get() для такого значения отдаёт
+    // undefined, поэтому читаем его напрямую до нормализации при сохранении.
+    value = this.config.data.wave_label_lines;
+    if (value !== null && typeof value === 'object') { value = value.value; }
+  }
+  return WaveIcons.labelLinesLimit(value);
+};
+
+Zvuk.prototype._setWaveLabelLines = function (limit) {
+  var lines = WaveIcons.labelLinesLimit(limit);
+  // v-conf.set() обновляет только .value у существующего свойства. Если в
+  // конфиге лежит голое число, запись снова превратится в undefined. Удаляем
+  // такое свойство: следующий set() создаст правильную пару {type, value}.
+  var typedValue = this.config.get('wave_label_lines');
+  if (typedValue === undefined && typeof this.config.has === 'function' &&
+      typeof this.config.delete === 'function' && this.config.has('wave_label_lines')) {
+    this.config.delete('wave_label_lines');
+  }
+  this.config.set('wave_label_lines', lines);
+  return lines;
 };
 
 Zvuk.prototype._rebuildWaveIcons = function (data) {
@@ -527,13 +557,13 @@ Zvuk.prototype.setUIConfig = function (data) {
 Zvuk.prototype.saveOptions = function (data) {
   var self = this;
   var defer = libQ.defer();
-  var pulse = self._startToastProgress('Сохраняю настройки потоков…');
   var finalToasts = [];
   var toast = function (type, title, message) { finalToasts.push([type, title, message]); };
-  pulse.start();
 
-  // v0.1.42: сначала отдаём WebUI стартовый тост, затем сохраняем настройки.
-  // Сборка иконок потоков асинхронная — heartbeat не даёт тосту исчезнуть.
+  // v0.1.52: один стартовый тост без периодического heartbeat. Nova заменяет
+  // текущий тост на каждый push и перезапускает анимацию, поэтому повторная
+  // отправка каждые 1,5 с выглядела как «этажерка» из тостов.
+  self.commandRouter.pushToastMessage('info', 'Звук', 'Сохраняю настройки потоков…');
   setImmediate(function () {
   var iconTask = null;
   self._waveIconsTask = null;
@@ -585,8 +615,7 @@ Zvuk.prototype.saveOptions = function (data) {
     var _labelLinesChanged = false;
     if (data && data.wave_label_lines !== undefined) {
       var _oldLines = self._waveLabelLines();
-      var _newLines = WaveIcons.labelLinesLimit(readVal(data.wave_label_lines));
-      self.config.set('wave_label_lines', _newLines);
+      var _newLines = self._setWaveLabelLines(readVal(data.wave_label_lines));
       _labelLinesChanged = _newLines !== _oldLines;
     }
     // v0.0.76: жанры — одиннадцать переключателей wave_g_<slug>
@@ -702,7 +731,6 @@ Zvuk.prototype.saveOptions = function (data) {
 
     iconTask = self._waveIconsTask;
   } catch (e) {
-    pulse.stop();
     defer.reject(new Error(e));
     return;
   }
@@ -710,7 +738,6 @@ Zvuk.prototype.saveOptions = function (data) {
   // _streamsSave уже логирует ошибку сборки иконок; здесь важно дождаться
   // завершения очереди и выдать итоговый тост сохранения.
   Promise.resolve(iconTask).catch(function () {}).then(function () {
-    pulse.stop();
     finalToasts.forEach(function (t) { self.commandRouter.pushToastMessage(t[0], t[1], t[2]); });
     // v0.0.11: обновить описание секции без переоткрытия страницы настроек
     self._pushUIConfig();
@@ -1333,6 +1360,102 @@ Zvuk.prototype._invalidateLikedSets = function () {
   this._likedSetsAt = 0;
 };
 
+Zvuk.prototype._installFavouriteHook = function () {
+  var self = this;
+  var manager = self.commandRouter && self.commandRouter.playListManager;
+  if (!manager || typeof manager.removeFromFavourites !== 'function') {
+    return;
+  }
+  if (self._favouriteHook && self._favouriteHook.manager === manager &&
+      manager.removeFromFavourites === self._favouriteHook.wrapper) {
+    return;
+  }
+  self._uninstallFavouriteHook();
+  var original = manager.removeFromFavourites;
+  var wrapper = function (name, service, uri) {
+    if (service === 'zvuk' && self._favouriteTargetFromUri(uri)) {
+      // Штатный обработчик ядра после этого вызова всегда присылает
+      // listFavourites(). Оставляем его promise ожидающим, а обновление
+      // раздела Звука и сердечка делаем сами после ответа API Звука.
+      var pending = libQ.defer();
+      Promise.resolve().then(function () {
+        return self.removeFromFavourites({ uri: uri, service: service });
+      }).catch(function (err) {
+        if (self.logger) {
+          self.logger.warn('ZVUK: снятие лайка: ' +
+            (err && err.message ? err.message : err));
+        }
+      });
+      return pending.promise;
+    }
+    return original.apply(this, arguments);
+  };
+  self._favouriteHook = { manager: manager, original: original, wrapper: wrapper };
+  manager.removeFromFavourites = wrapper;
+};
+
+Zvuk.prototype._uninstallFavouriteHook = function () {
+  var hook = this._favouriteHook;
+  if (!hook) {
+    return;
+  }
+  if (hook.manager.removeFromFavourites === hook.wrapper) {
+    hook.manager.removeFromFavourites = hook.original;
+  }
+  this._favouriteHook = null;
+};
+
+Zvuk.prototype._refreshCurrentPage = function () {
+  var self = this;
+  var uri = self._currentBrowseUri;
+  if (!uri || typeof self.handleBrowseUri !== 'function') {
+    return;
+  }
+  Promise.resolve().then(function () {
+    return self.handleBrowseUri(uri);
+  }).then(function (response) {
+    if (!response || self._currentBrowseUri !== uri ||
+        !self.commandRouter || typeof self.commandRouter.broadcastMessage !== 'function') {
+      return;
+    }
+    self.commandRouter.broadcastMessage('pushBrowseLibrary', response);
+  }).catch(function (err) {
+    if (self.logger) {
+      self.logger.warn('ZVUK: обновление страницы после снятия лайка: ' +
+        (err && err.message ? err.message : err));
+    }
+  });
+};
+
+// Трек Звука при лайке сохраняется и в локальном избранном Volumio.
+// После удаления подчищаем эту копию, но не отдаём ядру управление списком:
+// наш hook сам обновит раздел Звука и отправит состояние favourite=false.
+Zvuk.prototype._removeLocalFavourite = function (uri, target) {
+  var self = this;
+  var pm = self.commandRouter && self.commandRouter.playListManager;
+  if (!target || target.type !== 'track' || !pm || !pm.favouritesPlaylistFolder ||
+      typeof pm.commonRemoveFromPlaylist !== 'function') {
+    return libQ.resolve();
+  }
+  try {
+    return libQ.resolve(pm.commonRemoveFromPlaylist(
+      pm.favouritesPlaylistFolder, 'favourites', 'zvuk', uri
+    )).then(function (result) {
+      return result;
+    }, function (e) {
+      if (self.logger) {
+        self.logger.warn('ZVUK: локальная копия избранного не удалена: ' + e);
+      }
+      return null;
+    });
+  } catch (e) {
+    if (self.logger) {
+      self.logger.warn('ZVUK: локальная копия избранного не удалена: ' + e);
+    }
+    return libQ.resolve();
+  }
+};
+
 // URI Звука → тип элемента коллекции Звука.
 Zvuk.prototype._favouriteTargetFromUri = function (uri) {
   if (typeof uri !== 'string') { return null; }
@@ -1397,10 +1520,22 @@ Zvuk.prototype.addToFavourites = function (data) {
 
 Zvuk.prototype.removeFromFavourites = function (data) {
   var self = this;
-  var target = self._favouriteTargetFromUri(data && data.uri);
+  var uri = data && data.uri;
+  var target = self._favouriteTargetFromUri(uri);
   if (!target) { return libQ.resolve(); }
   return self._setLikedOnZvuk(target.type, target.id, false)
-    .then(function () { self._invalidateLikedSets(); })
+    .then(function () {
+      self._invalidateLikedSets();
+      return self._removeLocalFavourite(uri, target);
+    })
+    .then(function () {
+      var state = { service: 'zvuk', uri: uri, favourite: false };
+      if (self.commandRouter && typeof self.commandRouter.emitFavourites === 'function') {
+        self.commandRouter.emitFavourites(state);
+      }
+      self._refreshCurrentPage();
+      return state;
+    })
     .fail(function (e) {
       self.logger.error('ZVUK: снятие лайка ' + target.type + ' ' + target.id + ' не отправлено: ' + e);
       self.commandRouter.pushToastMessage('error', 'Звук',
@@ -3485,6 +3620,7 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
   var self = this;
   var defer = libQ.defer();
 
+  self._currentBrowseUri = uri;
   self.logger.info('ZVUK: browse ' + uri);
 
   if (uri === 'zvuk') {
@@ -3568,7 +3704,13 @@ Zvuk.prototype.handleBrowseUri = function (uri) {
   } else if (uri === 'zvuk/favorites') {
     self._getLikedTracks()
       .then(function (items) {
-        items.forEach(function (i) { self._rememberMeta(i); });
+        items.forEach(function (i) {
+          self._rememberMeta(i);
+          // Британское favourite нужно меню «Удалить из избранного», а
+          // американское favorite красит сердечко в штатном WebUI.
+          i.favourite = true;
+          i.favorite = true;
+        });
         defer.resolve({
           navigation: {
             prev: { uri: 'zvuk' },
