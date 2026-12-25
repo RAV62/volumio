@@ -464,6 +464,7 @@ public class MainActivity extends Activity {
                 applyUiScale();
                 syncWebViewportMetrics();
                 injectBluetoothBridge();
+                injectSourceBadge();
             }
 
             @Override
@@ -1316,6 +1317,17 @@ public class MainActivity extends Activity {
             return;
         }
         String script = loadAsset("bluetooth_bridge.js");
+        if (script == null) {
+            return;
+        }
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void injectSourceBadge() {
+        if (webView == null || webView.getUrl() == null) {
+            return;
+        }
+        String script = loadAsset("source_badge.js");
         if (script == null) {
             return;
         }
