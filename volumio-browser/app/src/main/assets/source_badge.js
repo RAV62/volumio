@@ -51,13 +51,20 @@
 
   var STYLE_ID = 'vb-source-badge-style';
   var BADGE_CLASS = 'vb-source-badge';
+  var INFO_FALLBACK_CLASS = 'vb-source-info-fallback';
+  // Volumio sends an intermediate stop state while the next track is opening.
+  // It can temporarily have no title/URI and no format fields at all. Keep the
+  // last painted values across that short hand-off instead of blinking.
+  var SOURCE_GRACE_MS = 3000;
+  var INFO_GRACE_MS = 3000;
   var CSS = [
     '#trackInfo-samplerate > .vb-source-badge{display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:18px;margin:0 10px 0 0;vertical-align:middle;line-height:0;color:rgba(255,255,255,.9);pointer-events:none;user-select:none;}',
     '#trackInfo-samplerate > .vb-source-badge > img{display:block;width:auto;height:18px;max-width:22px;margin:0;object-fit:contain;pointer-events:none;}',
     '#trackInfo-samplerate > .vb-source-badge > svg{display:block;width:17px;height:17px;margin:0;overflow:visible;pointer-events:none;}',
     '#trackInfo-samplerate.mini > .vb-source-badge{height:15px;min-width:15px;margin-right:7px;}',
     '#trackInfo-samplerate.mini > .vb-source-badge > img{height:15px;max-width:18px;}',
-    '#trackInfo-samplerate.mini > .vb-source-badge > svg{width:14px;height:14px;}'
+    '#trackInfo-samplerate.mini > .vb-source-badge > svg{width:14px;height:14px;}',
+    '#trackInfo-samplerate > .vb-source-info-fallback{display:inline;white-space:nowrap;}'
   ].join('\n');
 
   function lower(value) {
@@ -117,6 +124,52 @@
     }
 
     return null;
+  }
+
+  function hasTrackIdentity(state) {
+    return !!(state
+      && ((String(state.title || state.name || '').trim()) || String(state.uri || '')));
+  }
+
+  // Resolve the badge during metadata hand-offs. A known source wins at once;
+  // an empty identity keeps the previous source for a short grace period. A
+  // different non-empty source (including an unknown one) is never masked.
+  function resolveSource(memory, state, now) {
+    var source = classify(state);
+    if (source) {
+      memory.source = source;
+      memory.sourceAt = now;
+      return source;
+    }
+    if (!hasTrackIdentity(state) && memory.source
+        && now - memory.sourceAt <= SOURCE_GRACE_MS) {
+      return memory.source;
+    }
+    memory.source = null;
+    memory.sourceAt = 0;
+    return null;
+  }
+
+  // Preserve the last non-empty format readout only while Angular is between
+  // states. Once real text returns it replaces the fallback immediately.
+  function resolveInfo(memory, text, now) {
+    if (text) {
+      memory.info = text;
+      memory.infoEmptyAt = 0;
+      return '';
+    }
+    if (!memory.info) {
+      return '';
+    }
+    if (!memory.infoEmptyAt) {
+      memory.infoEmptyAt = now;
+    }
+    if (now - memory.infoEmptyAt <= INFO_GRACE_MS) {
+      return memory.info;
+    }
+    memory.info = '';
+    memory.infoEmptyAt = 0;
+    return '';
   }
 
   function readState(row, win) {
@@ -189,6 +242,48 @@
     }
   }
 
+  function readInfoText(row) {
+    var text = '';
+    for (var i = 0; i < row.children.length; i++) {
+      var child = row.children[i];
+      if (!child) {
+        continue;
+      }
+      if (child.id === 'vb-source-badge'
+          || (child.classList && (child.classList.contains(BADGE_CLASS)
+            || child.classList.contains(INFO_FALLBACK_CLASS)))) {
+        continue;
+      }
+      var part = String(child.textContent || '').replace(/\s+/g, ' ').trim();
+      if (part) {
+        text += (text ? ' ' : '') + part;
+      }
+    }
+    return text;
+  }
+
+  function removeInfoFallback(row) {
+    var nodes = row.querySelectorAll(':scope > .' + INFO_FALLBACK_CLASS);
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      if (nodes[i].parentNode === row) {
+        row.removeChild(nodes[i]);
+      }
+    }
+  }
+
+  function renderInfoFallback(row, text) {
+    var existing = row.querySelector(':scope > .' + INFO_FALLBACK_CLASS);
+    if (!existing) {
+      existing = row.ownerDocument.createElement('span');
+      existing.className = INFO_FALLBACK_CLASS;
+      existing.setAttribute('aria-hidden', 'true');
+      row.appendChild(existing);
+    }
+    if (existing.textContent !== text) {
+      existing.textContent = text;
+    }
+  }
+
   function renderBadge(row, source) {
     var existing = row.querySelector(':scope > #vb-source-badge');
     if (!existing) {
@@ -209,6 +304,7 @@
   }
 
   var testOverride = null;
+  var memory = {source: null, sourceAt: 0, info: '', infoEmptyAt: 0};
 
   function refresh(doc) {
     var row = doc.getElementById('trackInfo-samplerate');
@@ -224,7 +320,17 @@
     if (!state) {
       return;
     }
-    renderBadge(row, classify(state));
+    var now = Date.now();
+    renderBadge(row, resolveSource(memory, state, now));
+
+    // An explicit stop/pause with metadata present keeps its native readout.
+    // Only the temporary empty readout is bridged with the previous text.
+    var info = resolveInfo(memory, readInfoText(row), now);
+    if (info) {
+      renderInfoFallback(row, info);
+    } else {
+      removeInfoFallback(row);
+    }
   }
 
   function start(win) {
@@ -255,6 +361,11 @@
 
     if (typeof win.MutationObserver === 'function') {
       var observer = new win.MutationObserver(function () {
+        // Refresh synchronously in the microtask so a framework rerender never
+        // paints a frame without the badge or format line. schedule() remains
+        // as a second pass for changes outside the observed subtree.
+        ensureStyle(doc);
+        refresh(doc);
         schedule();
       });
       observer.observe(doc.documentElement, { childList: true, subtree: true });
@@ -274,6 +385,11 @@
     start: start,
     sourceConfig: SOURCE_CONFIG,
     _test: {
+      resolveSource: resolveSource,
+      resolveInfo: resolveInfo,
+      resetMemory: function () {
+        memory = {source: null, sourceAt: 0, info: '', infoEmptyAt: 0};
+      },
       refresh: function (win) {
         testOverride = null;
         ensureStyle(win.document);

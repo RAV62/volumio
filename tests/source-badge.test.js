@@ -80,9 +80,40 @@ test('индикатор источника не угадывает неизве
 });
 
 test('индикатор источника содержит все четыре логотипа', function () {
-	assert.deepEqual(Object.keys(badge.sourceConfig).sort(), ['radio', 'usb', 'yandex', 'zvuk']);
-	assert.match(badge.sourceConfig.zvuk.content, /^data:image\/png;base64,/);
-	assert.match(badge.sourceConfig.yandex.content, /^data:image\/png;base64,/);
-	assert.match(badge.sourceConfig.radio.content, /^<svg /);
-	assert.match(badge.sourceConfig.usb.content, /^<svg /);
+  assert.deepEqual(Object.keys(badge.sourceConfig).sort(), ['radio', 'usb', 'yandex', 'zvuk']);
+  assert.match(badge.sourceConfig.zvuk.content, /^data:image\/png;base64,/);
+  assert.match(badge.sourceConfig.yandex.content, /^data:image\/png;base64,/);
+  assert.match(badge.sourceConfig.radio.content, /^<svg /);
+  assert.match(badge.sourceConfig.usb.content, /^<svg /);
+});
+
+test('логотип переживает пустое промежуточное состояние смены трека', function () {
+  const memory = {source: null, sourceAt: 0};
+  const zvuk = {title: 'Track 1', uri: 'https://cdn.zvuk.com/track/1'};
+  const yandex = {title: 'Track 2', service: 'yandex_music'};
+  assert.equal(badge._test.resolveSource(memory, zvuk, 1000), 'zvuk');
+  assert.equal(badge._test.resolveSource(memory, {status: 'stop'}, 1500), 'zvuk');
+  assert.equal(badge._test.resolveSource(memory, {title: '', uri: ''}, 3999), 'zvuk');
+  assert.equal(badge._test.resolveSource(memory, yandex, 4000), 'yandex');
+  assert.equal(badge._test.resolveSource(memory, {status: 'stop'}, 4050), 'yandex');
+  assert.equal(badge._test.resolveSource(memory, {}, 7051), null);
+});
+
+test('новый неизвестный источник не маскируется старым логотипом', function () {
+  const memory = {source: null, sourceAt: 0};
+  assert.equal(badge._test.resolveSource(memory, {title: 'A', service: 'zvuk', uri: 'zvuk:track:1'}, 100), 'zvuk');
+  assert.equal(badge._test.resolveSource(memory, {title: 'B', service: 'spotify', uri: 'spotify:track:2'}, 200), null);
+  assert.equal(memory.source, null);
+});
+
+test('формат файла не пропадает на время промежуточного пустого кадра', function () {
+  const memory = {info: '', infoEmptyAt: 0};
+  assert.equal(badge._test.resolveInfo(memory, '44.1 kHz 16 bit', 1000), '');
+  assert.equal(badge._test.resolveInfo(memory, '', 1100), '44.1 kHz 16 bit');
+  assert.equal(badge._test.resolveInfo(memory, '', 2500), '44.1 kHz 16 bit');
+  assert.equal(badge._test.resolveInfo(memory, '48 kHz 24 bit', 2600), '');
+  assert.equal(memory.info, '48 kHz 24 bit');
+  assert.equal(badge._test.resolveInfo(memory, '', 3000), '48 kHz 24 bit');
+  assert.equal(badge._test.resolveInfo(memory, '', 6001), '');
+  assert.equal(memory.info, '');
 });
