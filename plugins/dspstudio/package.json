@@ -1,0 +1,30 @@
+{
+  "name": "dspstudio",
+  "version": "0.1.0",
+  "description": "Raspberry DSP Studio settings and safe dispatcher for Volumio: card-aware previews and confirmed CamillaDSP switching.",
+  "main": "index.js",
+  "category": "audio_interface",
+  "author": "Raspberry DSP Studio",
+  "license": "MIT",
+  "dependencies": {},
+  "volumio_info": {
+    "prettyName": "Raspberry DSP Studio",
+    "icon": "fa-sliders",
+    "plugin_type": "audio_interface",
+    "boot_priority": 60,
+    "architectures": [
+      "armhf",
+      "arm64",
+      "amd64"
+    ],
+    "os": [
+      "bookworm"
+    ],
+    "details": "English / Русский. Card-aware routing previews (2.0 stereo or 4-way stereo pairs) and a separately confirmed CamillaDSP apply with rollback. Двуязычный интерфейс EN/RU; предпросмотр маршрутизации и отдельно подтверждаемое применение с откатом. Installing the plugin never changes the live audio configuration.",
+    "changelog": "0.1.0: first Volumio settings master with English (default) and Russian UI, read-only previews and a separately confirmed guarded apply."
+  },
+  "engines": {
+    "node": ">=20",
+    "volumio": ">=4"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "schema": "dspstudio.volumio.settings.v1",
+  "ui_lang": "en",
+  "card_profile": "",
+  "template_id": "stereo_2_0",
+  "confirm_apply": false
+}

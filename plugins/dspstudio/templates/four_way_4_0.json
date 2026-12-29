@@ -1,0 +1,7 @@
+{
+  "schema": "dspstudio.volumio_template.v1",
+  "id": "four_way_4_0",
+  "title": "4-way stereo pairs (starter)",
+  "matrix": "configs/stage5_stereo_pairs_2to8.json",
+  "dsp_profile": "configs/stage5_four_way.starter.json"
+}

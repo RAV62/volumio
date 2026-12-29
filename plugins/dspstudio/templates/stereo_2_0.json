@@ -1,0 +1,7 @@
+{
+  "schema": "dspstudio.volumio_template.v1",
+  "id": "stereo_2_0",
+  "title": "2.0 Stereo",
+  "matrix": "configs/transparent_stereo_2to8.json",
+  "dsp_profile": null
+}
