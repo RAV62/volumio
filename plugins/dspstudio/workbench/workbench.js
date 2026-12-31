@@ -14,7 +14,9 @@
   const EQ_TYPES = ['peaking', 'lowshelf', 'highshelf'];
   const MAX_EQ_BANDS = 10;
   const DEFAULT_COMPRESSOR = { threshold_db: -18, ratio: 4, attack_ms: 10, release_ms: 200, makeup_gain_db: 0 };
-  let CHANNEL_COUNT = 8;
+  // No optimistic eight-channel default: until the server reports the selected
+  // playback card, no output is offered for editing.
+  let CHANNEL_COUNT = 0;
   const COPY_FIELDS = [
     { key: 'range', labelKey: 'sectionRange' },
     { key: 'eq', labelKey: 'sectionEq' },
@@ -30,6 +32,23 @@
     runtime: null, runtimeTimer: null, runtimeBusy: null, runtimeInFlight: false, runtimeFailed: false,
     eqDragging: null, copySource: null, copyTargets: [], copyFields: [], settingsSection: null, sectionSnapshot: null,
   };
+
+  function syncChannelCount(state) {
+    const selected = state && state.catalog && state.catalog.ok && state.catalog.data
+      ? state.catalog.data.selected : null;
+    const count = Number(selected && selected.channels);
+    CHANNEL_COUNT = Number.isInteger(count) && count > 0 ? count : 0;
+  }
+
+  function schemeRequiredChannels(scheme) {
+    const reported = Number(scheme && scheme.required_channels);
+    if (Number.isInteger(reported) && reported >= 1) return reported;
+    const enabled = scheme && Array.isArray(scheme.enabled_outputs) ? scheme.enabled_outputs : [];
+    const outputs = scheme && Array.isArray(scheme.outputs)
+      ? scheme.outputs.filter((item) => item && item.enabled).map((item) => Number(item.output) || 1) : [];
+    const numbers = enabled.length ? enabled.map((item) => Number(item) || 1) : outputs;
+    return Math.max(1, ...numbers);
+  }
 
   const STR = {
     ru: {
@@ -61,7 +80,7 @@
       bypassLabel: 'Байпас', bypassOn: 'В обход', bypassOff: 'Обработка активна', bypassShort: 'БАЙПАС', bypassHint: 'Обходит диапазон, EQ, компрессор, усиление, задержку и полярность. Маршрут входа и защитный лимитер сохраняются.', bypassGraph: 'Для выбранного выхода включён байпас: его обработка обойдена, кривая — 0 дБ.', sectionStateBypassed: 'обход',
       turnOn: 'Включить выход {n}', turnOff: 'Выключить выход {n}', tuneOutput: 'Настроить выход {n}: {name}', openOutput: 'Открыть выход {n}',
       saved: 'Сохранено', unsavedChanges: 'Есть несохранённые изменения', hasErrors: 'Проверьте поля', savedSub: 'Ревизия {rev} · {time}', unsavedSub: 'Черновик · ревизия {rev} на устройстве', errorsSub: 'Сохранение недоступно, пока есть ошибки', saveFirstReview: 'Сначала сохраните ревизию', savedToast: 'Ревизия {rev} сохранена. Звук пока не изменён.', createdToast: 'Создана новая схема «{name}». Проверьте её перед применением.', openedToast: 'Схема «{name}» открыта для редактирования.',
-      schemesEmpty: 'Сохранённых личных схем пока нет. Создайте первую из основы ниже.', schemesUnavailable: 'Не удалось получить список схем: {message}', historyEmpty: 'Применений пока не было. Первое появится здесь после проверки схемы.', historyUnavailable: 'Не удалось прочитать историю: {message}', applied: 'Применено и проверено', notApplied: 'Не применено', resultLabel: 'Результат', previousLabel: 'Прежде играла', previousUnknown: 'прежняя конфигурация (снимок сохранён)', previousPersonal: '{name}, ревизия {revision}', historyUnknownScheme: 'Схема',
+      schemesEmpty: 'Сохранённых личных схем пока нет. Создайте первую из основы ниже.', schemesHiddenForCard: 'Скрыто схем для других карт: {count}. Их настройки сохранены; здесь можно работать только с {available} выходами.', schemesUnavailable: 'Не удалось получить список схем: {message}', historyEmpty: 'Применений пока не было. Первое появится здесь после проверки схемы.', historyUnavailable: 'Не удалось прочитать историю: {message}', applied: 'Применено и проверено', notApplied: 'Не применено', resultLabel: 'Результат', previousLabel: 'Прежде играла', previousUnknown: 'прежняя конфигурация (снимок сохранён)', previousPersonal: '{name}, ревизия {revision}', historyUnknownScheme: 'Схема',
       activeBadge: 'Играет', openBadge: 'Открыта', createBase: 'Создать', baseUnavailable: 'Основы недоступны: {message}',
       'base.stereo_2_0.name': 'Стерео 2.0 — прозрачная основа', 'base.stereo_2_0.desc': 'Два полнодиапазонных выхода L и R. Спокойная отправная точка.',
       'base.four_way_4_0.name': 'Четырёхполосная 4.0 — учебный пример', 'base.four_way_4_0.desc': 'Четыре пары выходов с полосами 20–200, 200–1200, 1200–5000 и 5000–20000 Гц.',
@@ -106,7 +125,7 @@
       bypassLabel: 'Bypass', bypassOn: 'Bypassed', bypassOff: 'Processing active', bypassShort: 'BYPASS', bypassHint: 'Skips range, EQ, compressor, gain, delay and polarity. Input routing and the safety limiter stay in place.', bypassGraph: 'Bypass is on for the selected output: its processing is skipped, so the curve is 0 dB.', sectionStateBypassed: 'bypass',
       turnOn: 'Enable output {n}', turnOff: 'Disable output {n}', tuneOutput: 'Edit output {n}: {name}', openOutput: 'Open output {n}',
       saved: 'Saved', unsavedChanges: 'Unsaved changes', hasErrors: 'Check the fields', savedSub: 'Revision {rev} · {time}', unsavedSub: 'Draft · revision {rev} on the device', errorsSub: 'Saving is unavailable until the errors are fixed', saveFirstReview: 'Save the revision first', savedToast: 'Revision {rev} saved. Sound is not changed yet.', createdToast: 'New scheme “{name}” created. Review it before applying.', openedToast: 'Scheme “{name}” is open for editing.',
-      schemesEmpty: 'No personal schemes yet. Create the first one from a starting point below.', schemesUnavailable: 'Could not load schemes: {message}', historyEmpty: 'No apply attempts yet. The first one will appear here after you review and apply a scheme.', historyUnavailable: 'Could not read history: {message}', applied: 'Applied and verified', notApplied: 'Not applied', resultLabel: 'Result', previousLabel: 'Previously playing', previousUnknown: 'previous configuration (snapshot recorded)', previousPersonal: '{name}, revision {revision}', historyUnknownScheme: 'Scheme',
+      schemesEmpty: 'No personal schemes yet. Create the first one from a starting point below.', schemesHiddenForCard: 'Schemes for other cards are hidden: {count}. Their settings are preserved; this card works with {available} outputs only.', schemesUnavailable: 'Could not load schemes: {message}', historyEmpty: 'No apply attempts yet. The first one will appear here after you review and apply a scheme.', historyUnavailable: 'Could not read history: {message}', applied: 'Applied and verified', notApplied: 'Not applied', resultLabel: 'Result', previousLabel: 'Previously playing', previousUnknown: 'previous configuration (snapshot recorded)', previousPersonal: '{name}, revision {revision}', historyUnknownScheme: 'Scheme',
       activeBadge: 'Playing', openBadge: 'Open', createBase: 'Create', baseUnavailable: 'Starting points unavailable: {message}',
       'base.stereo_2_0.name': 'Stereo 2.0 — transparent starting point', 'base.stereo_2_0.desc': 'Two full-range outputs, L and R. A calm baseline.',
       'base.four_way_4_0.name': 'Four-way 4.0 — example', 'base.four_way_4_0.desc': 'Four output pairs with bands 20–200, 200–1200, 1200–5000 and 5000–20000 Hz.',
@@ -1046,7 +1065,7 @@
       showPair(errorText(err)); return;
     }
       A.csrf = res.csrf_token; A.state = res.state; A.lang = res.state.language === 'en' ? 'en' : 'ru';
-      CHANNEL_COUNT = Number(res.state.catalog && res.state.catalog.data && res.state.catalog.data.selected && res.state.catalog.data.selected.channels) || 8;
+      syncChannelCount(res.state);
       const orbitCount = $('welcome-output-count'); if (orbitCount) orbitCount.textContent = String(CHANNEL_COUNT);
     A.runtime = null; updateRuntimeUI(); pollRuntime();
     $('screen-pair').hidden = true; $('screen-app').hidden = false;
@@ -1057,7 +1076,7 @@
   }
   async function refreshStateOnly() {
     try {
-      const res = await api('/api/state'); A.csrf = res.csrf_token; A.state = res.state; CHANNEL_COUNT = Number(res.state.catalog && res.state.catalog.data && res.state.catalog.data.selected && res.state.catalog.data.selected.channels) || 8; renderTopbar();
+      const res = await api('/api/state'); A.csrf = res.csrf_token; A.state = res.state; syncChannelCount(res.state); renderTopbar();
       if ($('schemes-dialog').open) renderSchemes();
       if ($('history-dialog').open) renderHistory();
     } catch (err) { toastError(err); }
@@ -1111,6 +1130,12 @@
   }
   async function openSchemeById(id) {
     if (A.busy) { toast(T('busyPleaseWait'), 'warn'); return; }
+    const scheme = A.state && A.state.schemes && Array.isArray(A.state.schemes.schemes)
+      ? A.state.schemes.schemes.find((item) => item.id === id) : null;
+    if (scheme) {
+      const needed = schemeRequiredChannels(scheme);
+      if (needed > CHANNEL_COUNT) { toast(T('schemeNeedsOutputs', { needed, available: CHANNEL_COUNT }), 'warn'); return; }
+    }
     if (!(await confirmDiscard())) return;
     if (A.view && A.view.id === id) { closeDialog('schemes-dialog'); return; }
     A.busy = true; showBusy(T('opening'));
@@ -2567,11 +2592,12 @@
     const state = A.state; if (!state) return;
     const schemes = state.schemes || {};
     if (!schemes.ok) { list.appendChild(h('div', { class: 'empty-note', text: T('schemesUnavailable', { message: errorText(schemes.error || {}) }) })); }
-    else if (!schemes.schemes.length) list.appendChild(h('div', { class: 'empty-note', text: T('schemesEmpty') }));
     else {
-      for (const scheme of schemes.schemes) {
+      const offered = schemes.schemes.filter((scheme) => schemeRequiredChannels(scheme) <= CHANNEL_COUNT && CHANNEL_COUNT > 0);
+      if (!offered.length) list.appendChild(h('div', { class: 'empty-note', text: T('schemesEmpty') }));
+      for (const scheme of offered) {
         const active = schemeIsActive(scheme); const open = A.view && A.view.id === scheme.id;
-        const needed = Math.max(1, ...(scheme.outputs || []).filter((item) => item.enabled).map((item) => Number(item.output) || 1));
+        const needed = schemeRequiredChannels(scheme);
         const unavailable = needed > CHANNEL_COUNT;
         const badges = [active ? h('span', { class: 'badge', text: T('activeBadge') }) : null, open ? h('span', { class: 'badge badge-amber', text: T('openBadge') }) : null];
         list.appendChild(h('div', { class: `scheme-row${open ? ' current' : ''}` },
@@ -2579,6 +2605,8 @@
           badges,
           h('button', { type: 'button', class: 'scheme-delete', 'aria-label': T('deleteSchemeAria', { name: scheme.name || scheme.id }), title: T('deleteSchemeAria', { name: scheme.name || scheme.id }), text: T('schemeDelete'), onclick: () => deleteScheme(scheme) })));
       }
+      const hidden = schemes.schemes.length - offered.length;
+      if (hidden > 0) list.appendChild(h('div', { class: 'empty-note', text: T('schemesHiddenForCard', { count: hidden, available: CHANNEL_COUNT }) }));
     }
     const bases = $('base-list'); clear(bases); const catalog = state.catalog || {};
     if (!catalog.ok) { bases.appendChild(h('div', { class: 'empty-note', text: T('baseUnavailable', { message: errorText(catalog.error || {}) }) })); return; }

@@ -3,7 +3,7 @@
 You do not need CamillaGUI, YAML, a terminal or filter terminology for normal
 use.
 
-**Version 0.7.7 is an early build for hardware testing.** The plugin settings
+**Version 0.7.9 is an early build for hardware testing.** The plugin settings
 start with a short Getting started guide, followed by the combined **Language
 and updates** section and then the remaining settings. The interface switches
 between Russian and English. Update checks use our GitHub repository; installing
@@ -16,6 +16,11 @@ whole selection without changing the sound. After Apply, the button and warnings
 glow bright red. The other output sections open in separate windows with a graph
 and numeric fields. The three steps later in this guide describe the standard
 Volumio page, which remains available.
+
+The number of outputs follows the connected sound card. A stereo card offers
+only two outputs: wider starting schemes are not offered in the Workbench, and
+personal schemes for other cards are hidden without being deleted. The number
+of outputs in the settings page has the same limit.
 
 ## Opening the Workbench
 
@@ -256,8 +261,10 @@ fresh prepare and a fresh explicit confirmation.
 
 ## If the wrong scheme is playing
 
-Compare **Playing now** in step 2. To return to personal 6.0, choose **My car
-6.0** in step 1, prepare it, check the eight outputs, then confirm in step 3.
+Compare **Playing now** in step 2. To return to personal 6.0 when it is offered
+for your card, choose **My car 6.0** in step 1, prepare it, check the available
+outputs, then confirm in step 3. This wider option is not offered for a stereo
+card.
 For troubleshooting open the separate technical section at the bottom and read
 **Last switching attempt**. It is not needed for everyday use.
 
@@ -296,15 +303,14 @@ copying settings and deleting schemes — are now available in the separate
 
 ## What has been checked and what has not
 
-Version 0.7.7 is an early build for testing on different hardware. It has been
-checked by automated tests and in a browser. Version 0.7.6 was installed from
-the release with the official SDK on our Volumio 4.264 bench (Raspberry Pi
-3B+, armhf, U7) after a reset of user data; the transparent stereo route was
-checked with silence. Version 0.7.7 was installed with the official SDK over
-0.7.6 on the same bench: the plugin and CamillaDSP are running and the built-in
-update check reads `main` and sees the current version, 0.7.7. Version 0.7.7
-changes the update source and documentation, not the DSP code; audio was not
-listened to again after this update. A fresh official image and other DACs, boards and Volumio
+Version 0.7.9 is an early build for testing on different hardware. It has been
+checked by automated tests and in a browser. On our Volumio 4.264 bench
+(Raspberry Pi 3B+, armhf) with version 0.7.9 installed, an ordinary stereo USB
+card, USB I2S PRIME SUPER Stereo 2.0, was checked: automatic profile, creating,
+previewing and applying a stereo scheme, two outputs in the interface, and
+preservation of hidden wider personal schemes. CamillaDSP ran with two outputs.
+Music by ear and other ordinary USB cards were not tested. A fresh official
+image and other DACs, boards and Volumio
 versions still need testing. Graphs are calculated from the scheme, not
 measured in your room or car. The compressor, delays, polarity and live bypass
 have software and interface checks, but those do not replace extended listening

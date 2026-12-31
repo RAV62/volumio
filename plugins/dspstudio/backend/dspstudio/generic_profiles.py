@@ -26,7 +26,9 @@ from .profiles import CardProfile, parse_card_profile
 
 _FORMAT_ORDER = ("S16_LE", "S24_3_LE", "S32_LE", "S24_4_LJ_LE", "S24_4_RJ_LE", "F32_LE", "F64_LE")
 _RATE_ORDER = (48000, 44100, 96000, 192000, 88200, 32000, 16000, 8000)
-_CHANNEL_ORDER = (8, 6, 4, 2)
+# A card may expose any output count from 2 through 8 (for example 3 for
+# 2+1), not only the common even counts. Prefer the widest advertised mode.
+_CHANNEL_ORDER = tuple(range(8, 1, -1))
 
 
 @dataclass(frozen=True)

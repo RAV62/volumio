@@ -47,6 +47,23 @@ function number(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+// A project may still contain the eight logical rows used by the renderer.
+// Only rows that are actually enabled require physical outputs on the card.
+function requiredChannels(scheme) {
+  const outputs = scheme && Array.isArray(scheme.outputs) ? scheme.outputs : [];
+  return Math.max(1, ...outputs.filter(function (item) { return item && item.enabled; })
+    .map(function (item) { return Number(item.output) || 1; }));
+}
+
+function listRequiredChannels(scheme) {
+  if (scheme && Number.isInteger(Number(scheme.required_channels)) && Number(scheme.required_channels) >= 1) {
+    return Number(scheme.required_channels);
+  }
+  const enabled = scheme && Array.isArray(scheme.enabled_outputs) ? scheme.enabled_outputs : [];
+  if (enabled.length) return Math.max(1, ...enabled.map(function (item) { return Number(item) || 1; }));
+  return requiredChannels(scheme);
+}
+
 function parseCookies(header) {
   const result = {};
   for (const part of String(header || '').split(';')) {
@@ -246,20 +263,35 @@ class WorkbenchServer {
     }
   }
 
+  _requireCardChannels(scheme, profile) {
+    const needed = requiredChannels(scheme);
+    const available = Number(profile && profile.channels);
+    if (!Number.isInteger(available) || available < 1) {
+      throw localError('CARD_CHANNELS_UNKNOWN', 'the selected playback card did not report a valid output channel count');
+    }
+    if (needed > available) {
+      throw localError('SCHEME_CHANNELS_UNSUPPORTED',
+        `This scheme needs output ${needed}, but the selected playback card has only ${available} channels. Choose a smaller template or disable outputs above channel ${available}.`);
+    }
+    return available;
+  }
+
   async state() {
     const settled = await Promise.all([
       this._result(() => this._catalog(), (value) => {
         const catalog = this._safeCatalog(value);
         try {
           const profile = this._chooseProfile(value);
-          catalog.selected = { profile_id: profile.id, channels: Number(profile.channels || 8) };
+          catalog.selected = { profile_id: profile.id, channels: Number(profile.channels || 0) };
         } catch (_) { catalog.selected = null; }
         return catalog;
       }),
       this._result(() => this.bridge('schemes')),
       this._result(() => this.bridge('scheme-history', ['--history-root', this.historyRoot])),
     ]);
-    const schemes = settled[1].ok ? (settled[1].data.schemes || []) : [];
+    const schemes = settled[1].ok ? (settled[1].data.schemes || []).map(function (item) {
+      return { ...item, required_channels: listRequiredChannels(item) };
+    }) : [];
     const attempts = settled[2].ok ? (settled[2].data.attempts || []) : [];
     return {
       language: this.plugin._lang(),
@@ -286,6 +318,8 @@ class WorkbenchServer {
 
   async open(id) {
     const view = await this._view(id);
+    const profile = this._chooseProfile(await this._catalog());
+    this._requireCardChannels(view.revision.scheme, profile);
     return { view };
   }
 
@@ -296,11 +330,15 @@ class WorkbenchServer {
     const profile = this._chooseProfile(catalog);
     const template = (catalog.templates || []).find(function (item) { return item.id === base && item.available !== false; });
     if (!template) throw localError('INVALID_REQUEST', 'unavailable starting scheme');
-    if (Number(template.channels_needed || 2) > Number(profile.channels || 0)) {
+    const available = Number(profile.channels);
+    if (!Number.isInteger(available) || available < 1) {
+      throw localError('CARD_CHANNELS_UNKNOWN', 'the selected playback card did not report a valid output channel count');
+    }
+    if (Number(template.channels_needed || 2) > available) {
       throw localError('TEMPLATE_CHANNELS_UNSUPPORTED',
         `This starting point needs ${template.channels_needed} outputs, but the selected playback device has only ${profile.channels} channels. Choose a smaller template for this card.`);
     }
-    const draft = await this.bridge('scheme-draft', ['--template', base, '--channels', String(profile.channels || 8)]);
+    const draft = await this.bridge('scheme-draft', ['--template', base, '--channels', String(available)]);
     if (!draft || !draft.scheme) throw localError('BACKEND_IO_ERROR', 'the schemes backend returned no draft');
     const scheme = clone(draft.scheme);
     scheme.name = this.plugin._t('my.defaultName');
@@ -324,6 +362,9 @@ class WorkbenchServer {
     // come from the stored revision, never from a browser draft.
     candidate.schema = current.revision.scheme.schema;
     candidate.base = clone(current.revision.scheme.base);
+    // Saving must not throw away or add physical outputs behind the selected
+    // card's back. The same limit is enforced again by scheme-preview/apply.
+    this._requireCardChannels(candidate, this._chooseProfile(await this._catalog()));
     const saved = await this.bridge('scheme-update', ['--scheme-id', id, '--expected-revision', String(expected)], candidate);
     this._dropPlans(function (plan) { return plan.schemeId === id; });
     return { view: saved };

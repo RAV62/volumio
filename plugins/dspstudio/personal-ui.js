@@ -28,6 +28,8 @@ function init(plugin, options) {
     stateRoot: settings.stateRoot || settings.root,
     templateKeys: settings.templateKeys || {},
     templateOrder: settings.templateOrder || [],
+    channelLimit: 0,
+    templateChannels: {},
     loaded: false,
     list: [],
     listError: null,
@@ -122,13 +124,41 @@ function acceptView(plugin, view, keepOmitted) {
   if (!keepOmitted) st.omittedFilters = [];
 }
 
-async function pickPreviewProfile(plugin, current) {
+async function playbackContext(plugin, current) {
   const catalog = await plugin._runBridge(['catalog', '--root', stRoot(plugin), '--state-root', state(plugin).stateRoot]);
   const usable = plugin._usableProfiles(catalog);
   if (!usable.length) throw localError('CARD_NOT_FOUND', 'no connected playback card is available for the preview');
-  if (current) return usable.find(function (item) { return item.id === current; }) || { id: current, channels: 8 };
   const configured = String(plugin.config && plugin.config.card_profile || '');
-  return usable.find(function (item) { return item.id === configured; }) || usable[0];
+  let profile;
+  if (current) {
+    profile = usable.find(function (item) { return item.id === current; });
+    if (!profile) throw localError('CARD_NOT_FOUND', 'selected card profile is unavailable');
+  } else {
+    profile = usable.find(function (item) { return item.id === configured; }) || usable[0];
+  }
+  const channels = Number(profile && profile.channels);
+  if (!Number.isInteger(channels) || channels < 1) {
+    throw localError('CARD_CHANNELS_UNKNOWN', 'the selected playback card did not report a valid output channel count');
+  }
+  return { catalog, profile, channels };
+}
+
+async function pickPreviewProfile(plugin, current) {
+  return (await playbackContext(plugin, current)).profile;
+}
+
+function requiredChannels(scheme) {
+  const outputs = scheme && Array.isArray(scheme.outputs) ? scheme.outputs : [];
+  return Math.max(0, ...outputs.filter(function (item) { return item && item.enabled; })
+    .map(function (item) { return Number(item.output) || 1; }));
+}
+
+function requireSchemeFits(scheme, available) {
+  const needed = requiredChannels(scheme);
+  if (needed > available) {
+    throw localError('SCHEME_CHANNELS_UNSUPPORTED',
+      `This scheme needs output ${needed}, but the selected playback card has only ${available} channels. Choose a smaller template or disable outputs above channel ${available}.`);
+  }
 }
 
 async function choosePreviewProfile(plugin, current) {
@@ -192,7 +222,9 @@ async function openScheme(plugin, payload) {
   if (st.busy) return failure(plugin, localError('MY_SCHEME_BUSY'));
   st.busy = true;
   try {
+    const { channels } = await playbackContext(plugin, null);
     const view = await schemes(plugin, 'scheme-get', ['--scheme-id', id]);
+    requireSchemeFits(view && view.revision && view.revision.scheme, channels);
     acceptView(plugin, view, false);
     const previewOk = await tryPreview(plugin);
     await refreshList(plugin);
@@ -219,8 +251,21 @@ async function createScheme(plugin, payload) {
   st.busy = true;
   st.baseChoice = base;
   try {
-    const profile = await pickPreviewProfile(plugin, null);
-    const draft = await schemes(plugin, 'scheme-draft', ['--template', base, '--channels', String(profile.channels || 8)]);
+    const { catalog, profile, channels } = await playbackContext(plugin, null);
+    st.channelLimit = channels;
+    const template = (catalog.templates || []).find(function (item) { return item.id === base && item.available; });
+    if (!template) throw localError('INVALID_REQUEST', 'unavailable starting scheme');
+    const needed = Number(template.channels_needed);
+    if (!Number.isInteger(needed) || needed < 1) {
+      throw localError('TEMPLATE_CHANNELS_UNKNOWN', 'the backend did not report the outputs needed by this starting scheme');
+    }
+    if (needed > channels) {
+      const error = localError('TEMPLATE_CHANNELS_UNSUPPORTED',
+        `This starting point needs ${needed} outputs, but the selected playback device has only ${channels} channels. Choose a smaller template for this card.`);
+      plugin._notify('my.toast.failed', 'error', { message: errorText(plugin, error) });
+      return failure(plugin, error);
+    }
+    const draft = await schemes(plugin, 'scheme-draft', ['--template', base, '--channels', String(channels)]);
     const scheme = clone(draft.scheme);
     scheme.name = plugin._t('my.defaultName');
     scheme.note = draft.omitted_filters && draft.omitted_filters.length ? plugin._t('my.omittedNote') : '';
@@ -310,6 +355,9 @@ async function persist(plugin, candidate) {
   const st = state(plugin);
   st.busy = true;
   try {
+    const { channels } = await playbackContext(plugin, null);
+    st.channelLimit = channels;
+    requireSchemeFits(candidate, channels);
     const saved = await schemes(plugin, 'scheme-update', [
       '--scheme-id', st.schemeId,
       '--expected-revision', String(st.revision),
@@ -346,7 +394,7 @@ async function saveMeta(plugin, payload) {
 
 async function saveCard(plugin, index, payload) {
   const st = state(plugin);
-  if (!st.loaded || st.busy || !Number.isInteger(index) || index < 1 || index > 8) {
+  if (!st.loaded || st.busy || !Number.isInteger(index) || index < 1 || index > st.channelLimit) {
     return failure(plugin, localError('MY_SCHEME_BUSY'));
   }
   let candidate;
@@ -449,7 +497,10 @@ function section(plugin, id, label, description, content, method, data, buttonKe
 
 function baseOptions(plugin) {
   const st = state(plugin);
-  return st.templateOrder.filter(function (id) { return Object.prototype.hasOwnProperty.call(st.templateKeys, id); }).map(function (id) {
+  return st.templateOrder.filter(function (id) {
+    return Object.prototype.hasOwnProperty.call(st.templateKeys, id)
+      && Number(st.templateChannels[id]) >= 1 && Number(st.templateChannels[id]) <= st.channelLimit;
+  }).map(function (id) {
     return { value: id, label: plugin._t(`template.${st.templateKeys[id]}.title`) };
   });
 }
@@ -585,6 +636,7 @@ function editorSections(plugin) {
   const sourceOptions = SOURCES.map(function (source) { return { value: source, label: plugin._t(`my.source.${source || 'none'}`) }; });
   scheme.outputs.forEach(function (output, index) {
     const i = index + 1;
+    if (i > st.channelLimit) return;
     const p = `my_out_${i}_`;
     const content = [
       switchRow(plugin, `${p}enabled`, plugin._t('my.card.enabled'), plugin._t('my.card.enabledDesc'), output.enabled),
@@ -606,9 +658,24 @@ function editorSections(plugin) {
 
 async function buildSections(plugin) {
   const st = state(plugin);
+  try {
+    const { catalog, channels } = await playbackContext(plugin, null);
+    st.channelLimit = channels;
+    st.templateChannels = {};
+    (catalog.templates || []).forEach(function (item) {
+      if (item.available) st.templateChannels[item.id] = Number(item.channels_needed);
+    });
+  } catch (_) {
+    st.channelLimit = 0;
+    st.templateChannels = {};
+  }
   await refreshList(plugin);
   await refreshHistory(plugin);
-  const saved = st.list;
+  const saved = st.list.filter(function (item) {
+    const enabled = Array.isArray(item.enabled_outputs) ? item.enabled_outputs : [];
+    const needed = enabled.length ? Math.max.apply(null, enabled.map(function (number) { return Number(number) || 1; })) : 0;
+    return Number.isInteger(st.channelLimit) && st.channelLimit > 0 && needed <= st.channelLimit;
+  });
   const openOptions = saved.map(function (item) {
     return { value: item.id, label: plugin._t('my.open.option', {
       name: item.name, outputs: item.enabled_outputs && item.enabled_outputs.length ? item.enabled_outputs.join(', ') : '—',
@@ -622,6 +689,11 @@ async function buildSections(plugin) {
     openContent.push(readOnly(plugin, 'my_list_error', plugin._t('my.open.errorLabel'), errorText(plugin, st.listError)));
   }
   openContent.push(selectRow(plugin, 'my_open_id', plugin._t('my.open.selectLabel'), plugin._t('my.open.selectDesc'), openId, openOptions));
+  if (saved.length < st.list.length) {
+    openContent.push(readOnly(plugin, 'my_open_hidden', plugin._t('my.open.hiddenLabel'), plugin._t('my.open.hidden', {
+      count: st.list.length - saved.length, available: st.channelLimit,
+    })));
+  }
   if (st.loaded) {
     openContent.push(readOnly(plugin, 'my_open_state', plugin._t('my.editor.stateLabel'), plugin._t('my.editor.state', {
       name: st.scheme.name, revision: st.revision,
@@ -631,6 +703,8 @@ async function buildSections(plugin) {
   }
   const base = baseOptions(plugin);
   if (!st.baseChoice && base.length) st.baseChoice = base.some(function (item) { return item.value === 'stereo_2_0'; }) ? 'stereo_2_0' : base[0].value;
+  if (!base.length) base.push({ value: '', label: plugin._t('my.open.none') });
+  if (!base.some(function (item) { return item.value === st.baseChoice; })) st.baseChoice = base[0].value;
   const baseContent = [
     selectRow(plugin, 'my_base_id', plugin._t('my.new.baseLabel'), plugin._t('my.new.baseDesc'), st.baseChoice || 'stereo_2_0', base),
     readOnly(plugin, 'my_new_about', plugin._t('my.new.aboutLabel'), plugin._t('my.new.about')),

@@ -120,6 +120,8 @@
   "my.open.errorLabel": "Could not read the list",
   "my.open.stateLabel": "Open personal scheme",
   "my.open.noState": "No personal scheme is open yet. Built-in schemes above remain available.",
+  "my.open.hiddenLabel": "Schemes for other sound cards",
+  "my.open.hidden": "Hidden: {count}. Their settings are preserved; this card has {available} output channels available.",
   "my.open.button": "Open personal scheme",
   "my.new.title": "Create my scheme from a built-in starting point",
   "my.new.desc": "The built-in scheme is copied into a NEW personal scheme. Nothing is overwritten and nothing is sent to CamillaDSP. The personal editor supports routing, crossover type and frequencies, level, delay and polarity; fine EQ is not yet editable.",
