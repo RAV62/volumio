@@ -168,7 +168,7 @@ function DSPStudio(context) {
   this._updater = PluginUpdater.createUpdater({
     repo: 'RAV62/volumio',
     repoPath: 'plugins/dspstudio',
-    branch: 'raspberry-dsp-studio',
+    branch: 'main',
     fallbackMaster: false,
     root: __dirname,
     logger: {
