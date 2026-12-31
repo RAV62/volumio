@@ -137,12 +137,16 @@ def _filters(filters: Any, template_id: str, output: int, omitted: list[dict[str
     return trim_range, eq
 
 
-def draft_from_artifacts(template_id: str, matrix_path: Path, dsp_path: Path | None) -> dict[str, Any]:
+def draft_from_artifacts(
+    template_id: str, matrix_path: Path, dsp_path: Path | None, *, channels: int = 8
+) -> dict[str, Any]:
     """Return ``{scheme, omitted_filters}``; the scheme is not persisted here."""
     import json
 
     if template_id not in DRIVER_NAMES:
         raise _fail("Готовая основа не поддерживается конструктором", "This starting point is not supported by the builder", template_id)
+    if isinstance(channels, bool) or not isinstance(channels, int) or not 2 <= channels <= 8:
+        raise _fail("Число каналов основы должно быть в диапазоне 2–8", "A starting point needs 2 to 8 channels", template_id)
     try:
         matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
         dsp = json.loads(dsp_path.read_text(encoding="utf-8")) if dsp_path is not None else None
@@ -154,7 +158,7 @@ def draft_from_artifacts(template_id: str, matrix_path: Path, dsp_path: Path | N
     dsp_outputs = _by_output(dsp.get("outputs"), template_id, "DSP profile") if dsp is not None else None
     outputs: list[dict[str, Any]] = []
     omitted: list[dict[str, Any]] = []
-    for number in range(1, 9):
+    for number in range(1, channels + 1):
         matrix_item = matrix_outputs[number]
         if matrix_item.get("mute") not in (True, False):
             raise _fail("Не указано, включён ли выход", "Whether the output is muted is not specified", template_id, number)

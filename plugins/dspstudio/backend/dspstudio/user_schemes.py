@@ -287,13 +287,24 @@ def normalize_user_scheme(data: Any, *, rate: int | None = None) -> dict[str, An
     note = _text(data.get("note", ""), "note", maximum=MAX_NOTE, required=False, multiline=True)
     base = normalize_base(data.get("base"))
     if "outputs" not in data or not isinstance(data["outputs"], list):
-        raise _invalid("outputs", "нужен список из восьми выходов", "expected a list of eight outputs")
-    if len(data["outputs"]) != OUTPUT_COUNT:
-        raise _invalid("outputs", "укажите все восемь выходов; ненужные явно выключите", "list all eight outputs; explicitly disable unused ones")
+        raise _invalid("outputs", "нужен список выходов", "expected a list of outputs")
+    # A scheme created for a card with fewer physical outputs describes only
+    # those outputs.  Older eight-row projects remain valid and can still be
+    # used on a smaller card when all rows above its channel count are disabled.
+    if not 2 <= len(data["outputs"]) <= OUTPUT_COUNT:
+        raise _invalid(
+            "outputs",
+            "укажите от 2 до 8 выходов; ненужные явно выключите",
+            "list 2 to 8 outputs; explicitly disable unused ones",
+        )
     outputs = [normalize_output(item, position, rate=rate) for position, item in enumerate(data["outputs"])]
     numbers = [item["output"] for item in outputs]
-    if sorted(numbers) != list(range(1, OUTPUT_COUNT + 1)):
-        raise _invalid("outputs", "каждый выход 1…8 должен встречаться ровно один раз", "outputs 1..8 must each occur exactly once")
+    if sorted(numbers) != list(range(1, len(outputs) + 1)):
+        raise _invalid(
+            "outputs",
+            f"выходы должны идти подряд от 1 до {len(outputs)} без пропусков",
+            f"outputs must be consecutive 1..{len(outputs)} without gaps",
+        )
     outputs.sort(key=lambda item: item["output"])
     if not any(item["enabled"] for item in outputs):
         raise _invalid("outputs", "включите хотя бы один выход", "enable at least one output")
@@ -312,7 +323,8 @@ def artifact_id(scheme_id: str, revision: int) -> str:
 
 
 def compile_user_scheme(
-    scheme: dict[str, Any], *, scheme_id: str, revision: int, rate: int | None = None
+    scheme: dict[str, Any], *, scheme_id: str, revision: int, rate: int | None = None,
+    max_channels: int | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Compile a personal scheme into validated, existing backend structures.
 
@@ -321,6 +333,15 @@ def compile_user_scheme(
     per leg, so the matrix cannot exceed unity gain.
     """
     canonical = normalize_user_scheme(scheme, rate=rate)
+    required = max((item["output"] for item in canonical["outputs"] if item["enabled"]), default=0)
+    if max_channels is not None and required > max_channels:
+        raise DspError(
+            "SCHEME_CHANNELS_UNSUPPORTED",
+            f"This scheme needs output {required}, but the selected playback card has only {max_channels} channels. "
+            "Choose a card with more outputs or disable/edit the outputs above that channel count.",
+            required_channels=required,
+            available_channels=max_channels,
+        )
     identifier = artifact_id(scheme_id, revision)
     matrix_outputs: list[dict[str, Any]] = []
     dsp_outputs: list[dict[str, Any]] = []
@@ -393,6 +414,20 @@ def compile_user_scheme(
                 "filters": filters,
                 "limiter": dict(LIMITER) if enabled else None,
                 **({"compressor": compressor} if compressor is not None else {}),
+            }
+        )
+    # The low-level matrix/DSP format always describes eight logical outputs.
+    # Rows not present in a compact project are explicitly empty and unused.
+    for number in range(len(canonical["outputs"]) + 1, OUTPUT_COUNT + 1):
+        matrix_outputs.append({"output": number, "mute": False, "sources": []})
+        dsp_outputs.append(
+            {
+                "output": number,
+                "gain_db": 0.0,
+                "inverted": False,
+                "delay_ms": 0.0,
+                "filters": [],
+                "limiter": None,
             }
         )
     description = (

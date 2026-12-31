@@ -217,6 +217,7 @@ class WorkbenchServer {
     const templates = (catalog.templates || []).map(function (item) {
       return {
         id: item.id, available: item.available !== false, title: item.title || '', matrix: item.matrix || '',
+        channels_needed: Number(item.channels_needed || 2),
         outputs: Array.isArray(item.outputs) ? item.outputs.map(function (out) {
           return { number: out.number, label: out.label || '' };
         }) : [],
@@ -247,7 +248,14 @@ class WorkbenchServer {
 
   async state() {
     const settled = await Promise.all([
-      this._result(() => this._catalog(), (value) => this._safeCatalog(value)),
+      this._result(() => this._catalog(), (value) => {
+        const catalog = this._safeCatalog(value);
+        try {
+          const profile = this._chooseProfile(value);
+          catalog.selected = { profile_id: profile.id, channels: Number(profile.channels || 8) };
+        } catch (_) { catalog.selected = null; }
+        return catalog;
+      }),
       this._result(() => this.bridge('schemes')),
       this._result(() => this.bridge('scheme-history', ['--history-root', this.historyRoot])),
     ]);
@@ -284,7 +292,15 @@ class WorkbenchServer {
   async create(payload) {
     const base = String((payload && payload.base_id) || '');
     if (!/^[a-z0-9_]{1,64}$/.test(base)) throw localError('INVALID_REQUEST', 'invalid starting scheme');
-    const draft = await this.bridge('scheme-draft', ['--template', base]);
+    const catalog = await this._catalog();
+    const profile = this._chooseProfile(catalog);
+    const template = (catalog.templates || []).find(function (item) { return item.id === base && item.available !== false; });
+    if (!template) throw localError('INVALID_REQUEST', 'unavailable starting scheme');
+    if (Number(template.channels_needed || 2) > Number(profile.channels || 0)) {
+      throw localError('TEMPLATE_CHANNELS_UNSUPPORTED',
+        `This starting point needs ${template.channels_needed} outputs, but the selected playback device has only ${profile.channels} channels. Choose a smaller template for this card.`);
+    }
+    const draft = await this.bridge('scheme-draft', ['--template', base, '--channels', String(profile.channels || 8)]);
     if (!draft || !draft.scheme) throw localError('BACKEND_IO_ERROR', 'the schemes backend returned no draft');
     const scheme = clone(draft.scheme);
     scheme.name = this.plugin._t('my.defaultName');
@@ -336,7 +352,8 @@ class WorkbenchServer {
       ? this.plugin._usableProfiles(catalog)
       : (catalog.profiles || []).filter(function (item) { return item.available === true; });
     if (!usable.length) throw localError('CARD_NOT_FOUND', 'no connected playback card is available for the preview');
-    return usable[0].id;
+    const configured = String(this.plugin.config && this.plugin.config.card_profile || '');
+    return usable.find(function (item) { return item.id === configured; }) || usable[0];
   }
 
   _safePreview(preview) {
@@ -358,7 +375,7 @@ class WorkbenchServer {
     const catalog = await this._catalog();
     const profile = this._chooseProfile(catalog);
     const preview = await this.bridge('scheme-preview', [
-      '--state-root', this.stateRoot, '--profile', profile, '--scheme-id', id, '--revision', String(revision),
+      '--state-root', this.stateRoot, '--profile', profile.id, '--scheme-id', id, '--revision', String(revision),
       ...(typeof this.plugin._qualityArgs === 'function' ? this.plugin._qualityArgs() : []),
     ]);
     if (!preview || !SHA256.test(String(preview.fingerprint || '')) || preview.scheme_id !== id || preview.revision !== revision) {

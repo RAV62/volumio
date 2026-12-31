@@ -14,7 +14,7 @@
   const EQ_TYPES = ['peaking', 'lowshelf', 'highshelf'];
   const MAX_EQ_BANDS = 10;
   const DEFAULT_COMPRESSOR = { threshold_db: -18, ratio: 4, attack_ms: 10, release_ms: 200, makeup_gain_db: 0 };
-  const CHANNEL_COUNT = 8;
+  let CHANNEL_COUNT = 8;
   const COPY_FIELDS = [
     { key: 'range', labelKey: 'sectionRange' },
     { key: 'eq', labelKey: 'sectionEq' },
@@ -41,9 +41,9 @@
       welcomeEyebrow: 'ТИХАЯ НАСТРОЙКА', welcomeTitle: 'Соберите звук по выходам.', welcomeBody: 'Выберите сохранённую схему или создайте новую из проверенной основы. Черновик живёт только в этой вкладке, пока вы не сохраните его.',
       newScheme: 'Новая схема', chooseSaved: 'Выбрать сохранённую', outputsShort: 'выходов', editedScheme: 'РЕДАКТИРУЕМАЯ СХЕМА',
       nameAndNote: 'Название и заметка', schemeNote: 'Заметка к схеме', noteHint: 'Например: что измерено, для какого салона или комнаты эта версия.', schemeNameAria: 'Название схемы',
-      signalEyebrow: 'СХЕМА СИГНАЛА', signalTitle: 'Два входа — восемь выходов',
+      signalEyebrow: 'СХЕМА СИГНАЛА', signalTitle: 'Два входа — {count} выходов',
       signalLegendAria: 'Обозначения проводов', signalLegendL: 'от L', signalLegendR: 'от R', signalLegendSum: 'сумма L + R', signalLegendOff: 'выключен',
-      signalCountOn: 'включено', signalCountOff: 'выключено', signalCountsAria: 'Включено {on} из 8 выходов, выключено {off}',
+      signalCountOn: 'включено', signalCountOff: 'выключено', signalCountsAria: 'Включено {on} из {count} выходов, выключено {off}',
       signalSourceCaption: 'Volumio · стерео', signalInputEyebrow: 'ВХОД', signalInputLeft: 'левый канал', signalInputRight: 'правый канал',
       signalOffHint: 'В тракте не участвует', signalFootHint: 'Нажмите на кубик, чтобы выбрать выход',
       responseEyebrow: 'РАСЧЁТНАЯ АЧХ', responseTitle: 'Форма диапазонов',
@@ -75,7 +75,7 @@
       applyFailed: 'Применить не удалось. Звук не подтверждён как активный.', rolledBack: 'Прежняя конфигурация восстановлена автоматически.', previewAgain: 'Нажмите «Отмена», затем снова «Проверить и применить», чтобы построить новую проверку.', close: 'Закрыть',
       savedConflict: 'Схема уже изменена в другом окне. Сохраните ещё раз после обновления или откройте заново.', planStale: 'Схема или активная настройка изменились. Постройте проверку заново.', notDirty: 'Изменений нет — ревизия уже сохранена.', fixErrorsFirst: 'Исправьте ошибки в полях перед сохранением.', networkError: 'Нет ответа от локального сервера. Проверьте соединение и повторите.', unknownError: 'Неизвестная ошибка.', bootError: 'Не удалось связаться с рабочим местом. Убедитесь, что плагин запущен, и обновите страницу.', busyPleaseWait: 'Дождитесь завершения операции.', currentConfigUnknown: 'Активная настройка', currentConfigBuiltin: 'Встроенная схема',
       'err.INVALID_PAIR_CODE': 'Неверный пароль. Посмотрите актуальный пароль в настройках Volumio.', 'err.PAIR_RATE_LIMITED': 'Слишком много попыток. Подождите 5 минут и попробуйте снова.', 'err.AUTH_REQUIRED': 'Нужно заново войти в рабочее место.', 'err.CSRF_REFUSED': 'Страница устарела. Обновите её и повторите действие.', 'err.ORIGIN_REFUSED': 'Запрос с другого адреса отклонён.', 'err.JSON_REQUIRED': 'Сервер не принял формат запроса.', 'err.PAYLOAD_TOO_LARGE': 'Схема слишком большая для сохранения.', 'err.INVALID_JSON': 'Повреждённый запрос.', 'err.INVALID_REQUEST': 'Запрос не прошёл проверку.', 'err.WORKBENCH_BUSY': 'Другая операция ещё выполняется. Подождите секунду и повторите.', 'err.CONFIRMATION_REQUIRED': 'Нужно явно подтвердить переключение.', 'err.NO_PENDING_PREVIEW': 'Проверка устарела или уже использована. Постройте новую.', 'err.SCHEME_REVISION_CONFLICT': 'Схема уже изменена в другом окне. Откройте её заново, чтобы не потерять чужие правки.', 'err.PLAN_STALE': 'Активный конфиг, профиль или ревизия изменились после проверки. Постройте новую.', 'err.CARD_NOT_FOUND': 'Подключённая звуковая карта не найдена. Проверьте устройство и профиль Volumio.', 'err.BACKEND_IO_ERROR': 'Аудиобэкенд не ответил. Повторите попытку; настройки не изменены.', 'err.NEEDS_ROOT': 'Для переключения нужны права служебной службы плагина. Звук не изменён.', 'err.NO_PERSONAL_SCHEME': 'Схема не выбрана или не найдена.', 'err.UNKNOWN': 'Операция не подтверждена. Проверьте текущую схему и историю применений.',
-      'v.nameRequired': 'Введите имя выхода, чтобы его было легко узнать.', 'v.sourceRequired': 'Выберите L, R или L + R.', 'v.numberInvalid': 'Введите число.', 'v.rangeBounds': 'Частота должна быть от 20 до 20000 Гц.', 'v.rangeOrder': 'Нижняя граница должна быть ниже верхней.', 'v.rangeKind': 'Выберите диапазон из списка.', 'v.gainRange': 'Усиление должно быть от −24 до +6 дБ.', 'v.delayRange': 'Задержка должна быть от 0 до 20 мс.', 'v.nameLong': 'Имя выхода слишком длинное.'
+      'v.nameRequired': 'Введите имя выхода, чтобы его было легко узнать.', 'v.sourceRequired': 'Выберите L, R или L + R.', 'v.numberInvalid': 'Введите число.', 'v.rangeBounds': 'Частота должна быть от 20 до 20000 Гц.', 'v.rangeOrder': 'Нижняя граница должна быть ниже верхней.', 'v.rangeKind': 'Выберите диапазон из списка.', 'v.gainRange': 'Усиление должно быть от −24 до +6 дБ.', 'v.delayRange': 'Задержка должна быть от 0 до 20 мс.', 'v.nameLong': 'Имя выхода слишком длинное.', 'v.outputsNotAvailable': 'Схема использует выходы, которых нет у выбранной звуковой карты (доступно {count}). Отключите недоступные выходы или выберите подходящую основу.', schemeNeedsOutputs: 'Нужно выходов: {needed}; у карты доступно {available}'
     },
     en: {
       pageTitle: 'DSP Studio · Workbench', brandEyebrow: 'RASPBERRY DSP STUDIO', brandTitle: 'Workbench', nowPlaying: 'Now playing',
@@ -86,9 +86,9 @@
       welcomeEyebrow: 'QUIET TUNING', welcomeTitle: 'Shape sound, output by output.', welcomeBody: 'Open a saved scheme or create one from a trusted starting point. A draft lives only in this tab until you save it.',
       newScheme: 'New scheme', chooseSaved: 'Choose a saved scheme', outputsShort: 'outputs', editedScheme: 'SCHEME BEING EDITED',
       nameAndNote: 'Name and note', schemeNote: 'Scheme note', noteHint: 'For example: what was measured, and for which car cabin or room this revision is.', schemeNameAria: 'Scheme name',
-      signalEyebrow: 'SIGNAL MAP', signalTitle: 'Two inputs — eight outputs',
+      signalEyebrow: 'SIGNAL MAP', signalTitle: 'Two inputs — {count} outputs',
       signalLegendAria: 'Wire legend', signalLegendL: 'from L', signalLegendR: 'from R', signalLegendSum: 'sum L + R', signalLegendOff: 'disabled',
-      signalCountOn: 'enabled', signalCountOff: 'disabled', signalCountsAria: 'Enabled {on} of 8 outputs, disabled {off}',
+      signalCountOn: 'enabled', signalCountOff: 'disabled', signalCountsAria: 'Enabled {on} of {count} outputs, disabled {off}',
       signalSourceCaption: 'Volumio · stereo', signalInputEyebrow: 'INPUT', signalInputLeft: 'left channel', signalInputRight: 'right channel',
       signalOffHint: 'Not in the signal path', signalFootHint: 'Click a cube to select an output',
       responseEyebrow: 'CALCULATED RESPONSE', responseTitle: 'Shape of the ranges',
@@ -120,7 +120,7 @@
       applyFailed: 'The apply did not succeed. Sound was not verified as live.', rolledBack: 'The previous configuration was restored automatically.', previewAgain: 'Close this review, then choose “Review & apply” again to prepare a fresh check.', close: 'Close',
       savedConflict: 'The scheme was changed in another window. Refresh or reopen it before saving again.', planStale: 'The scheme or active tuning changed. Build a new review.', notDirty: 'Nothing to save — this revision is already stored.', fixErrorsFirst: 'Fix the field errors before saving.', networkError: 'No response from the local server. Check the connection and try again.', unknownError: 'Unknown error.', bootError: 'Could not reach the workbench. Make sure the plugin is running, then refresh this page.', busyPleaseWait: 'Wait for the current operation to finish.', currentConfigUnknown: 'Active tuning', currentConfigBuiltin: 'Built-in scheme',
       'err.INVALID_PAIR_CODE': 'The password did not match. Check the current password in Volumio settings.', 'err.PAIR_RATE_LIMITED': 'Too many attempts. Wait 5 minutes and try again.', 'err.AUTH_REQUIRED': 'This page needs to sign in again.', 'err.CSRF_REFUSED': 'The page is out of date. Refresh it and repeat.', 'err.ORIGIN_REFUSED': 'A request from another address was refused.', 'err.JSON_REQUIRED': 'The server did not accept the request format.', 'err.PAYLOAD_TOO_LARGE': 'The scheme is too large to save.', 'err.INVALID_JSON': 'Malformed request.', 'err.INVALID_REQUEST': 'The request failed validation.', 'err.WORKBENCH_BUSY': 'Another operation is still running. Wait a second and retry.', 'err.CONFIRMATION_REQUIRED': 'Explicit confirmation is required for a live switch.', 'err.NO_PENDING_PREVIEW': 'This review is stale or already used. Prepare a new one.', 'err.SCHEME_REVISION_CONFLICT': 'The scheme changed in another window. Reopen it to avoid overwriting other edits.', 'err.PLAN_STALE': 'The active config, profile or revision changed after review. Prepare a new review.', 'err.CARD_NOT_FOUND': 'No connected sound card was found. Check the device and the Volumio profile.', 'err.BACKEND_IO_ERROR': 'The audio backend did not answer. Try again; settings were not changed.', 'err.NEEDS_ROOT': 'A switch needs the plugin service privileges. Sound was not changed.', 'err.NO_PERSONAL_SCHEME': 'The scheme is not selected or was not found.', 'err.UNKNOWN': 'The operation was not verified. Check the current scheme and apply history.',
-      'v.nameRequired': 'Enter an output name so it is easy to recognise.', 'v.sourceRequired': 'Choose L, R or L + R.', 'v.numberInvalid': 'Enter a number.', 'v.rangeBounds': 'Frequency must be between 20 and 20000 Hz.', 'v.rangeOrder': 'The lower cutoff must be below the upper cutoff.', 'v.rangeKind': 'Choose a range from the list.', 'v.gainRange': 'Gain must be between −24 and +6 dB.', 'v.delayRange': 'Delay must be between 0 and 20 ms.', 'v.nameLong': 'The output name is too long.'
+      'v.nameRequired': 'Enter an output name so it is easy to recognise.', 'v.sourceRequired': 'Choose L, R or L + R.', 'v.numberInvalid': 'Enter a number.', 'v.rangeBounds': 'Frequency must be between 20 and 20000 Hz.', 'v.rangeOrder': 'The lower cutoff must be below the upper cutoff.', 'v.rangeKind': 'Choose a range from the list.', 'v.gainRange': 'Gain must be between −24 and +6 dB.', 'v.delayRange': 'Delay must be between 0 and 20 ms.', 'v.nameLong': 'The output name is too long.', 'v.outputsNotAvailable': 'This scheme uses outputs that the selected sound card does not have ({count} available). Disable the unavailable outputs or choose a suitable starting point.', schemeNeedsOutputs: 'Needs {needed} outputs; the card has {available} available'
     }
   };
 
@@ -187,7 +187,13 @@
     return `${sign}${fmtNum(n, 2)} ${T('unitDb')}`;
   }
   function fmtDelay(value) { return `${fmtNum(value, 2)} ${T('unitMs')}`; }
-  function outputOf(n) { return A.draft ? A.draft.outputs.find((item) => item.output === n) : null; }
+  function visibleOutputs() {
+    return A.draft ? A.draft.outputs.filter((item) => item.output >= 1 && item.output <= CHANNEL_COUNT) : [];
+  }
+  function outputOf(n) {
+    if (!Number.isInteger(Number(n)) || Number(n) < 1 || Number(n) > CHANNEL_COUNT) return null;
+    return A.draft ? A.draft.outputs.find((item) => item.output === Number(n)) || null : null;
+  }
   function outputName(o) { return (o.name || '').trim() || T('outputDefault', { n: o.output }); }
 
   function rangeShort(o) {
@@ -949,7 +955,8 @@
   function applyStaticLanguage() {
     document.documentElement.lang = A.lang;
     document.title = T('pageTitle');
-    for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = T(node.getAttribute('data-i18n'));
+    for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = T(node.getAttribute('data-i18n'), { count: CHANNEL_COUNT });
+    const orbitCount = $('welcome-output-count'); if (orbitCount) orbitCount.textContent = String(CHANNEL_COUNT);
     for (const button of document.querySelectorAll('[data-set-lang]')) {
       const active = button.getAttribute('data-set-lang') === A.lang;
       button.classList.toggle('active', active);
@@ -1038,7 +1045,9 @@
       if (err.code === 'AUTH_REQUIRED') { showPair(''); return; }
       showPair(errorText(err)); return;
     }
-    A.csrf = res.csrf_token; A.state = res.state; A.lang = res.state.language === 'en' ? 'en' : 'ru';
+      A.csrf = res.csrf_token; A.state = res.state; A.lang = res.state.language === 'en' ? 'en' : 'ru';
+      CHANNEL_COUNT = Number(res.state.catalog && res.state.catalog.data && res.state.catalog.data.selected && res.state.catalog.data.selected.channels) || 8;
+      const orbitCount = $('welcome-output-count'); if (orbitCount) orbitCount.textContent = String(CHANNEL_COUNT);
     A.runtime = null; updateRuntimeUI(); pollRuntime();
     $('screen-pair').hidden = true; $('screen-app').hidden = false;
     applyStaticLanguage(); renderTopbar();
@@ -1048,7 +1057,7 @@
   }
   async function refreshStateOnly() {
     try {
-      const res = await api('/api/state'); A.csrf = res.csrf_token; A.state = res.state; renderTopbar();
+      const res = await api('/api/state'); A.csrf = res.csrf_token; A.state = res.state; CHANNEL_COUNT = Number(res.state.catalog && res.state.catalog.data && res.state.catalog.data.selected && res.state.catalog.data.selected.channels) || 8; renderTopbar();
       if ($('schemes-dialog').open) renderSchemes();
       if ($('history-dialog').open) renderHistory();
     } catch (err) { toastError(err); }
@@ -1230,7 +1239,7 @@
   function renderCopyTargets() {
     const list = $('copy-targets'); clear(list); A.copyTargets = [];
     if (!A.draft) return;
-    const targets = A.draft.outputs.slice().sort((a, b) => a.output - b.output).filter((item) => item.output !== A.copySource);
+    const targets = visibleOutputs().slice().sort((a, b) => a.output - b.output).filter((item) => item.output !== A.copySource);
     for (const target of targets) {
       const n = target.output;
       const checkbox = h('input', { type: 'checkbox', value: String(n), 'aria-label': T('copyTargetAria', { n, name: outputName(target) }), onchange: (event) => {
@@ -1312,8 +1321,10 @@
     const errs = Object.assign({}, A.inputErrors);
     if (!A.draft) return errs;
     if (!String(A.draft.name || '').trim() || String(A.draft.name).length > 80) errs.schemeName = T('schemeNameError');
-    if (!A.draft.outputs.some((output) => output.enabled)) errs.outputs = T('v.outputsRequired');
-    for (const o of A.draft.outputs) {
+    const outputs = visibleOutputs();
+    if (!outputs.some((output) => output.enabled)) errs.outputs = T('v.outputsRequired');
+    if ((A.draft.outputs || []).some((output) => output.output > CHANNEL_COUNT && output.enabled)) errs.outputs = T('v.outputsNotAvailable', { count: CHANNEL_COUNT });
+    for (const o of outputs) {
       const n = o.output; const enabled = Boolean(o.enabled);
       if (enabled && !String(o.name || '').trim()) errs[`name-${n}`] = T('v.nameRequired');
       else if (String(o.name || '').length > 48) errs[`name-${n}`] = T('v.nameLong');
@@ -1425,7 +1436,7 @@
   }
   function toggleOutput(n, enabled) {
     const o = outputOf(n); if (!o) return;
-    if (!enabled && o.enabled && !A.draft.outputs.some((other) => other.output !== o.output && other.enabled)) {
+    if (!enabled && o.enabled && !visibleOutputs().some((other) => other.output !== o.output && other.enabled)) {
       toast(T('v.outputsRequired'), 'error'); renderInspector(); return;
     }
     o.enabled = Boolean(enabled);
@@ -1534,7 +1545,7 @@
     const map = $('signal-map');
     const layout = signalGeometry(map);
     if (!layout) return;
-    const outputs = (A.draft.outputs || []).slice().sort((a, b) => a.output - b.output);
+    const outputs = visibleOutputs().slice().sort((a, b) => a.output - b.output);
     const branches = signalBranches(outputs, layout);
     const hasLane = (lane) => branches.some((b) => b.lane === lane);
     const wires = S('svg', { class: 'signal-wires', viewBox: `0 0 ${layout.width} ${layout.height}`, 'aria-hidden': 'true' });
@@ -1569,14 +1580,14 @@
   }
   function renderSignal() {
     const map = $('signal-map'); clear(map);
-    const outputs = (A.draft.outputs || []).slice().sort((a, b) => a.output - b.output);
+    const outputs = visibleOutputs().slice().sort((a, b) => a.output - b.output);
     const hasLane = (lane) => outputs.some((o) => o.enabled && (o.source === 'sum' || o.source === lane));
 
     let on = 0;
     for (const o of outputs) if (o.enabled) on += 1;
     const off = Math.max(0, CHANNEL_COUNT - on);
     const counts = $('signal-counts'); clear(counts);
-    counts.setAttribute('role', 'group'); counts.setAttribute('aria-label', T('signalCountsAria', { on, off }));
+    counts.setAttribute('role', 'group'); counts.setAttribute('aria-label', T('signalCountsAria', { on, off, count: CHANNEL_COUNT }));
     counts.appendChild(h('span', { class: 'signal-count on' }, h('i', { class: 'sw', 'aria-hidden': 'true' }), h('b', { text: String(on) }), ` ${T('signalCountOn')}`));
     counts.appendChild(h('span', { class: 'signal-count off' }, h('i', { class: 'sw', 'aria-hidden': 'true' }), h('b', { text: String(off) }), ` ${T('signalCountOff')}`));
 
@@ -1711,7 +1722,8 @@
       }
       return pts.join(' ');
     }
-    const ordered = A.draft.outputs.filter((o) => o.enabled && o.output !== A.selected).concat(A.draft.outputs.filter((o) => o.enabled && o.output === A.selected));
+    const visible = visibleOutputs();
+    const ordered = visible.filter((o) => o.enabled && o.output !== A.selected).concat(visible.filter((o) => o.enabled && o.output === A.selected));
     const curves = [];
     for (const o of ordered) {
       const d = curveFor(o); if (!d) continue; curves.push({ o, d });
@@ -1750,7 +1762,7 @@
       const dragHint = $('eq-drag-hint');
       if (dragHint) { dragHint.hidden = !handles.length; dragHint.textContent = handles.length ? T('eqDragHint') : ''; }
       if (!curves.length) graph.appendChild(S('text', { x: L + pw / 2, y: T0 + ph / 2, 'text-anchor': 'middle', class: 'axis-label', text: T('reviewNoOutputs') }));
-      for (const o of A.draft.outputs) {
+      for (const o of visible) {
         legend.appendChild(h('button', { type: 'button', class: `legend-item channel-${o.output}${o.output === A.selected ? ' selected' : ''}${o.enabled ? '' : ' off'}`, title: T('openOutput', { n: o.output }), onclick: () => selectOutput(o.output) }, h('span', { class: 'legend-swatch' }), h('span', { text: `${o.output} ${outputName(o)}` })));
       }
       const graphDesc = $('graph-desc');
@@ -2559,16 +2571,18 @@
     else {
       for (const scheme of schemes.schemes) {
         const active = schemeIsActive(scheme); const open = A.view && A.view.id === scheme.id;
+        const needed = Math.max(1, ...(scheme.outputs || []).filter((item) => item.enabled).map((item) => Number(item.output) || 1));
+        const unavailable = needed > CHANNEL_COUNT;
         const badges = [active ? h('span', { class: 'badge', text: T('activeBadge') }) : null, open ? h('span', { class: 'badge badge-amber', text: T('openBadge') }) : null];
         list.appendChild(h('div', { class: `scheme-row${open ? ' current' : ''}` },
-          h('button', { type: 'button', class: 'scheme-open', onclick: () => openSchemeById(scheme.id) }, h('strong', { text: scheme.name || scheme.id }), h('small', { text: `${T('revShort')} ${scheme.current_revision}${scheme.base && scheme.base.kind === 'builtin' ? ' · ' + templateName(scheme.base.id) : ''}` })),
+          h('button', { type: 'button', class: 'scheme-open', disabled: unavailable, title: unavailable ? T('schemeNeedsOutputs', { needed, available: CHANNEL_COUNT }) : '', onclick: () => openSchemeById(scheme.id) }, h('strong', { text: scheme.name || scheme.id }), h('small', { text: `${T('revShort')} ${scheme.current_revision}${scheme.base && scheme.base.kind === 'builtin' ? ' · ' + templateName(scheme.base.id) : ''}${unavailable ? ' · ' + T('schemeNeedsOutputs', { needed, available: CHANNEL_COUNT }) : ''}` })),
           badges,
           h('button', { type: 'button', class: 'scheme-delete', 'aria-label': T('deleteSchemeAria', { name: scheme.name || scheme.id }), title: T('deleteSchemeAria', { name: scheme.name || scheme.id }), text: T('schemeDelete'), onclick: () => deleteScheme(scheme) })));
       }
     }
     const bases = $('base-list'); clear(bases); const catalog = state.catalog || {};
     if (!catalog.ok) { bases.appendChild(h('div', { class: 'empty-note', text: T('baseUnavailable', { message: errorText(catalog.error || {}) }) })); return; }
-    const templates = catalog.data.templates.filter((item) => item.available).slice().sort((a, b) => {
+    const templates = catalog.data.templates.filter((item) => item.available && Number(item.channels_needed || 2) <= CHANNEL_COUNT).slice().sort((a, b) => {
       const order = ['stereo_2_0', 'car_personal_6_0', 'four_way_4_0', 'car_standard_8ch']; return order.indexOf(a.id) - order.indexOf(b.id);
     });
     for (const base of templates) {
@@ -2618,7 +2632,7 @@
     body.appendChild(h('div', { class: 'eyebrow', style: null, text: T('reviewOutputs') }));
     const list = h('div', { class: 'review-list' });
     let shown = 0;
-    for (const o of scheme.outputs) {
+    for (const o of (scheme.outputs || []).filter((item) => item.output >= 1 && item.output <= CHANNEL_COUNT)) {
       if (o.enabled) shown += 1;
       list.appendChild(h('div', { class: `review-row channel-${o.output}${o.enabled ? '' : ' off'}` }, h('span', { class: 'review-num', text: String(o.output).padStart(2, '0') }), h('span', { class: 'review-dot' }), h('strong', { text: outputName(o) }), h('span', { class: 'review-detail', text: `${sourceShort(o.source)} · ${rangeShort(o)} · ${fmtGain(o.gain_db)} · ${fmtDelay(o.delay_ms)} · ${o.inverted ? T('polarityInverted') : T('polarityNormal')}` })));
     }

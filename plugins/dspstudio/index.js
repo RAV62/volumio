@@ -565,15 +565,15 @@ DSPStudio.prototype._availableSelection = function (catalog, profile, template) 
   const templates = (catalog.templates || []).filter(function (item) {
     return item.available;
   });
-  if (profile && !profiles.some(function (item) {
-    return item.id === profile;
-  })) throw new PluginError('INVALID_REQUEST', 'selected card profile is unavailable');
-  if (!profiles.some(function (item) {
-    return item.id === profile;
-  })) throw new PluginError('INVALID_REQUEST', 'no available card profile selected');
-  if (!templates.some(function (item) {
-    return item.id === template;
-  })) throw new PluginError('INVALID_REQUEST', 'selected template is unavailable');
+  const chosenProfile = profiles.find(function (item) { return item.id === profile; });
+  if (!chosenProfile) throw new PluginError('INVALID_REQUEST', profile ? 'selected card profile is unavailable' : 'no available card profile selected');
+  const chosenTemplate = templates.find(function (item) { return item.id === template; });
+  if (!chosenTemplate) throw new PluginError('INVALID_REQUEST', 'selected template is unavailable');
+  const needed = Number(chosenTemplate.channels_needed || 2);
+  if (needed > Number(chosenProfile.channels || 0)) {
+    throw new PluginError('TEMPLATE_CHANNELS_UNSUPPORTED',
+      `The selected template needs ${needed} outputs, but this playback device has only ${chosenProfile.channels}. Choose a smaller template for this card.`);
+  }
 };
 
 DSPStudio.prototype._createPreview = async function (profile, template) {
@@ -1052,11 +1052,15 @@ DSPStudio.prototype._buildUI = async function () {
     });
     selectedProfile = usable.some(function (p) { return p.id === this.config.card_profile; }, this)
       ? this.config.card_profile : (usable[0] ? usable[0].id : '');
-    if (!templates.some(function (p) { return p.id === selectedTemplate; })) {
+    const selectedProfileInfo = usable.find(function (p) { return p.id === selectedProfile; }, this);
+    const fittingTemplates = templates.filter(function (item) {
+      return Number(item.channels_needed || 2) <= Number(selectedProfileInfo && selectedProfileInfo.channels || 0);
+    });
+    if (!fittingTemplates.some(function (p) { return p.id === selectedTemplate; })) {
       // Never fall through to a commissioned starter merely because the
       // saved template disappeared; keep the safe stereo baseline when present.
-      selectedTemplate = templates.some(function (p) { return p.id === 'stereo_2_0'; })
-        ? 'stereo_2_0' : (templates[0] ? templates[0].id : '');
+      selectedTemplate = fittingTemplates.some(function (p) { return p.id === 'stereo_2_0'; })
+        ? 'stereo_2_0' : (fittingTemplates[0] ? fittingTemplates[0].id : '');
     }
 
     if (usable.length === 1) {
@@ -1077,7 +1081,7 @@ DSPStudio.prototype._buildUI = async function () {
         options: profileOptions,
       });
     }
-    const templateOptions = templates.map(function (item) {
+    const templateOptions = fittingTemplates.map(function (item) {
       const key = TEMPLATE_KEYS[item.id];
       return { value: item.id, label: key ? t(`template.${key}.title`) : (item.title || item.id) };
     });

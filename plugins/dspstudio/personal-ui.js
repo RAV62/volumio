@@ -122,12 +122,17 @@ function acceptView(plugin, view, keepOmitted) {
   if (!keepOmitted) st.omittedFilters = [];
 }
 
-async function choosePreviewProfile(plugin, current) {
+async function pickPreviewProfile(plugin, current) {
   const catalog = await plugin._runBridge(['catalog', '--root', stRoot(plugin), '--state-root', state(plugin).stateRoot]);
-  if (current) return current;
   const usable = plugin._usableProfiles(catalog);
   if (!usable.length) throw localError('CARD_NOT_FOUND', 'no connected playback card is available for the preview');
-  return usable[0].id;
+  if (current) return usable.find(function (item) { return item.id === current; }) || { id: current, channels: 8 };
+  const configured = String(plugin.config && plugin.config.card_profile || '');
+  return usable.find(function (item) { return item.id === configured; }) || usable[0];
+}
+
+async function choosePreviewProfile(plugin, current) {
+  return (await pickPreviewProfile(plugin, current)).id;
 }
 
 function stRoot(plugin) {
@@ -214,7 +219,8 @@ async function createScheme(plugin, payload) {
   st.busy = true;
   st.baseChoice = base;
   try {
-    const draft = await schemes(plugin, 'scheme-draft', ['--template', base]);
+    const profile = await pickPreviewProfile(plugin, null);
+    const draft = await schemes(plugin, 'scheme-draft', ['--template', base, '--channels', String(profile.channels || 8)]);
     const scheme = clone(draft.scheme);
     scheme.name = plugin._t('my.defaultName');
     scheme.note = draft.omitted_filters && draft.omitted_filters.length ? plugin._t('my.omittedNote') : '';

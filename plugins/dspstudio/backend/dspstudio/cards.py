@@ -131,6 +131,10 @@ class Card:
     card_id: str
     usb: UsbIdentity | None
     playback_devices: tuple[int, ...]
+    # Kernel topology name of the USB interface (for example ``1-1.2:1.0``).
+    # Unlike a card number or a serial-less VID:PID pair, it identifies one
+    # actual port when two identical USB cards are connected together.
+    usb_path: str | None = None
 
     @property
     def hw_name(self) -> str:
@@ -143,6 +147,7 @@ class Card:
             "card_id": self.card_id,
             "usb": self.usb.as_dict() if self.usb else None,
             "playback_devices": list(self.playback_devices),
+            "usb_path": self.usb_path,
         }
 
 
@@ -154,12 +159,12 @@ def _read_optional(path: Path) -> str | None:
     return value or None
 
 
-def _usb_identity(card_path: Path) -> UsbIdentity | None:
+def _usb_identity(card_path: Path) -> tuple[UsbIdentity | None, str | None]:
     device_link = card_path / "device"
     try:
         device = device_link.resolve(strict=True)
     except OSError:
-        return None
+        return None, None
     # For a USB card the link points at an interface such as 1-1.2:1.0;
     # the USB device node is its parent.  Walk a few ancestors for other
     # topologies instead of relying on the interface directory name.
@@ -168,14 +173,17 @@ def _usb_identity(card_path: Path) -> UsbIdentity | None:
         pid = _read_optional(candidate / "idProduct")
         if not vid or not pid:
             continue
-        return UsbIdentity(
-            vid=vid.lower(),
-            pid=pid.lower(),
-            serial=_read_optional(candidate / "serial"),
-            product=_read_optional(candidate / "product"),
-            manufacturer=_read_optional(candidate / "manufacturer"),
+        return (
+            UsbIdentity(
+                vid=vid.lower(),
+                pid=pid.lower(),
+                serial=_read_optional(candidate / "serial"),
+                product=_read_optional(candidate / "product"),
+                manufacturer=_read_optional(candidate / "manufacturer"),
+            ),
+            device.name or None,
         )
-    return None
+    return None, None
 
 
 def parse_proc_pcm(text: str) -> list[tuple[int, int]]:
@@ -215,7 +223,8 @@ def enumerate_cards(
         if not card_id:
             continue
         devices = tuple(device for card, device in sorted(playback) if card == index)
-        cards.append(Card(index, card_id, _usb_identity(entry), devices))
+        usb, usb_path = _usb_identity(entry)
+        cards.append(Card(index, card_id, usb, devices, usb_path))
     return sorted(cards, key=lambda card: card.index)
 
 

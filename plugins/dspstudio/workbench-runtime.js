@@ -174,6 +174,11 @@ class WorkbenchRuntime {
     if (!mixer || !physical) return null;
     return mixer.mapping.find((item) => item && item.dest === physical - 1) || null;
   }
+  _routedOutputs(config = this._config) {
+    return Object.keys(this._outputMap).map(Number)
+      .filter((logical) => Number.isInteger(logical) && logical > 0 && this._entry(config, this._physical(logical)))
+      .sort((a, b) => a - b);
+  }
 
   _bypassNodes(config) {
     const nodes = [];
@@ -186,26 +191,28 @@ class WorkbenchRuntime {
       let index = 0;
       if (step && step.type === 'Processor' && typeof step.name === 'string') {
         name = step.name;
-        if (/^dsp_out[1-8]_compressor$/.test(name)) section = 'compressor';
+        if (/^dsp_out\d+_compressor$/.test(name)) section = 'compressor';
       } else if (step && step.type === 'Filter' && Array.isArray(step.names) && step.names.length === 1) {
         name = String(step.names[0] || '');
-        let match = /^dsp_out([1-8])_f(\d+)_(peaking|lowshelf|highshelf|highpass|lowpass|linkwitz_riley_highpass|linkwitz_riley_lowpass|butterworth_highpass|butterworth_lowpass)$/.exec(name);
+        let match = /^dsp_out(\d+)_f(\d+)_(peaking|lowshelf|highshelf|highpass|lowpass|linkwitz_riley_highpass|linkwitz_riley_lowpass|butterworth_highpass|butterworth_lowpass)$/.exec(name);
         if (match) {
           kind = match[3];
           section = /^(linkwitz_riley|butterworth)_/.test(kind) ? 'range' : 'eq';
-        } else if (/^dsp_out[1-8]_(delay|gain|polarity)$/.test(name)) {
+        } else if (/^dsp_out\d+_(delay|gain|polarity)$/.test(name)) {
           const tail = /_(delay|gain|polarity)$/.exec(name);
           kind = tail[1];
           section = kind;
         }
       }
       if (!section) return; // Limiters, the input mixer and unknown steps are not bypassable here.
-      const output = Number(/^dsp_out([1-8])_/.exec(name)[1]);
+      const output = Number(/^dsp_out(\d+)_/.exec(name)[1]);
+      const physical = this._physical(output);
+      if (!physical) return;
       const countKey = output + ':' + section;
       index = perSection.get(countKey) || 0;
       perSection.set(countKey, index + 1);
       nodes.push({
-        name, output, physical: this._physical(output), section, kind, index,
+        name, output, physical, section, kind, index,
         bypassed: step.bypassed === true, pipeline_index: pipelineIndex,
       });
     });
@@ -221,9 +228,8 @@ class WorkbenchRuntime {
     const outputs = [];
     const levels = this._levels || {};
     const mixer = this._matrix(this._config);
-    for (let logical = 1; logical <= 8; logical += 1) {
+    for (const logical of this._routedOutputs()) {
       const physical = this._physical(logical);
-      if (!physical) continue;
       const entry = this._entry(this._config, physical);
       if (!entry) continue;
       const at = physical - 1;
@@ -332,7 +338,7 @@ class WorkbenchRuntime {
   }
 
   async setOutputMute(logical, mute) {
-    if (!Number.isInteger(logical) || logical < 1 || logical > 8) throw runtimeError('INVALID_REQUEST', 'invalid output');
+    if (!Number.isInteger(logical) || logical < 1 || logical > 64) throw runtimeError('INVALID_REQUEST', 'invalid output');
     if (typeof mute !== 'boolean') throw runtimeError('INVALID_REQUEST', 'mute must be true or false');
     return this._enqueue(() => this._setOutputMute(logical, mute));
   }
@@ -373,7 +379,7 @@ class WorkbenchRuntime {
     }
     if (spec.kind === 'output') {
       const output = Number(spec.output);
-      if (!Number.isInteger(output) || output < 1 || output > 8) throw runtimeError('INVALID_REQUEST', 'invalid output');
+      if (!Number.isInteger(output) || output < 1 || output > 64) throw runtimeError('INVALID_REQUEST', 'invalid output');
       return { kind: 'output', output };
     }
     if (spec.kind === 'all') return { kind: 'all' };
@@ -430,7 +436,7 @@ class WorkbenchRuntime {
     this._outputMap = this._readOutputMap();
     const outputs = [];
     const requested = target.kind === 'output' ? target.output : null;
-    for (let logical = 1; logical <= 8; logical += 1) {
+    for (const logical of this._routedOutputs(base)) {
       const physical = this._physical(logical);
       const entry = this._entry(base, physical);
       if (!entry || !Array.isArray(entry.sources) || !entry.sources.length) continue;

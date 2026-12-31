@@ -9,7 +9,7 @@ from typing import Any
 
 from .cards import CARD_PROFILE_SCHEMA, CAMILLA_FORMATS, Card, DspError
 
-_MATCH_KEYS = {"alsa_card_id", "usb_vid", "usb_pid", "usb_serial"}
+_MATCH_KEYS = {"alsa_card_id", "usb_vid", "usb_pid", "usb_serial", "usb_path"}
 
 
 @dataclass(frozen=True)
@@ -95,18 +95,20 @@ def parse_card_profile(data: Any, *, source: str = "<memory>") -> CardProfile:
     if isinstance(device, bool) or not isinstance(device, int) or device < 0:
         raise DspError("PROFILE_INVALID", "card profile device must be a non-negative integer")
     channels = data.get("channels")
-    if channels != 8:
-        raise DspError("PROFILE_INVALID", "this DSP Studio profile requires an 8-channel playback card")
+    if isinstance(channels, bool) or not isinstance(channels, int) or not 2 <= channels <= 8:
+        raise DspError("PROFILE_INVALID", "card profile channels must be an integer in 2..8")
 
     mapping_in = data.get("logical_to_physical")
-    if not isinstance(mapping_in, list) or len(mapping_in) != 8:
-        raise DspError("PROFILE_INVALID", "logical_to_physical must contain eight entries")
+    if not isinstance(mapping_in, list) or len(mapping_in) != channels:
+        raise DspError(
+            "PROFILE_INVALID", f"logical_to_physical must contain {channels} entries (one per declared channel)"
+        )
     if any(isinstance(v, bool) or not isinstance(v, int) for v in mapping_in):
         raise DspError("PROFILE_INVALID", "logical_to_physical entries must be integers")
-    if sorted(mapping_in) != list(range(1, 9)):
+    if sorted(mapping_in) != list(range(1, channels + 1)):
         raise DspError(
             "PROFILE_INVALID",
-            "logical_to_physical must be a permutation of physical channels 1..8",
+            f"logical_to_physical must be a permutation of physical channels 1..{channels}",
         )
 
     labels_in = data.get("physical_labels")
@@ -114,10 +116,10 @@ def parse_card_profile(data: Any, *, source: str = "<memory>") -> CardProfile:
     if labels_in is not None:
         if (
             not isinstance(labels_in, list)
-            or len(labels_in) != 8
+            or len(labels_in) != channels
             or not all(isinstance(v, str) and v for v in labels_in)
         ):
-            raise DspError("PROFILE_INVALID", "physical_labels must be eight non-empty strings")
+            raise DspError("PROFILE_INVALID", f"physical_labels must contain {channels} non-empty strings")
         physical_labels = tuple(labels_in)
 
     formats_in = data.get("format_preferences", ["S16_LE", "S24_3_LE", "S32_LE"])
@@ -171,6 +173,8 @@ def card_matches(profile: CardProfile, card: Card) -> bool:
     if "usb_serial" in match:
         if card.usb is None or card.usb.serial != match["usb_serial"]:
             return False
+    if "usb_path" in match and card.usb_path != match["usb_path"]:
+        return False
     return True
 
 

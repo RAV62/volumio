@@ -63,15 +63,39 @@ def _load_template(root: Path, template_id: str) -> tuple[dict[str, Any], Path, 
     return descriptor, path, matrix, dsp
 
 
-def _profile(root: Path, profile_id: str) -> tuple[Any, Path]:
+def _profile(root: Path, profile_id: str) -> tuple[Any, Path | None]:
     if not PROFILE_ID.fullmatch(profile_id):
         raise ValueError("invalid card profile id")
     path = root / "profiles" / f"{profile_id}.json"
-    if path.parent != root / "profiles" or not path.is_file():
-        raise ValueError("unknown card profile")
     from dspstudio.profiles import load_card_profile
 
-    return load_card_profile(path), path
+    if path.parent == root / "profiles" and path.is_file():
+        return load_card_profile(path), path
+    # Ordinary USB Audio Class cards are described in memory from read-only
+    # kernel data.  Nothing is installed into the root-owned profiles folder.
+    from dspstudio.cards import enumerate_cards
+    from dspstudio.generic_profiles import generic_profile
+
+    profile = generic_profile(profile_id, enumerate_cards())
+    if profile is None:
+        raise ValueError("unknown card profile")
+    return profile, None
+
+
+def _profile_bytes(profile: Any, path: Path | None) -> bytes:
+    """Canonical identity bytes for a file-backed or automatic profile."""
+    if path is not None:
+        return _read(path)
+    return json.dumps(profile.raw, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _write_profile_snapshot(profile: Any, path: Path) -> Path:
+    """Materialise the already validated in-memory profile for the low-level CLI."""
+    path.write_text(
+        json.dumps(profile.raw, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    return path
 
 
 def _choice_from_active(
@@ -154,6 +178,7 @@ def _active_summary(text: str) -> dict[str, Any]:
 
 def catalog(root: Path, state_root: Path | None = None) -> dict[str, Any]:
     from dspstudio.cards import DspError, enumerate_cards, read_runtime_status
+    from dspstudio.generic_profiles import generic_profiles, profile_required_channels
     from dspstudio.profiles import resolve_card
     from dspstudio.service import service_state
 
@@ -184,17 +209,41 @@ def catalog(root: Path, state_root: Path | None = None) -> dict[str, Any]:
         except DspError as error:
             item.update({"error_code": error.code, "error": error.message})
         profiles.append(item)
+    for profile in generic_profiles(cards):
+        item = {
+            "id": profile.id,
+            "available": False,
+            "channels": profile.channels,
+            "device": profile.device,
+            "description": profile.description,
+            "automatic": True,
+        }
+        try:
+            card = resolve_card(profile, cards)
+            runtime = read_runtime_status(card.index, profile.device)
+            item.update(
+                {
+                    "available": True,
+                    "card_id": card.card_id,
+                    "runtime": {"busy": bool(runtime.get("busy")), "state": runtime.get("state")},
+                }
+            )
+        except DspError as error:
+            item.update({"error_code": error.code, "error": error.message})
+        profiles.append(item)
 
     templates: list[dict[str, Any]] = []
     for path in sorted(TEMPLATES.glob("*.json")):
         item = {"id": path.stem, "available": False}
         try:
             descriptor, _, matrix, dsp = _load_template(root, path.stem)
+            matrix_spec = json.loads(matrix.read_text(encoding="utf-8"))
             item.update(
                 {
                     "available": True,
                     "matrix": matrix.name,
                     "dsp_profile": dsp.name if dsp else None,
+                    "channels_needed": profile_required_channels(matrix_spec),
                 }
             )
         except (ValueError, OSError, json.JSONDecodeError) as error:
@@ -230,7 +279,8 @@ def preview(
     , output_rate: str = "auto", output_format: str = "auto", resampler_profile: str = "Balanced"
 ) -> dict[str, Any]:
     from dspstudio import dsp, render
-    from dspstudio.cards import enumerate_cards
+    from dspstudio.cards import DspError, enumerate_cards
+    from dspstudio.generic_profiles import profile_required_channels
     from dspstudio.output_quality import normalize_quality
     from dspstudio.profiles import resolve_card
 
@@ -238,6 +288,15 @@ def preview(
     descriptor, template_path, matrix_path, dsp_path = _load_template(root, template_id)
     card = resolve_card(profile, enumerate_cards())
     spec = render.load_matrix_spec(matrix_path)
+    needed = profile_required_channels(spec)
+    if needed > profile.channels:
+        raise DspError(
+            "TEMPLATE_CHANNELS_UNSUPPORTED",
+            f"Template {template_id} needs output {needed}, but the selected playback device has only "
+            f"{profile.channels} channels. Choose a stereo/smaller template for this card.",
+            required_channels=needed,
+            available_channels=profile.channels,
+        )
     state = state_root if state_root is not None else root
     active_path = state / "configs" / "active.yml"
     active_bytes = _read(active_path) if active_path.is_file() else b""
@@ -254,7 +313,7 @@ def preview(
     candidate = rendered.encode("utf-8")
     inputs: dict[str, str | None] = {
         "template": _sha(_read(template_path)),
-        "profile": _sha(_read(profile_path)),
+        "profile": _sha(_profile_bytes(profile, profile_path)),
         "matrix": _sha(_read(matrix_path)),
         "dsp_profile": _sha(_read(dsp_path)) if dsp_path else None,
         "active_config": _sha(active_bytes) if active_path.is_file() else None,
@@ -358,7 +417,8 @@ def scheme_preview(
     quality = normalize_quality(output_rate, output_format, resampler_profile)
     choice, basis = _choice_from_active(active_text, profile, quality["output_rate"], quality["output_format"])
     compiled = compile_user_scheme(
-        stored["scheme"], scheme_id=scheme_id, revision=chosen_revision, rate=choice.rate
+        stored["scheme"], scheme_id=scheme_id, revision=chosen_revision, rate=choice.rate,
+        max_channels=profile.channels,
     )
     rendered = render.render_live_config(
         compiled["matrix"],
@@ -371,7 +431,7 @@ def scheme_preview(
     candidate = rendered.encode("utf-8")
     scheme_sha = _sha(json.dumps(stored, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
     inputs: dict[str, str | None] = {
-        "profile": _sha(_read(profile_path)),
+        "profile": _sha(_profile_bytes(profile, profile_path)),
         "scheme_revision": scheme_sha,
         "active_config": _sha(active_bytes) if active_path.is_file() else None,
         "output_quality": quality,
@@ -561,8 +621,10 @@ def scheme_apply(
         finish(record)
         raise DspError("PLAN_STALE", record["error"]["message"], history_id=attempt_id)
 
+    profile, _ = _profile(root, profile_id)
     compiled = compile_user_scheme(
-        scheme, scheme_id=scheme_id, revision=chosen_revision, rate=fresh["selected"]["rate"]
+        scheme, scheme_id=scheme_id, revision=chosen_revision, rate=fresh["selected"]["rate"],
+        max_channels=profile.channels,
     )
     evidence_file = evidence_dir / f"scheme-{attempt_id}.json"
     captured = None
@@ -573,11 +635,12 @@ def scheme_apply(
         work = Path(temporary)
         matrix_path = work / "matrix.json"
         dsp_path = work / "dsp_profile.json"
+        profile_path = _write_profile_snapshot(profile, work / "card_profile.json")
         matrix_path.write_text(json.dumps(compiled["matrix"], ensure_ascii=False), encoding="utf-8")
         dsp_path.write_text(json.dumps(compiled["dsp_profile"], ensure_ascii=False), encoding="utf-8")
         command = [
             "apply",
-            "--profile", str(root / "profiles" / f"{profile_id}.json"),
+            "--profile", str(profile_path),
             "--matrix", str(matrix_path),
             "--dsp-profile", str(dsp_path),
             "--service", "camilladsp",
@@ -667,6 +730,7 @@ def _parser() -> argparse.ArgumentParser:
             sub.add_argument("--scheme-id", required=True)
         if name == "scheme-draft":
             sub.add_argument("--template", required=True)
+            sub.add_argument("--channels", type=int, default=8)
         if name == "scheme-get":
             sub.add_argument("--revision", type=int, default=None)
         if name == "scheme-update":
@@ -745,9 +809,22 @@ def main(argv: list[str] | None = None) -> int:
                 )
             else:
                 descriptor, _, matrix_path, dsp_path = _load_template(root, args.template)
+                from dspstudio import render
+                from dspstudio.generic_profiles import profile_required_channels
                 from dspstudio.scheme_draft import draft_from_artifacts
 
-                draft = draft_from_artifacts(args.template, matrix_path, dsp_path)
+                needed = profile_required_channels(render.load_matrix_spec(matrix_path))
+                if needed > args.channels:
+                    raise DspError(
+                        "TEMPLATE_CHANNELS_UNSUPPORTED",
+                        f"Template {args.template} needs output {needed}, but the selected playback device has only "
+                        f"{args.channels} channels. Choose a smaller template for this card.",
+                        required_channels=needed,
+                        available_channels=args.channels,
+                    )
+                draft = draft_from_artifacts(
+                    args.template, matrix_path, dsp_path, channels=args.channels
+                )
                 payload = {
                     "schema": "dspstudio.volumio.scheme_draft.v1",
                     "base_id": args.template,
@@ -764,26 +841,28 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             # Validate whitelisted template/profile names before asking for root.
-            _profile(root, args.profile)
+            profile, _ = _profile(root, args.profile)
             _, _, matrix, dsp_path = _load_template(root, args.template)
             from dspstudio import cli
 
-            command = [
-                "apply",
-                "--profile", str(root / "profiles" / f"{args.profile}.json"),
-                "--matrix", str(matrix),
-                "--evidence", args.evidence,
-                "--service", "camilladsp",
-                "--active", str(state_root / "configs" / "active.yml"),
-                "--binary", str(root / "bin" / "camilladsp"),
-                "--json",
-                "--output-rate", args.output_rate,
-                "--output-format", args.output_format,
-                "--resampler-profile", args.resampler_profile,
-            ]
-            if dsp_path:
-                command.extend(["--dsp-profile", str(dsp_path)])
-            return int(cli.main(command))
+            with tempfile.TemporaryDirectory(prefix="dspstudio-profile-") as temporary:
+                profile_path = _write_profile_snapshot(profile, Path(temporary) / "card_profile.json")
+                command = [
+                    "apply",
+                    "--profile", str(profile_path),
+                    "--matrix", str(matrix),
+                    "--evidence", args.evidence,
+                    "--service", "camilladsp",
+                    "--active", str(state_root / "configs" / "active.yml"),
+                    "--binary", str(root / "bin" / "camilladsp"),
+                    "--json",
+                    "--output-rate", args.output_rate,
+                    "--output-format", args.output_format,
+                    "--resampler-profile", args.resampler_profile,
+                ]
+                if dsp_path:
+                    command.extend(["--dsp-profile", str(dsp_path)])
+                return int(cli.main(command))
         print(json.dumps({"ok": True, **payload}, ensure_ascii=False))
         return 0
     except ValueError as error:
