@@ -1,0 +1,22 @@
+[Unit]
+Description=Raspberry DSP Studio: Volumio Loopback to profile-selected USB output
+After=local-fs.target sound.target
+Wants=sound.target
+
+[Service]
+Type=simple
+User=volumio
+Group=audio
+SupplementaryGroups=audio
+WorkingDirectory=/home/volumio/dsp-studio
+ExecStart=/opt/dspstudio-volumio/bin/camilladsp -l info -o /home/volumio/dsp-studio/logs/camilladsp.log -p 1234 -a 127.0.0.1 -s /home/volumio/dsp-studio/run/camilladsp.yml /home/volumio/dsp-studio/configs/active.yml
+Restart=always
+RestartSec=3
+TimeoutStopSec=5
+KillSignal=SIGINT
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

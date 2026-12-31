@@ -1,0 +1,14 @@
+{
+  "name": "stage3_matrix_2to8",
+  "description": "Diagnostic 2->8 routing/gain/polarity matrix. Neutral stereo pass-through with full crosspoint coverage for offline verification; NOT a target speaker layout.",
+  "outputs": [
+    {"output": 1, "sources": [{"input": "L", "gain_db": 0, "inverted": false}]},
+    {"output": 2, "sources": [{"input": "R", "gain_db": 0, "inverted": false}]},
+    {"output": 3, "sources": [{"input": "L", "gain_db": -6, "inverted": false}]},
+    {"output": 4, "sources": [{"input": "R", "gain_db": -6, "inverted": true}]},
+    {"output": 5, "sources": [{"input": "L", "gain_db": -12, "inverted": false}, {"input": "R", "gain_db": -18, "inverted": false}]},
+    {"output": 6, "sources": [{"input": "L", "gain_db": -18, "inverted": true}, {"input": "R", "gain_db": -6, "inverted": false}]},
+    {"output": 7, "mute": true, "sources": [{"input": "L", "gain_db": -3, "inverted": false}]},
+    {"output": 8, "mute": true, "sources": []}
+  ]
+}

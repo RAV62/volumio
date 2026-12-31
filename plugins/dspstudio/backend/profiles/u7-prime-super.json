@@ -1,0 +1,17 @@
+{
+  "schema": "dspstudio.card_profile.v1",
+  "id": "u7-prime-super",
+  "description": "ChipDip/ST USB I2S PRIME SUPER Surround 7.1 TDM (U7) on the test Pi. Identity is USB VID/PID/serial; card number and ALSA id are discovered at run time. Identity map: logical output 1..8 -> USB PCM channel 1..8, confirmed against ADAU TDM inputs 32..39. Acoustic roles are intentionally not assigned here.",
+  "match": {
+    "usb_vid": "0483",
+    "usb_pid": "a210",
+    "usb_serial": "397B337F3443"
+  },
+  "device": 0,
+  "channels": 8,
+  "logical_to_physical": [1, 2, 3, 4, 5, 6, 7, 8],
+  "physical_labels": ["USB 1", "USB 2", "USB 3", "USB 4", "USB 5", "USB 6", "USB 7", "USB 8"],
+  "format_preferences": ["S16_LE", "S24_3_LE", "S32_LE"],
+  "rate_preferences": [48000, 44100],
+  "capture_rate": 48000
+}

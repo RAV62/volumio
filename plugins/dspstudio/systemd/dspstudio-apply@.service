@@ -1,0 +1,7 @@
+[Unit]
+Description=Raspberry DSP Studio guarded apply request
+Documentation=https://github.com/volumio/volumio-plugin-sdk
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/dspstudio-volumio/backend/privileged-helper.sh %I

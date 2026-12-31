@@ -1,0 +1,309 @@
+# Raspberry DSP Studio: using it from the Volumio interface
+
+You do not need CamillaGUI, YAML, a terminal or filter terminology for normal
+use.
+
+**Version 0.7.6 is an early build for hardware testing.** The plugin settings
+start with a short Getting started guide, followed by the combined **Language
+and updates** section and then the remaining settings. The interface switches
+between Russian and English. Update checks use our GitHub repository; installing
+a new version restarts Volumio and briefly interrupts playback.
+
+In **Output settings**, **Live bypass** opens a separate window for the stages
+available on the selected output. You can mark several stages and then press
+**Apply**: the sound changes once and the window closes. **Cancel** discards the
+whole selection without changing the sound. After Apply, the button and warnings
+glow bright red. The other output sections open in separate windows with a graph
+and numeric fields. The three steps later in this guide describe the standard
+Volumio page, which remains available.
+
+## Opening the Workbench
+
+1. On the Raspberry DSP Studio settings page, find the **Workbench on this network** section.
+2. In **Workbench sign-in password** choose how to set the PIN: **Manual** to
+   enter your own four digits, or **Automatic** to have the plugin generate a new
+   PIN whenever you save that section. The factory `0000` PIN is not accepted.
+   Press **Save password**, then sign in on the open page with the current PIN.
+   Saving signs out pages that were already open.
+3. In the Workbench you can choose a scheme, edit its outputs, save and reopen
+   revisions, and view calculated frequency responses. The language switch is
+   in the top-right corner.
+
+Saving a revision and previewing **do not change the sound**. To switch, press
+**Review & apply**, review the scheme, revision, format and eight-output summary,
+then tick the separate confirmation box and confirm. Audio may pause briefly.
+The Workbench uses local-network HTTP without HTTPS; do not share the
+password with other people.
+
+## Output settings: a short summary and separate windows
+
+Select an output on the signal map. The right column keeps its name, source,
+live controls and **six summary cards**: Frequency range & filters, Equalizer,
+Compressor, Gain, Delay and Polarity. Each card shows a short summary of its
+current values. Select a card and a window opens over the page with a large
+graph and fields for exact entry. **Done** or the close button returns you to
+the summary, which updates immediately. An invalid value marks its card with a
+warning.
+
+- **Frequency range & filters (crossover).** The window plots the response of
+  this filter alone. Each lower and upper band edge can use Linkwitz-Riley
+  (even orders 2–16) or Butterworth (orders 1–16). Changing the family or
+  order applies to that edge and redraws the graph immediately. Full-range
+  outputs use no filter.
+- **Equalizer (PEQ).** The window plots the combined response of all enabled
+  bands and lets you edit up to 10 bands per output: peaking, low shelf or high
+  shelf. Each band has its own enable switch, frequency in Hz, gain from −24 to
+  +24 dB and Q from 0.1 to 20. A 0 dB band is kept but does not change the
+  curve. Enabled bands appear as numbered points on the graph. Drag a point
+  with a mouse or finger to change frequency horizontally and gain vertically.
+  Enter exact values, Q and band type in the fields; dragging does not change
+  Q or type. Press **×** on a band to remove it: a confirmation shows the band
+  number, frequency and gain. After you confirm, the band disappears from the
+  draft; save the revision to keep the change.
+- **Compressor.** Optional and switched per output. Its window shows a
+  calculated transfer curve and fields for threshold −60…0 dB, ratio 1…20,
+  attack 0.1…1000 ms, release 1…5000 ms and makeup gain ±24 dB. It runs after
+  crossover and PEQ and before the mandatory −1 dBFS limiter. This graph is
+  nonlinear: it shows how the level changes above the threshold, and does not
+  measure your signal.
+- **Gain.** A window with a semicircular gauge and large dB readout for
+  −24…+6 dB. Enter a number or use the slider.
+- **Delay.** A window with input and output pulses and a time ruler. Delay is
+  adjustable from 0 to 20 ms in 0.1 ms steps. The approximate distance in
+  centimetres through air (343 m/s) is a reference estimate, not a measured
+  distance to the speaker.
+- **Polarity.** A window compares a normal-phase wave (0°) with an inverted
+  wave (180°). This changes the sign of the signal, not its loudness.
+
+All these edits stay in the draft. Saving and preview still do not change the
+sound. Start with small changes at low volume: the graphs are calculated, and
+the compressor has not yet been checked by ear or instrumentation in this
+version. The older Volumio settings page does not display the new controls,
+but saving from it no longer resets them.
+
+## Copying settings to other outputs
+
+When several outputs need the same crossover, correction or gain, you do not
+have to repeat the setup by hand.
+
+1. Open the output whose settings you want to use.
+2. Press **Copy settings to other outputs…** below the live controls.
+3. In the window tick the recipients. Each shows its name, source and
+   enabled/disabled state. The bottom line shows how many outputs are selected.
+4. Press **Copy settings**. The sound settings of the selected recipients will
+   be overwritten.
+
+The copied settings are the frequency range and crossover family/order, all PEQ
+bands, compressor settings, gain, delay and polarity. **Not copied** are the
+output's name, its L/R/sum source and its enabled state: recipients keep their
+own name, signal route and on/off state. If the source has a validation error,
+copying stays unavailable until the error is fixed. Recipient changes stay in
+the draft: save the revision to keep them, then apply the scheme separately if
+you want to change the sound.
+
+## Library "My schemes": deleting with confirmation
+
+You can delete a personal scheme, not a built-in template. Open **Schemes** in
+the top bar, find your scheme under **My schemes**, and press **Delete**. A
+separate confirmation shows the scheme name and revision, with warnings if the
+scheme is playing now or is open with unsaved edits. Press **Delete scheme**
+again to confirm, or **Cancel** to leave everything unchanged.
+
+After deletion the scheme disappears from the library; it can no longer be
+opened or applied from the interface. If it is playing now, the sound continues,
+but the scheme cannot be brought back from the library. Unsaved edits in that
+draft are lost. A service copy of the deleted scheme is retained inside the
+plugin storage only for internal integrity; there is no restore button.
+
+## Removing an equalizer band
+
+A stray click on **×** does not remove a band immediately. In the equalizer
+window a question shows the band number, its frequency and gain, and the output
+name. Press **Remove band** to confirm or **Cancel** to leave it unchanged.
+A confirmed removal changes only the draft until you save the revision.
+
+## Live levels, Mute and the noise test
+
+Input cards show the capture format and live level, with a **Mute** button on
+each input. Output cards show only their live level; the selected output's
+inspector shows the same level without duplicate controls. A single test
+button above the map sends noise to all enabled outputs. These controls refer
+to the sound CamillaDSP is playing now, not to the saved draft. If CamillaDSP
+is unavailable the level reads "no signal" and the buttons are disabled.
+
+- **Open an output:** the green **Open** pill on its card opens the right-column
+  settings; for the open output it turns amber and reads **Close**. A separate
+  close cross is also available in the inspector.
+- **Mute an input:** press **Mute** on the **L** or **R** input card to silence
+  that input everywhere it is used; press again to restore it. The other lane
+  keeps playing, including both lanes of a summed output. This changes mixer
+  parameters in running CamillaDSP in memory. It neither saves nor edits the
+  project; restarting CamillaDSP or applying a scheme can restore the previous
+  state.
+- **Test noise on all outputs:** press the wave button above the map. For about
+  two seconds CamillaDSP sends the same generated −40 dBFS white noise to every
+  enabled output at once. Disabled outputs stay silent. The sound can be
+  audible on several channels, so start at low volume. The test does not save
+  a scheme and restores the previous settings afterwards. A countdown is
+  shown; Mute is unavailable until it finishes. Press **Stop test** to stop it
+  early. Saving a revision does not itself stop the test; applying a scheme
+  stops it automatically.
+
+## Live bypass: temporarily skip a processing stage
+
+Select an output and press **Live bypass** in its **Output settings** section.
+A separate window opens with switches for only the stages present in that
+output's actual processing: crossover filters (individually), equalizer bands,
+compressor, gain, delay and polarity. An equalizer band with zero gain may not
+be listed if it does not process audio.
+
+Clicking a switch only edits the pending selection: its row says **Will be
+bypassed** and the bottom of the dialog shows how many changes are selected.
+You can toggle several rows, undo individual choices and settle on a final set.
+**The sound does not change until you press Apply.** After **Apply**, the sound
+changes once, the window closes and **Live bypass** flashes bright red. Affected
+setting cards show a bypass warning, and opening such a section shows a red
+warning at the top of its window. **This is a temporary listening setting:** the
+saved scheme, revision and draft do not change. **Cancel** or the close button
+dismisses the window without applying any of the pending changes.
+
+To restore an individual stage, reopen Live bypass, turn its switch off, select
+any other desired changes and press **Apply**. **Restore all processing** returns
+every bypassed stage on the output at once, with separate confirmation, and also
+closes the window.
+
+Bypass affects running CamillaDSP until you restore processing, apply a scheme,
+or restart CamillaDSP. Applying a scheme clears bypass, so the saved setup then
+plays again. This mechanism does not bypass the input routing, the shared safety
+limiter, or a whole disabled output. Bypass does not replace Mute and is not
+saved as part of the setup. Check the output and stage before enabling it:
+removing compensation or a crossover can change level and tone substantially.
+
+## Where to find it
+
+1. Open your Volumio web interface (on the current Pi:
+`http://<Volumio-IP-address>:3000/`).
+2. Go to **Settings → Plugins → Installed Plugins**.
+3. Enable **Raspberry DSP Studio** if needed, then press **Settings**.
+
+At the top, choose **English** (default) or **Русский** under **Interface
+language**, then press **Save language**. The page changes immediately and no
+audio operation is performed. The preference is stored on the Pi.
+
+## Step 1. Choose the sound scheme
+
+**Output device** is detected automatically. With one matching card connected
+you see a read-only line such as `U7 — 8 channels · detected automatically`.
+The commissioning-only 44.1 kHz acceptance profile is not offered. With two
+genuinely different cards, an ordinary selector appears instead.
+
+Choose one installed scheme in **Speaker layout** and press **Prepare this
+scheme — sound will not change**:
+
+- **My car 6.0 — 8 channels (personal tuning)** — the verified personal tuning
+  transferred from `6.0.dspproj`, with the original channel roles. This is the
+  scheme currently active on this Pi.
+- **Car, standard layout — 8 outputs (starter)** — a universal starting layout,
+  deliberately not the personal 6.0 tuning.
+- **4-way stereo pairs — 8 outputs (starter)** — another starter for
+  experiments, not a measured tuning.
+- **Stereo 2.0 — speakers 1–2 only (safe baseline)** — transparent stereo on
+  outputs 1–2, with the others silent.
+
+Preparing **never changes the sound**. It saves your selection and writes a
+separate plan. The page confirms that the scheme is prepared but not enabled.
+
+## Step 2. Check what will play
+
+**Playing now** is the live scheme. **Prepared scheme** is only a candidate.
+When the plan is ready, **Output 1 … Output 8** explain each connection in
+plain words. For personal 6.0 you see, among others:
+
+- Output 1: `LFtw — left tweeter: frequencies above 2 kHz, delay 3.44 ms, level −10 dB.`
+- Output 2: `RFtw — right tweeter: frequencies above 2 kHz, delay 3.33 ms, level −10 dB.`
+- Output 3: `LFmid — left midrange: 120–2000 Hz, two equaliser corrections, delay 2.19 ms, level −3 dB.`
+- Output 4: `RFmid — right midrange: 120–2000 Hz, two equaliser corrections, delay 2.08 ms, level −3 dB.`
+- Output 5: `Lsub — subwoofer: below 120 Hz, level −1 dB`, carrying the summed
+  left+right bass signal.
+- Output 6: `Rsub — second subwoofer output`, carrying the same summed bass
+  signal as output 5.
+- Outputs 7 and 8: `Lrear` and `Rrear` — switched off (silence).
+
+The interface rounds delays to 0.01 ms for readability; the live YAML contains
+the exact values (3.4375, 3.3333, 2.1875 and 2.0833 ms). The note at the bottom
+identifies this as your personal verified scheme, with a protective −1 dBFS
+limiter and non-inverted polarity on every output.
+
+If the plan is missing, stale or changed, return to step 1 and prepare it
+again. Nothing has changed in the live sound.
+
+## Step 3. Switch on this sound
+
+Only this action changes live audio:
+
+1. Check that step 2 shows the intended scheme.
+2. Switch on **I confirm: switch the sound to the prepared scheme**.
+3. Press **Switch to the prepared scheme**.
+
+Keep the volume low before the first switch. Playback pauses for a few seconds
+while the Pi validates the card, applies the configuration, restarts processing
+and verifies live state. On a guarded failure the previous scheme is restored
+automatically and the page explains why. Success is reported as “Done! The new
+scheme is enabled, CamillaDSP is active, the backend verified the state.”
+
+The confirmation switch resets after every attempt. Applying again requires a
+fresh prepare and a fresh explicit confirmation.
+
+## If the wrong scheme is playing
+
+Compare **Playing now** in step 2. To return to personal 6.0, choose **My car
+6.0** in step 1, prepare it, check the eight outputs, then confirm in step 3.
+For troubleshooting open the separate technical section at the bottom and read
+**Last switching attempt**. It is not needed for everyday use.
+
+## Earlier versions: the 0.3.0 personal builder (historical reference)
+
+Early versions added a personal **My schemes** builder to the main Volumio
+page. The description below is kept as a record of that interface. Features it
+did not have then — fine correction, live sound controls in the builder,
+copying settings and deleting schemes — are now available in the separate
+**Workbench** described at the beginning of this guide.
+
+1. Choose a saved scheme under **Open my scheme**, or create one from a trusted
+   basis under **New personal scheme**: stereo, four-way stereo pairs, standard
+   car layout, or personal 6.0. Creating it immediately saves revision 1 of
+   the new scheme; the built-in schemes and the active tuning are not changed.
+2. **Name and note** renames the personal scheme and saves that separately.
+   Each of the eight outputs has its own card: enable the speaker, give it a
+   name, choose left/right/sum, full range or lowpass/highpass/bandpass, enter
+   low and high frequencies, gain and delay, and choose polarity. A disabled
+   output needs no source.
+3. **Saving one card does not save unsaved fields in other cards.** A successful
+   save creates the next immutable revision; the previous one stays in storage.
+   A save based on an older revision is refused, leaving saved data intact:
+   reopen the scheme, check the values and try again.
+4. If the chosen basis contained fine equaliser corrections, the builder lists
+   the omitted bands and puts a warning in the note. This is the deliberate 7.0
+   boundary: the new scheme is not an exact copy of personal 6.0 when those
+   corrections existed.
+5. The **saved revision preview** explains what is enabled and which
+   frequencies, gain, delay, polarity and sum are assigned. It describes only
+   saved data, never unsaved card fields. After reloading the page, open your
+   scheme again.
+6. Saving and previewing a personal scheme **never stop CamillaDSP or switch
+   sound**. Apply only after checking the scheme, revision, output format and
+   channel list and confirming the action.
+
+## What has been checked and what has not
+
+Version 0.7.6 is an early build for testing on different hardware. It has been
+checked by automated tests, in a browser and on our Volumio 4.267 bench
+(Raspberry Pi, armhf); a clean-image install and other DACs, boards and Volumio
+versions still need testing. Graphs are calculated from the scheme, not
+measured in your room or car. The compressor, delays, polarity and live bypass
+have software and interface checks, but those do not replace extended listening
+and acoustic measurement. The Workbench uses local-network HTTP without HTTPS.
+Keep the password private.
+
+See the [README](README.md) for installation, limitations, a tester checklist
+and documentation links, including the [Russian user guide](USER-GUIDE.ru.md).

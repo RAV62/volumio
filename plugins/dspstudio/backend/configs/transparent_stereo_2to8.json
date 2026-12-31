@@ -1,0 +1,14 @@
+{
+  "name": "transparent_stereo_8ch",
+  "description": "Safe baseline: logical output 1 = left, output 2 = right at 0 dB with no polarity inversion; logical outputs 3..8 are explicitly empty and therefore silent. This is a stereo baseline, not an acoustic or surround profile.",
+  "outputs": [
+    {"output": 1, "mute": false, "sources": [{"input": "L", "gain_db": 0, "inverted": false}]},
+    {"output": 2, "mute": false, "sources": [{"input": "R", "gain_db": 0, "inverted": false}]},
+    {"output": 3, "mute": false, "sources": []},
+    {"output": 4, "mute": false, "sources": []},
+    {"output": 5, "mute": false, "sources": []},
+    {"output": 6, "mute": false, "sources": []},
+    {"output": 7, "mute": false, "sources": []},
+    {"output": 8, "mute": false, "sources": []}
+  ]
+}

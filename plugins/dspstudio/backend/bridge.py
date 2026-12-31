@@ -10,9 +10,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
+import os
 import re
 import sys
+import tempfile
+import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -69,30 +74,70 @@ def _profile(root: Path, profile_id: str) -> tuple[Any, Path]:
     return load_card_profile(path), path
 
 
-def _choice_from_active(text: str, profile: Any) -> tuple[Any, str]:
-    """Preview the accepted playback parameters without probing the busy card."""
-    from dspstudio.cards import FormatChoice
+def _choice_from_active(
+    text: str,
+    profile: Any,
+    output_rate: str = "auto",
+    output_format: str = "auto",
+) -> tuple[Any, str]:
+    """Preview the accepted playback parameters without probing the busy card.
+
+    Explicit quality choices are checked against the card profile for a dry
+    preview; the guarded live apply still probes the actual hardware.
+    """
+    from dspstudio.cards import DspError, FormatChoice
+    from dspstudio.output_quality import normalize_quality
+
+    quality = normalize_quality(output_rate, output_format, "Balanced")
+    output_rate = quality["output_rate"]
+    output_format = quality["output_format"]
 
     negotiated = ACTIVE_CHOICE.search(text)
     capture = ACTIVE_CAPTURE_RATE.search(text)
     if negotiated and int(negotiated.group(3)) == profile.channels:
         rate = int(negotiated.group(1))
         capture_rate = int(capture.group(1)) if capture else profile.capture_rate
-        return FormatChoice(
+        current = FormatChoice(
             format=negotiated.group(2),
             rate=rate,
             capture_rate=capture_rate,
             resampling=(rate != capture_rate),
-        ), "current-active-config"
-    # Existing active files always carry the generated header.  This fallback
-    # makes preview possible for an old/hand-edited file; apply still negotiates
-    # the real format and rate after stopping the service.
-    return FormatChoice(
-        format=profile.format_preferences[0],
-        rate=profile.rate_preferences[0],
-        capture_rate=profile.capture_rate,
-        resampling=(profile.rate_preferences[0] != profile.capture_rate),
-    ), "profile-default"
+        )
+        basis = "current-active-config"
+    else:
+        # Existing active files always carry the generated header. This fallback
+        # makes preview possible for an old/hand-edited file; apply still
+        # negotiates the real format and rate after stopping the service.
+        current = FormatChoice(
+            format=profile.format_preferences[0],
+            rate=profile.rate_preferences[0],
+            capture_rate=profile.capture_rate,
+            resampling=(profile.rate_preferences[0] != profile.capture_rate),
+        )
+        basis = "profile-default"
+    if output_rate == "auto" and output_format == "auto":
+        return current, basis
+    rate = int(output_rate) if output_rate != "auto" else current.rate
+    fmt = output_format if output_format != "auto" else current.format
+    if rate not in profile.rate_preferences:
+        raise DspError(
+            "RATE_UNSUPPORTED",
+            f"{profile.id}: output rate {rate} Hz is not declared by this card profile; "
+            f"available choices are {list(profile.rate_preferences)}",
+            requested=rate,
+            supported=list(profile.rate_preferences),
+        )
+    if fmt not in profile.format_preferences:
+        raise DspError(
+            "FORMAT_UNSUPPORTED",
+            f"{profile.id}: output format {fmt} is not declared by this card profile; "
+            f"available choices are {list(profile.format_preferences)}",
+            requested=fmt,
+            supported=list(profile.format_preferences),
+        )
+    if rate == current.rate and fmt == current.format:
+        return current, basis
+    return FormatChoice(fmt, rate, profile.capture_rate, rate != profile.capture_rate), "output-settings"
 
 
 def _active_summary(text: str) -> dict[str, Any]:
@@ -182,9 +227,11 @@ def catalog(root: Path, state_root: Path | None = None) -> dict[str, Any]:
 
 def preview(
     root: Path, profile_id: str, template_id: str, state_root: Path | None = None
+    , output_rate: str = "auto", output_format: str = "auto", resampler_profile: str = "Balanced"
 ) -> dict[str, Any]:
     from dspstudio import dsp, render
     from dspstudio.cards import enumerate_cards
+    from dspstudio.output_quality import normalize_quality
     from dspstudio.profiles import resolve_card
 
     profile, profile_path = _profile(root, profile_id)
@@ -195,12 +242,14 @@ def preview(
     active_path = state / "configs" / "active.yml"
     active_bytes = _read(active_path) if active_path.is_file() else b""
     active_text = active_bytes.decode("utf-8", errors="replace")
-    choice, basis = _choice_from_active(active_text, profile)
+    quality = normalize_quality(output_rate, output_format, resampler_profile)
+    choice, basis = _choice_from_active(active_text, profile, quality["output_rate"], quality["output_format"])
     dsp_profile = dsp.load_dsp_profile(dsp_path, matrix=spec) if dsp_path else None
     if dsp_profile is not None:
         dsp_profile = dsp.validate_dsp_profile(dsp_profile, matrix=spec, rate=choice.rate)
     rendered = render.render_live_config(
-        spec, profile, card_id=card.card_id, choice=choice, dsp_profile=dsp_profile
+        spec, profile, card_id=card.card_id, choice=choice, dsp_profile=dsp_profile,
+        resampler_profile=quality["resampler_profile"],
     )
     candidate = rendered.encode("utf-8")
     inputs: dict[str, str | None] = {
@@ -209,6 +258,7 @@ def preview(
         "matrix": _sha(_read(matrix_path)),
         "dsp_profile": _sha(_read(dsp_path)) if dsp_path else None,
         "active_config": _sha(active_bytes) if active_path.is_file() else None,
+        "output_quality": quality,
     }
     material = {
         "profile_id": profile_id,
@@ -225,6 +275,7 @@ def preview(
         "template_id": template_id,
         "card": {"card_id": card.card_id, "device": profile.device},
         "selected": choice.as_dict(),
+        "output_quality": quality,
         "preview_basis": basis,
         "inputs": inputs,
         "candidate_yaml": rendered,
@@ -234,7 +285,354 @@ def preview(
     }
 
 
+SCHEME_COMMANDS = (
+    "schemes", "scheme-get", "scheme-create", "scheme-update", "scheme-preview",
+    "scheme-draft", "scheme-history", "scheme-delete",
+)
+PAYLOAD_LIMIT = 256 * 1024
+
+
+def _builtin_ids() -> frozenset[str]:
+    """Trusted starting points are the valid descriptors in the installed plugin."""
+    identifiers: set[str] = set()
+    for path in sorted(TEMPLATES.glob("*.json")):
+        if not TEMPLATE_ID.fullmatch(path.stem):
+            continue
+        try:
+            descriptor = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if descriptor.get("schema") == "dspstudio.volumio_template.v1" and descriptor.get("id") == path.stem:
+            identifiers.add(path.stem)
+    return frozenset(identifiers)
+
+
+def _scheme_store(data_root: Path) -> Any:
+    from dspstudio.scheme_store import SchemeStore
+
+    # Personal data and its locked-down layout live elsewhere, never under the
+    # root-owned reference installation.
+    return SchemeStore(data_root, builtin_ids=_builtin_ids())
+
+
+def _scheme_input() -> dict[str, Any]:
+    """Read a bounded JSON object from stdin; callers never pass shell text."""
+    raw = sys.stdin.read(PAYLOAD_LIMIT + 1)
+    if len(raw) > PAYLOAD_LIMIT:
+        raise ValueError("scheme payload exceeds 256 KiB")
+    value = json.loads(raw)
+    if not isinstance(value, dict):
+        raise ValueError("scheme payload must be a JSON object")
+    return value
+
+
+def scheme_preview(
+    root: Path,
+    profile_id: str,
+    scheme_id: str,
+    revision: int | None = None,
+    data_root: Path | None = None,
+    state_root: Path | None = None,
+    output_rate: str = "auto",
+    output_format: str = "auto",
+    resampler_profile: str = "Balanced",
+) -> dict[str, Any]:
+    """Render one stored revision without writing active state or using ALSA."""
+    from dspstudio import render
+    from dspstudio.cards import enumerate_cards
+    from dspstudio.profiles import resolve_card
+    from dspstudio.user_schemes import compile_user_scheme
+    from dspstudio.output_quality import normalize_quality
+
+    if data_root is None:
+        raise ValueError("--data-root is required for a personal scheme preview")
+    profile, profile_path = _profile(root, profile_id)
+    view = _scheme_store(data_root).get_scheme(scheme_id, revision)
+    stored = view["revision"]
+    chosen_revision = stored["revision"]
+    card = resolve_card(profile, enumerate_cards())
+    state = state_root if state_root is not None else root
+    active_path = state / "configs" / "active.yml"
+    active_bytes = _read(active_path) if active_path.is_file() else b""
+    active_text = active_bytes.decode("utf-8", errors="replace")
+    quality = normalize_quality(output_rate, output_format, resampler_profile)
+    choice, basis = _choice_from_active(active_text, profile, quality["output_rate"], quality["output_format"])
+    compiled = compile_user_scheme(
+        stored["scheme"], scheme_id=scheme_id, revision=chosen_revision, rate=choice.rate
+    )
+    rendered = render.render_live_config(
+        compiled["matrix"],
+        profile,
+        card_id=card.card_id,
+        choice=choice,
+        dsp_profile=compiled["dsp_profile"],
+        resampler_profile=quality["resampler_profile"],
+    )
+    candidate = rendered.encode("utf-8")
+    scheme_sha = _sha(json.dumps(stored, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    inputs: dict[str, str | None] = {
+        "profile": _sha(_read(profile_path)),
+        "scheme_revision": scheme_sha,
+        "active_config": _sha(active_bytes) if active_path.is_file() else None,
+        "output_quality": quality,
+    }
+    material = {
+        "profile_id": profile_id,
+        "scheme_id": scheme_id,
+        "revision": chosen_revision,
+        "candidate_sha256": _sha(candidate),
+        "inputs": inputs,
+    }
+    fingerprint = _sha(
+        json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    )
+    return {
+        "schema": "dspstudio.volumio.scheme_preview.v1",
+        "profile_id": profile_id,
+        "scheme_id": scheme_id,
+        "revision": chosen_revision,
+        "current_revision": view["current_revision"],
+        "is_current": view["is_current"],
+        "card": {"card_id": card.card_id, "device": profile.device},
+        "selected": choice.as_dict(),
+        "output_quality": quality,
+        "preview_basis": basis,
+        "inputs": inputs,
+        "candidate_yaml": rendered,
+        "candidate_sha256": _sha(candidate),
+        "fingerprint": fingerprint,
+        "dsp_profile_id": compiled["dsp_profile"]["id"],
+    }
+
+
+HISTORY_SCHEMA = "dspstudio.volumio.scheme_apply_history.v1"
+SHA256_ID = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _history_root(path: str | Path) -> Path:
+    return Path(path).resolve()
+
+
+def _write_new_file(path: Path, data: bytes, mode: int) -> None:
+    """Create one immutable file below a root-owned history directory."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    descriptor = os.open(str(path), flags, mode)
+    try:
+        os.write(descriptor, data)
+        os.fsync(descriptor)
+        # The privileged helper uses umask 077.  Audit records and snapshots
+        # must remain readable by the unprivileged plugin that lists history.
+        if hasattr(os, "fchmod"):
+            os.fchmod(descriptor, mode)
+    finally:
+        os.close(descriptor)
+
+
+def _history_dirs(history_root: Path) -> tuple[Path, Path, Path]:
+    root = _history_root(history_root)
+    records = root / "records"
+    snapshots = root / "snapshots"
+    evidence = root / "evidence"
+    for directory in (root, records, snapshots, evidence):
+        directory.mkdir(parents=True, exist_ok=True)
+        if directory.is_symlink():
+            from dspstudio.cards import DspError
+
+            raise DspError("HISTORY_UNSAFE", "history directories must not be symlinks")
+        os.chmod(directory, 0o755)
+    return records, snapshots, evidence
+
+
+def _previous_identity(records: list[dict[str, Any]], active_sha: str | None) -> dict[str, Any] | None:
+    """Describe the prior personal scheme when this exact config was its result."""
+    if not active_sha:
+        return None
+    for item in records:
+        if item.get("ok") is True and item.get("active_sha256_after") == active_sha:
+            return {
+                "scheme_id": item.get("scheme_id"),
+                "scheme_name": item.get("scheme_name"),
+                "revision": item.get("revision"),
+            }
+    return None
+
+
+def history_records(history_root: str | Path) -> list[dict[str, Any]]:
+    """Read bounded audit records. Missing history simply means no attempts yet."""
+    records_dir = _history_root(history_root) / "records"
+    if not records_dir.is_dir() or records_dir.is_symlink():
+        return []
+    candidates: list[tuple[int, str, Path]] = []
+    for path in records_dir.glob("*.json"):
+        if path.is_symlink():
+            continue
+        try:
+            info = path.stat()
+        except OSError:
+            continue
+        if not path.is_file() or info.st_size > 262144:
+            continue
+        candidates.append((info.st_mtime_ns, path.name, path))
+    found: list[dict[str, Any]] = []
+    # Attempt IDs contain a random suffix, so two attempts within the same
+    # second do not sort chronologically by name. Filesystem creation order
+    # keeps the newest record first for the UI and previous-scheme lookup.
+    for _, _, path in sorted(candidates, reverse=True)[:50]:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (
+            isinstance(record, dict)
+            and record.get("schema") == HISTORY_SCHEMA
+            and record.get("id") == path.stem
+            and isinstance(record.get("scheme_id"), str)
+            and isinstance(record.get("ok"), bool)
+        ):
+            found.append(record)
+    return found
+
+
+def scheme_apply(
+    root: Path,
+    profile_id: str,
+    scheme_id: str,
+    revision: int,
+    expected_fingerprint: str,
+    data_root: Path,
+    state_root: Path,
+    history_root: Path,
+    output_rate: str = "auto",
+    output_format: str = "auto",
+    resampler_profile: str = "Balanced",
+) -> dict[str, Any]:
+    """Re-prepare a stored revision as root, then use the guarded live apply.
+
+    The caller's fingerprint is never trusted as proof: a fresh preview from the
+    immutable revision, trusted profile and current active config must match it.
+    """
+    if not SHA256_ID.fullmatch(expected_fingerprint or ""):
+        raise ValueError("expected fingerprint must be a lowercase SHA-256 hex digest")
+    from dspstudio import cli
+    from dspstudio.cards import DspError
+    from dspstudio.user_schemes import compile_user_scheme
+
+    records, snapshots_dir, evidence_dir = _history_dirs(history_root)
+    fresh = scheme_preview(
+        root, profile_id, scheme_id, revision, data_root, state_root,
+        output_rate, output_format, resampler_profile,
+    )
+    chosen_revision = fresh["revision"]
+    view = _scheme_store(data_root).get_scheme(scheme_id, chosen_revision)
+    scheme = view["revision"]["scheme"]
+    attempt_id = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    record: dict[str, Any] = {
+        "schema": HISTORY_SCHEMA,
+        "id": attempt_id,
+        "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "profile_id": profile_id,
+        "scheme_id": scheme_id,
+        "scheme_name": str(scheme.get("name") or scheme_id),
+        "revision": chosen_revision,
+        "ok": False,
+        "verified_live": False,
+        "active_sha256_before": fresh["inputs"]["active_config"],
+        "previous_snapshot": None,
+    }
+    active_path = state_root / "configs" / "active.yml"
+    if active_path.is_file():
+        previous_bytes = active_path.read_bytes()
+        if _sha(previous_bytes) == fresh["inputs"]["active_config"]:
+            snapshot_name = f"{attempt_id}.previous.yml"
+            _write_new_file(snapshots_dir / snapshot_name, previous_bytes, 0o644)
+            record["previous_snapshot"] = snapshot_name
+            record["previous_scheme"] = _previous_identity(history_records(history_root), record["active_sha256_before"])
+
+    def finish(record_value: dict[str, Any]) -> dict[str, Any]:
+        _write_new_file(records / f"{attempt_id}.json", (json.dumps(record_value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8"), 0o644)
+        return record_value
+
+    if not hmac.compare_digest(fresh["fingerprint"], expected_fingerprint):
+        record.update(error={"code": "PLAN_STALE", "message": "active config, profile or scheme revision changed after preview"})
+        finish(record)
+        raise DspError("PLAN_STALE", record["error"]["message"], history_id=attempt_id)
+
+    compiled = compile_user_scheme(
+        scheme, scheme_id=scheme_id, revision=chosen_revision, rate=fresh["selected"]["rate"]
+    )
+    evidence_file = evidence_dir / f"scheme-{attempt_id}.json"
+    captured = None
+    return_code = 2
+    import contextlib
+    import io
+    with tempfile.TemporaryDirectory(prefix="dspstudio-scheme-") as temporary:
+        work = Path(temporary)
+        matrix_path = work / "matrix.json"
+        dsp_path = work / "dsp_profile.json"
+        matrix_path.write_text(json.dumps(compiled["matrix"], ensure_ascii=False), encoding="utf-8")
+        dsp_path.write_text(json.dumps(compiled["dsp_profile"], ensure_ascii=False), encoding="utf-8")
+        command = [
+            "apply",
+            "--profile", str(root / "profiles" / f"{profile_id}.json"),
+            "--matrix", str(matrix_path),
+            "--dsp-profile", str(dsp_path),
+            "--service", "camilladsp",
+            "--active", str(active_path),
+            "--binary", str(root / "bin" / "camilladsp"),
+            "--evidence", str(evidence_file),
+            "--expected-active-sha256", fresh["inputs"]["active_config"] or "",
+            "--output-rate", fresh["output_quality"]["output_rate"],
+            "--output-format", fresh["output_quality"]["output_format"],
+            "--resampler-profile", fresh["output_quality"]["resampler_profile"],
+            "--json",
+        ]
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            return_code = int(cli.main(command))
+        captured = output.getvalue()
+    evidence: dict[str, Any] = {}
+    try:
+        evidence_value = json.loads(captured) if captured.strip() else {}
+        if isinstance(evidence_value, dict):
+            evidence = evidence_value
+    except ValueError:
+        evidence = {}
+    if not evidence and evidence_file.is_file():
+        try:
+            loaded = json.loads(evidence_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                evidence = loaded
+        except (OSError, ValueError):
+            pass
+    if evidence.get("active_sha256_before"):
+        record["active_sha256_before"] = evidence["active_sha256_before"]
+    record["active_sha256_after"] = evidence.get("active_sha256_after")
+    record["selected"] = evidence.get("selected")
+    record["rolled_back"] = bool((evidence.get("error") or {}).get("details", {}).get("rolled_back") or (evidence.get("rollback") or {}).get("ok"))
+    record["evidence_file"] = evidence_file.name if evidence_file.is_file() else None
+    if return_code == 0 and evidence.get("ok") is True and evidence.get("verified_live") is True:
+        record.update(ok=True, verified_live=True)
+        finish(record)
+        return {"ok": True, "verified_live": True, "history": record}
+    error_info = evidence.get("error") if isinstance(evidence.get("error"), dict) else {}
+    code = str(error_info.get("code") or "SCHEME_APPLY_FAILED")
+    message = str(error_info.get("message") or "personal scheme was not applied")
+    details = error_info.get("details") if isinstance(error_info.get("details"), dict) else {}
+    details = {key: value for key, value in details.items() if key != "rolled_back"}
+    record["error"] = {"code": code, "message": message}
+    finish(record)
+    raise DspError(code, message, rolled_back=bool(record["rolled_back"]), **details)
+
+
 def _parser() -> argparse.ArgumentParser:
+    def add_quality(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("--output-rate", default="auto")
+        sub.add_argument("--output-format", default="auto")
+        sub.add_argument("--resampler-profile", default="Balanced")
+
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("catalog", "preview", "apply"):
@@ -248,8 +646,45 @@ def _parser() -> argparse.ArgumentParser:
         if name in ("preview", "apply"):
             sub.add_argument("--profile", required=True)
             sub.add_argument("--template", required=True)
+            add_quality(sub)
         if name == "apply":
             sub.add_argument("--evidence", required=True)
+    for name in SCHEME_COMMANDS:
+        sub = commands.add_parser(name)
+        sub.add_argument("--root", default="/home/volumio/dsp-studio")
+        sub.add_argument(
+            "--data-root",
+            default="/home/volumio/dsp-studio-data",
+            help="personal schemes directory, separate from the trusted installation",
+        )
+        if name == "scheme-preview":
+            sub.add_argument("--state-root", default=None)
+            sub.add_argument("--profile", required=True)
+            sub.add_argument("--scheme-id", required=True)
+            sub.add_argument("--revision", type=int, default=None)
+            add_quality(sub)
+        if name in ("scheme-get", "scheme-update", "scheme-delete"):
+            sub.add_argument("--scheme-id", required=True)
+        if name == "scheme-draft":
+            sub.add_argument("--template", required=True)
+        if name == "scheme-get":
+            sub.add_argument("--revision", type=int, default=None)
+        if name == "scheme-update":
+            sub.add_argument("--expected-revision", type=int, required=True)
+        if name == "scheme-delete":
+            sub.add_argument("--expected-revision", type=int, required=True)
+        if name == "scheme-history":
+            sub.add_argument("--history-root", default="/var/lib/dspstudio-volumio/history")
+    scheme_apply_parser = commands.add_parser("scheme-apply")
+    scheme_apply_parser.add_argument("--root", default="/opt/dspstudio-volumio")
+    scheme_apply_parser.add_argument("--state-root", default="/home/volumio/dsp-studio")
+    scheme_apply_parser.add_argument("--data-root", default="/home/volumio/dsp-studio-data")
+    scheme_apply_parser.add_argument("--history-root", default="/var/lib/dspstudio-volumio/history")
+    scheme_apply_parser.add_argument("--profile", required=True)
+    scheme_apply_parser.add_argument("--scheme-id", required=True)
+    scheme_apply_parser.add_argument("--revision", type=int, required=True)
+    scheme_apply_parser.add_argument("--expected-fingerprint", required=True)
+    add_quality(scheme_apply_parser)
     return parser
 
 
@@ -261,7 +696,7 @@ def _fail(code: str, message: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     root = Path(args.root).resolve()
-    state_root = Path(args.state_root).resolve() if args.state_root else root
+    state_root = Path(args.state_root).resolve() if getattr(args, "state_root", None) else root
     if not (root / "dspstudio" / "render.py").is_file():
         return _fail("BACKEND_NOT_FOUND", f"dspstudio backend was not found below {root}")
     # Resolve the backend explicitly; the bridge can live inside the plugin.
@@ -269,10 +704,64 @@ def main(argv: list[str] | None = None) -> int:
     from dspstudio.cards import DspError
 
     try:
-        if args.command == "catalog":
+        if args.command == "scheme-history":
+            payload = {
+                "schema": "dspstudio.volumio.scheme_history.v1",
+                "attempts": history_records(args.history_root),
+            }
+        elif args.command == "scheme-apply":
+            payload = scheme_apply(
+                root, args.profile, args.scheme_id, args.revision, args.expected_fingerprint,
+                Path(args.data_root).resolve(), Path(args.state_root).resolve(), Path(args.history_root).resolve(),
+                args.output_rate, args.output_format, args.resampler_profile,
+            )
+        elif args.command in SCHEME_COMMANDS:
+            data_root = Path(args.data_root).resolve()
+            store = _scheme_store(data_root)
+            if args.command == "schemes":
+                payload = {"schema": "dspstudio.volumio.schemes.v1", "schemes": store.list_schemes()}
+            elif args.command == "scheme-get":
+                view = store.get_scheme(args.scheme_id, args.revision)
+                payload = {"schema": "dspstudio.volumio.scheme.v1", **view}
+            elif args.command == "scheme-create":
+                view = store.create_scheme(_scheme_input())
+                payload = {"schema": "dspstudio.volumio.scheme.v1", **view}
+            elif args.command == "scheme-update":
+                view = store.update_scheme(
+                    args.scheme_id, _scheme_input(), expected_revision=args.expected_revision
+                )
+                payload = {"schema": "dspstudio.volumio.scheme.v1", **view}
+            elif args.command == "scheme-delete":
+                payload = store.delete_scheme(args.scheme_id, expected_revision=args.expected_revision)
+            elif args.command == "scheme-preview":
+                payload = scheme_preview(
+                    root,
+                    args.profile,
+                    args.scheme_id,
+                    args.revision,
+                    data_root,
+                    Path(args.state_root).resolve() if args.state_root else None,
+                    args.output_rate, args.output_format, args.resampler_profile,
+                )
+            else:
+                descriptor, _, matrix_path, dsp_path = _load_template(root, args.template)
+                from dspstudio.scheme_draft import draft_from_artifacts
+
+                draft = draft_from_artifacts(args.template, matrix_path, dsp_path)
+                payload = {
+                    "schema": "dspstudio.volumio.scheme_draft.v1",
+                    "base_id": args.template,
+                    "base_title": descriptor.get("title") or args.template,
+                    "scheme": draft["scheme"],
+                    "omitted_filters": draft["omitted_filters"],
+                }
+        elif args.command == "catalog":
             payload = catalog(root, state_root)
         elif args.command == "preview":
-            payload = preview(root, args.profile, args.template, state_root)
+            payload = preview(
+                root, args.profile, args.template, state_root,
+                args.output_rate, args.output_format, args.resampler_profile,
+            )
         else:
             # Validate whitelisted template/profile names before asking for root.
             _profile(root, args.profile)
@@ -288,6 +777,9 @@ def main(argv: list[str] | None = None) -> int:
                 "--active", str(state_root / "configs" / "active.yml"),
                 "--binary", str(root / "bin" / "camilladsp"),
                 "--json",
+                "--output-rate", args.output_rate,
+                "--output-format", args.output_format,
+                "--resampler-profile", args.resampler_profile,
             ]
             if dsp_path:
                 command.extend(["--dsp-profile", str(dsp_path)])

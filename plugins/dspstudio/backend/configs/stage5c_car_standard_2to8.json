@@ -1,0 +1,94 @@
+{
+  "name": "stage5c_car_standard_8ch_2to8",
+  "description": "Standard car 8-channel starter mapping: outputs 1/2 = LFtw/RFtw (L/R), 3/4 = LFmid/RFmid (L/R), 5/6 = Lsub/Rsub (L/R stereo bass, not summed), 7/8 = Lrear/Rrear (L/R). Full-band L/R at 0 dB; band limiting, trims and protection belong to the attached DSP profile.",
+  "outputs": [
+    {
+      "output": 1,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 2,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 3,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 4,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 5,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 6,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 7,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 8,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "name": "stage5d_car_6_0_reference_2to8",
+  "description": "Personal 6.0 reference routing, kept separate from the universal car starter. Old role names: outputs 1/2 = LFtw/RFtw, 3/4 = LFmid/RFmid, 5/6 = Lsub/Rsub, 7/8 = Lrear/Rrear. Front left feeds odd roles and front right feeds even roles. Both 5 and 6 carry the same L+R sub sum, each input attenuated by -6.0206 dB so the coherent full-scale sum stays within unity. Rear outputs have no sources and are explicitly muted.",
+  "outputs": [
+    {
+      "output": 1,
+      "mute": false,
+      "sources": [
+        {"input": "L", "gain_db": 0, "inverted": false}
+      ]
+    },
+    {
+      "output": 2,
+      "mute": false,
+      "sources": [
+        {"input": "R", "gain_db": 0, "inverted": false}
+      ]
+    },
+    {
+      "output": 3,
+      "mute": false,
+      "sources": [
+        {"input": "L", "gain_db": 0, "inverted": false}
+      ]
+    },
+    {
+      "output": 4,
+      "mute": false,
+      "sources": [
+        {"input": "R", "gain_db": 0, "inverted": false}
+      ]
+    },
+    {
+      "output": 5,
+      "mute": false,
+      "sources": [
+        {"input": "L", "gain_db": -6.0206, "inverted": false},
+        {"input": "R", "gain_db": -6.0206, "inverted": false}
+      ]
+    },
+    {
+      "output": 6,
+      "mute": false,
+      "sources": [
+        {"input": "L", "gain_db": -6.0206, "inverted": false},
+        {"input": "R", "gain_db": -6.0206, "inverted": false}
+      ]
+    },
+    {
+      "output": 7,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 8,
+      "mute": true,
+      "sources": []
+    }
+  ]
+}

@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#282529">
+  <title>DSP Studio · Рабочее место</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/workbench.css">
+</head>
+<body>
+  <div id="screen-pair" class="screen-pair" hidden>
+    <div class="pair-card">
+      <div class="brand-mark brand-mark-large" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="eyebrow" data-i18n="brandEyebrow">RASPBERRY DSP STUDIO</div>
+      <h1 data-i18n="pairTitle">Вход в рабочее место</h1>
+      <p class="pair-lead" data-i18n="pairLead">Введите пароль из настроек плагина в Volumio. Это тихая локальная авторизация: она не меняет звук.</p>
+      <form id="pair-form" novalidate>
+        <label for="pair-code" data-i18n="pairCodeLabel">Пароль входа</label>
+        <input id="pair-code" name="code" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4" placeholder="••••" spellcheck="false">
+        <p id="pair-error" class="form-error" role="alert" hidden></p>
+        <button id="pair-submit" class="btn btn-primary btn-wide" type="submit" data-i18n="pairSubmit">Подключиться</button>
+      </form>
+      <div class="pair-help">
+        <strong data-i18n="pairWhereTitle">Где задать пароль?</strong>
+        <p data-i18n="pairWhereBody">Откройте Volumio → Настройки → Плагины → Raspberry DSP Studio → «Рабочее место в локальной сети». Там же его можно заменить; по умолчанию установлен 0000.</p>
+      </div>
+      <div class="pair-foot">
+        <span data-i18n="pairLocalNote">Только ваша локальная сеть · без облака</span>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" data-set-lang="ru">RU</button><button type="button" data-set-lang="en">EN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-app" class="app" hidden>
+    <header class="topbar">
+      <div class="top-brand">
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="brand-copy">
+          <span class="eyebrow" data-i18n="brandEyebrow">RASPBERRY DSP STUDIO</span>
+          <strong data-i18n="brandTitle">Рабочее место</strong>
+        </div>
+      </div>
+      <div class="top-current">
+        <span class="now-dot" aria-hidden="true"></span>
+        <div>
+          <span class="top-caption" data-i18n="nowPlaying">Сейчас играет</span>
+          <strong id="now-playing">—</strong>
+        </div>
+      </div>
+      <nav class="top-actions" aria-label="Workbench navigation">
+        <button id="btn-schemes" class="btn btn-quiet" type="button"><span class="icon" aria-hidden="true">☰</span><span data-i18n="schemes">Схемы</span></button>
+        <button id="btn-history" class="btn btn-quiet" type="button"><span class="icon" aria-hidden="true">◷</span><span data-i18n="history">История</span></button>
+        <button id="btn-output-quality" class="btn btn-quiet" type="button"><span class="icon" aria-hidden="true">⚙</span><span data-i18n="outputQuality">Качество</span></button>
+        <div class="lang-switch lang-switch-top" role="group" aria-label="Language">
+          <button type="button" data-set-lang="ru">RU</button><button type="button" data-set-lang="en">EN</button>
+        </div>
+      </nav>
+    </header>
+
+    <main id="main" class="main">
+      <section id="welcome" class="welcome" hidden>
+        <div class="welcome-copy">
+          <div class="eyebrow" data-i18n="welcomeEyebrow">ТИХАЯ НАСТРОЙКА</div>
+          <h1 data-i18n="welcomeTitle">Соберите звук по выходам.</h1>
+          <p data-i18n="welcomeBody">Выберите сохранённую схему или создайте новую из проверенной основы. Черновик живёт только в этой вкладке, пока вы не сохраните его.</p>
+          <div class="welcome-actions">
+            <button id="welcome-new" class="btn btn-primary" type="button" data-i18n="newScheme">Новая схема</button>
+            <button id="welcome-open" class="btn btn-secondary" type="button" data-i18n="chooseSaved">Выбрать сохранённую</button>
+          </div>
+        </div>
+        <div class="welcome-orbit" aria-hidden="true">
+          <div class="orbit-ring orbit-ring-1"></div><div class="orbit-ring orbit-ring-2"></div><div class="orbit-ring orbit-ring-3"></div>
+          <div class="orbit-core">8<span data-i18n="outputsShort">выходов</span></div>
+        </div>
+      </section>
+
+      <div id="editor" hidden>
+        <section class="scheme-header">
+          <div class="scheme-heading">
+            <div class="eyebrow" data-i18n="editedScheme">РЕДАКТИРУЕМАЯ СХЕМА</div>
+            <div class="scheme-title-row">
+              <span id="scheme-title-text" class="scheme-title-text"></span>
+              <button id="scheme-info-edit" type="button" class="icon-btn title-edit-btn" aria-label="Изменить название и заметку схемы" title="Изменить название и заметку схемы">✎</button>
+            </div>
+            <span id="scheme-rev" class="rev-pill">рев. 1</span>
+            <div id="scheme-source" class="scheme-source"></div>
+          </div>
+        </section>
+
+        <div class="workspace-grid">
+          <div class="workspace-main">
+            <section class="signal-card" aria-labelledby="signal-title">
+              <div class="signal-head">
+                <h2 id="signal-title" class="sr-only" data-i18n="signalTitle">Два входа — восемь выходов</h2>
+                <span class="eyebrow" data-i18n="signalEyebrow">СХЕМА СИГНАЛА</span>
+                <div class="signal-head-side">
+                  <div id="signal-counts" class="signal-counts"></div>
+                  <div id="signal-legend" class="signal-legend"></div>
+                </div>
+              </div>
+              <div class="signal-scroll">
+                <div id="signal-map" class="signal-map" role="group" aria-labelledby="signal-title"></div>
+              </div>
+              <div class="signal-foot">
+                <span id="runtime-status" class="runtime-status" role="status" aria-live="polite"></span>
+                <span class="signal-foot-hint" data-i18n="signalFootHint">Нажмите на кубик, чтобы выбрать выход</span>
+              </div>
+            </section>
+
+            <section class="graph-card" aria-labelledby="graph-title">
+              <div class="card-heading">
+                <div>
+                  <div class="eyebrow" data-i18n="responseEyebrow">РАСЧЁТНАЯ АЧХ</div>
+                  <h2 id="graph-title" class="sr-only" data-i18n="responseTitle">Форма диапазонов</h2>
+                </div>
+                <div id="graph-legend" class="graph-legend" aria-label="Outputs"></div>
+              </div>
+              <div class="graph-wrap"><svg id="graph" class="graph" viewBox="0 0 880 300" role="img" aria-labelledby="graph-title graph-desc" preserveAspectRatio="none"></svg></div>
+            <p id="graph-desc" class="graph-caption" data-i18n="graphCaption">Оценка АЧХ по типам и порядкам кроссоверов, PEQ, усилению и компенсации компрессора из черновика. Это не измерение микрофоном; сжатие уровня зависит от сигнала.</p>
+            <p id="eq-drag-hint" class="graph-caption eq-drag-hint" hidden></p>
+            <div class="graph-actions">
+              <button id="graph-cancel" class="btn btn-quiet" type="button" data-i18n="cancelChanges" disabled>Отменить</button>
+              <button id="graph-save" class="btn btn-secondary" type="button" data-i18n="save" disabled>Сохранить</button>
+            </div>
+            </section>
+
+          </div>
+          <button id="inspector-return" class="inspector-return" type="button" hidden>
+            <span class="inspector-return-back"><span class="inspector-return-arrow" aria-hidden="true">←</span><span id="inspector-return-back"></span></span>
+            <span class="inspector-return-current" aria-hidden="true"><span class="color-dot"></span><span id="inspector-return-out" class="inspector-return-out"></span><strong id="inspector-return-name" class="inspector-return-name"></strong></span>
+          </button>
+          <aside id="inspector" class="inspector" aria-labelledby="inspector-title"></aside>
+        </div>
+      </div>
+    </main>
+
+    <footer id="footer" class="footer" hidden>
+      <div class="footer-status">
+        <span id="dirty-dot" class="state-dot" aria-hidden="true"></span>
+        <div>
+          <strong id="dirty-title">Сохранено</strong>
+          <span id="dirty-sub"></span>
+        </div>
+      </div>
+      <div class="footer-actions">
+        <span id="save-hint" class="footer-hint"></span>
+        <button id="btn-cancel" class="btn btn-quiet" type="button" data-i18n="cancelChanges">Отменить</button>
+        <button id="btn-save" class="btn btn-secondary" type="button" data-i18n="save">Сохранить</button>
+        <button id="btn-review" class="btn btn-primary" type="button"><span class="icon" aria-hidden="true">▶</span><span data-i18n="review">Проверить и применить</span></button>
+      </div>
+    </footer>
+  </div>
+
+  <dialog id="schemes-dialog" class="drawer drawer-left">
+    <div class="drawer-head">
+      <div><div class="eyebrow" data-i18n="libraryEyebrow">БИБЛИОТЕКА</div><h2 data-i18n="schemesTitle">Мои схемы</h2></div>
+      <button class="icon-btn" type="button" data-close-dialog="schemes-dialog" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body">
+      <section class="drawer-section">
+        <h3 data-i18n="savedSchemes">Сохранённые схемы</h3>
+        <div id="schemes-list" class="schemes-list"></div>
+      </section>
+      <section class="drawer-section">
+        <h3 data-i18n="createFromBase">Создать из основы</h3>
+        <p class="hint" data-i18n="createHint">Новая схема получит ревизию 1 и не изменит звук, пока вы не проверите и не примените её.</p>
+        <div id="base-list" class="base-list"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="history-dialog" class="drawer drawer-right">
+    <div class="drawer-head">
+      <div><div class="eyebrow" data-i18n="journalEyebrow">ЖУРНАЛ</div><h2 data-i18n="historyTitle">История применений</h2></div>
+      <button class="icon-btn" type="button" data-close-dialog="history-dialog" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body">
+      <p class="hint" data-i18n="historyHint">Каждая попытка включает проверку на живом звуке. Если новая настройка не подтвердилась, прежняя конфигурация возвращается автоматически.</p>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </dialog>
+
+  <dialog id="preview-dialog" class="modal modal-review">
+    <div class="modal-head">
+      <div>
+        <div class="eyebrow" data-i18n="reviewEyebrow">ПРОВЕРКА ПЕРЕД ПЕРЕКЛЮЧЕНИЕМ</div>
+        <h2 data-i18n="reviewTitle">Что будет применено</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="preview-dialog" aria-label="Close">✕</button>
+    </div>
+    <div id="preview-body" class="modal-body"></div>
+    <div class="modal-foot">
+      <label class="confirm-check"><input id="confirm-apply" type="checkbox"><span data-i18n="confirmApply">Я понимаю: звук может прерваться на несколько секунд. При неудаче прежняя настройка вернётся автоматически.</span></label>
+      <div class="modal-actions">
+        <button id="preview-cancel" class="btn btn-quiet" type="button" data-i18n="cancel">Отмена</button>
+        <button id="preview-apply" class="btn btn-primary" type="button" disabled><span data-i18n="applyNow">Применить и проверить</span></button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="modal modal-small">
+    <div class="modal-head"><h2 id="confirm-title"></h2><button class="icon-btn" type="button" data-close-dialog="confirm-dialog" aria-label="Close">✕</button></div>
+    <div class="modal-body"><p id="confirm-message"></p></div>
+    <div class="modal-foot modal-actions">
+      <button id="confirm-cancel" class="btn btn-quiet" type="button" data-i18n="cancel">Отмена</button>
+      <button id="confirm-ok" class="btn btn-primary" type="button" data-i18n="discard">Понятно</button>
+    </div>
+  </dialog>
+
+  <dialog id="copy-dialog" class="modal modal-small" aria-labelledby="copy-title">
+    <div class="modal-head">
+      <div>
+        <div class="eyebrow" data-i18n="copyEyebrow">КОПИРОВАНИЕ НАСТРОЕК</div>
+        <h2 id="copy-title" data-i18n="copyTitle">На какие выходы скопировать?</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="copy-dialog" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="copy-intro" class="copy-intro"></p>
+      <div id="copy-fields" class="copy-fields" role="group" aria-labelledby="copy-intro"></div>
+      <div id="copy-targets" class="copy-targets" role="group" aria-labelledby="copy-title"></div>
+      <p id="copy-summary" class="copy-summary" role="status"></p>
+    </div>
+    <div class="modal-foot modal-actions">
+      <button id="copy-cancel" class="btn btn-quiet" type="button" data-i18n="cancel" data-close-dialog="copy-dialog">Отмена</button>
+      <button id="copy-confirm" class="btn btn-primary" type="button" disabled></button>
+    </div>
+  </dialog>
+
+  <dialog id="scheme-info-dialog" class="modal modal-small" aria-labelledby="scheme-info-title">
+    <div class="modal-head">
+      <div>
+        <div class="eyebrow" data-i18n="editedScheme">РЕДАКТИРУЕМАЯ СХЕМА</div>
+        <h2 id="scheme-info-title" data-i18n="nameAndNote">Название и заметка</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="scheme-info-dialog" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="scheme-name" data-i18n="schemeNameLabel">Название схемы</label>
+        <input id="scheme-name" type="text" maxlength="80" aria-label="Scheme name" autocomplete="off" spellcheck="false">
+        <p id="scheme-name-error" class="field-error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="scheme-note" data-i18n="schemeNote">Заметка к схеме</label>
+        <textarea id="scheme-note" rows="5" maxlength="1000" spellcheck="true"></textarea>
+        <p class="hint" data-i18n="noteHint">Например: что измерено, для какого салона или комнаты эта версия.</p>
+      </div>
+    </div>
+    <div class="modal-foot modal-actions">
+      <button class="btn btn-quiet" type="button" data-close-dialog="scheme-info-dialog" data-i18n="cancel">Отмена</button>
+      <button id="scheme-info-save" class="btn btn-primary" type="button" data-i18n="sectionSave">Сохранить</button>
+    </div>
+  </dialog>
+
+  <dialog id="quality-dialog" class="modal modal-small" aria-labelledby="quality-title">
+    <div class="modal-head">
+      <div>
+        <div class="eyebrow" data-i18n="outputQuality">Качество звука</div>
+        <h2 id="quality-title" data-i18n="qualityTitle">Качество вывода</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="quality-dialog" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="hint" data-i18n="qualityHint">Авто следует возможностям звуковой карты и формату источника. Повышение частоты не улучшает исходную запись; выбирайте максимум, который стабильно поддерживает устройство.</p>
+      <div class="field">
+        <label for="q-rate" data-i18n="qualityRate">Частота дискретизации</label>
+        <select id="q-rate">
+          <option value="auto" data-i18n="qualityAuto">Авто (по возможностям устройства)</option>
+          <option value="44100">44.1 kHz</option><option value="48000">48 kHz</option>
+          <option value="96000">96 kHz</option><option value="192000">192 kHz</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="q-format" data-i18n="qualityFormat">Формат вывода</label>
+        <select id="q-format">
+          <option value="auto" data-i18n="qualityAuto">Авто (по возможностям устройства)</option>
+          <option value="S16_LE">S16_LE · 16-bit</option><option value="S24_3_LE">S24_3_LE · 24-bit</option>
+          <option value="S32_LE">S32_LE · 32-bit</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="q-resampler" data-i18n="qualityResampler">Качество ресемплера</label>
+        <select id="q-resampler">
+          <option value="Balanced" data-i18n="qualityBalanced">Balanced — сбалансированно</option>
+          <option value="Accurate" data-i18n="qualityAccurate">Accurate — точнее, больше CPU</option>
+          <option value="Fast" data-i18n="qualityFast">Fast — быстрее, меньше CPU</option>
+        </select>
+      </div>
+      <p class="hint" data-i18n="qualityApplyHint">Изменения вступят в силу при следующей проверке и применении схемы, а не во время играющей музыки.</p>
+    </div>
+    <div class="modal-foot modal-actions">
+      <button class="btn btn-quiet" type="button" data-close-dialog="quality-dialog" data-i18n="cancel">Отмена</button>
+      <button id="quality-save" class="btn btn-primary" type="button" data-i18n="qualitySave">Сохранить</button>
+    </div>
+  </dialog>
+
+  <dialog id="output-name-dialog" class="modal modal-small" aria-labelledby="output-name-title">
+    <div class="modal-head">
+      <div>
+        <div class="eyebrow" data-i18n="outputNameTitle">Имя выхода</div>
+        <h2 id="output-name-title" data-i18n="outputNameTitle">Имя выхода</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="output-name-dialog" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="output-name" data-i18n="outputNameTitle">Имя выхода</label>
+        <input id="output-name" type="text" maxlength="48" autocomplete="off" spellcheck="false">
+        <p id="output-name-error" class="field-error" hidden></p>
+        <p class="hint" data-i18n="outputNameHint">Имя появится в схеме сигнала и в списке выходов.</p>
+      </div>
+    </div>
+    <div class="modal-foot modal-actions">
+      <button class="btn btn-quiet" type="button" data-close-dialog="output-name-dialog" data-i18n="cancel">Отмена</button>
+      <button id="output-name-save" class="btn btn-primary" type="button" data-i18n="sectionSave">Сохранить</button>
+    </div>
+  </dialog>
+
+  <dialog id="bypass-dialog" class="modal modal-small bypass-dialog" aria-labelledby="bypass-dialog-title">
+    <div class="modal-head bypass-dialog-head">
+      <div class="bypass-dialog-heading">
+        <div id="bypass-dialog-eyebrow" class="eyebrow"></div>
+        <div class="bypass-dialog-title-row">
+          <h2 id="bypass-dialog-title" data-i18n="bypassPanelTitle">Живой байпас</h2>
+          <span class="bypass-dialog-status" data-bypass-summary="0" aria-live="polite">—</span>
+        </div>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="bypass-dialog" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body bypass-dialog-body">
+      <p class="hint bypass-dialog-hint" data-i18n="bypassPanelHint"></p>
+      <div id="bypass-dialog-rows" class="live-bypass-rows" data-bypass-rows="0"></div>
+    </div>
+    <div class="modal-foot bypass-dialog-foot">
+      <p id="bypass-dialog-change" class="bypass-dialog-change" role="status" hidden></p>
+      <div class="bypass-dialog-actions">
+        <button type="button" id="bypass-dialog-cancel" class="btn btn-secondary" data-i18n="bypassCancel">Отменить</button>
+        <button type="button" id="bypass-dialog-apply" class="btn btn-primary" data-i18n="bypassApply" disabled>Применить</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="section-dialog" class="modal section-dialog" aria-labelledby="section-title">
+    <div class="section-hero">
+      <div id="section-icon" class="section-hero-icon" aria-hidden="true"></div>
+      <div class="section-hero-copy">
+        <div id="section-eyebrow" class="eyebrow"></div>
+        <h2 id="section-title"></h2>
+        <p id="section-subtitle"></p>
+      </div>
+      <button class="icon-btn" type="button" data-close-dialog="section-dialog" aria-label="Close">✕</button>
+    </div>
+    <div id="section-body" class="modal-body section-body"></div>
+    <div class="modal-foot section-foot">
+      <p class="section-draft-note"><span class="section-draft-dot" aria-hidden="true"></span><span id="section-draft-note"></span></p>
+      <div class="section-actions">
+        <button id="section-cancel" class="btn btn-quiet" type="button" data-close-dialog="section-dialog" data-i18n="cancel">Отмена</button>
+        <button id="section-save" class="btn btn-primary" type="button">Сохранить</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="true"></div>
+  <div id="busy-overlay" class="busy-overlay" hidden><div class="busy-card"><span class="spinner" aria-hidden="true"></span><span id="busy-text"></span></div></div>
+
+  <script src="/workbench.js"></script>
+</body>
+</html>

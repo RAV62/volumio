@@ -1,0 +1,7 @@
+{
+  "schema": "dspstudio.volumio_template.v1",
+  "id": "car_personal_6_0",
+  "title": "My car 6.0 — personal 8-channel tuning",
+  "matrix": "configs/stage5d_car_6_0_reference_2to8.json",
+  "dsp_profile": "configs/stage5d_car_6_0_reference.json"
+}

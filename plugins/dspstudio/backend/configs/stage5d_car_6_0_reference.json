@@ -1,0 +1,89 @@
+{
+  "schema": "dspstudio.dsp_profile.v1",
+  "id": "stage5d_car_6_0_reference_v1",
+  "description": "CANDIDATE ONLY, not installed and not live-verified. Personal car reference transferred from SigmaStudio 6.0.dspproj, not the universal starter. Old roles: 1 LFtw, 2 RFtw, 3 LFmid, 4 RFmid, 5 Lsub, 6 Rsub, 7 Lrear, 8 Rrear. Preserves the project's LR24 cutovers at 120/2000 Hz and relative band gains HI -4 dB, MID +3 dB, SUB +5 dB. HI delays: right 320 and left 330 project samples at 96 kHz; MID delays: right 200 and left 210 samples. MID PEQs: right 800 Hz Q8 +6 dB and 1380.7 Hz Q9 -3 dB; left 300 Hz Q8 +6 dB and 1380.7 Hz Q5 -3 dB. Outputs 5/6 carry the same L+R low band and remain stereo outputs. Outputs 7/8 are muted. A common -6 dB commissioning pad gives trims LFtw/RFtw -10 dB, LFmid/RFmid -3 dB, Lsub/Rsub -1 dB; source gain before the crossover and user volume are NOT reproduced. A -1 dBFS limiter, not present in the original, is added for digital protection. Dynamic Bass and polarity links are omitted; polarity is non-inverted.",
+  "outputs": [
+    {
+      "output": 1,
+      "filters": [
+        {"type": "linkwitz_riley_highpass", "freq_hz": 2000, "order": 4}
+      ],
+      "delay_ms": 3.4375,
+      "gain_db": -10.0,
+      "inverted": false,
+      "limiter": {"clip_db": -1.0, "soft_clip": false}
+    },
+    {
+      "output": 2,
+      "filters": [
+        {"type": "linkwitz_riley_highpass", "freq_hz": 2000, "order": 4}
+      ],
+      "delay_ms": 3.3333333333333335,
+      "gain_db": -10.0,
+      "inverted": false,
+      "limiter": {"clip_db": -1.0, "soft_clip": false}
+    },
+    {
+      "output": 3,
+      "filters": [
+        {"type": "linkwitz_riley_highpass", "freq_hz": 120, "order": 4},
+        {"type": "linkwitz_riley_lowpass", "freq_hz": 2000, "order": 4},
+        {"type": "peaking", "freq_hz": 300, "gain_db": 6.0, "q": 8.0},
+        {"type": "peaking", "freq_hz": 1380.7, "gain_db": -3.0, "q": 5.0}
+      ],
+      "delay_ms": 2.1875,
+      "gain_db": -3.0,
+      "inverted": false,
+      "limiter": {"clip_db": -1.0, "soft_clip": false}
+    },
+    {
+      "output": 4,
+      "filters": [
+        {"type": "linkwitz_riley_highpass", "freq_hz": 120, "order": 4},
+        {"type": "linkwitz_riley_lowpass", "freq_hz": 2000, "order": 4},
+        {"type": "peaking", "freq_hz": 800, "gain_db": 6.0, "q": 8.0},
+        {"type": "peaking", "freq_hz": 1380.7, "gain_db": -3.0, "q": 9.0}
+      ],
+      "delay_ms": 2.0833333333333335,
+      "gain_db": -3.0,
+      "inverted": false,
+      "limiter": {"clip_db": -1.0, "soft_clip": false}
+    },
+    {
+      "output": 5,
+      "filters": [
+        {"type": "linkwitz_riley_lowpass", "freq_hz": 120, "order": 4}
+      ],
+      "delay_ms": 0.0,
+      "gain_db": -1.0,
+      "inverted": false,
+      "limiter": {"clip_db": -1.0, "soft_clip": false}
+    },
+    {
+      "output": 6,
+      "filters": [
+        {"type": "linkwitz_riley_lowpass", "freq_hz": 120, "order": 4}
+      ],
+      "delay_ms": 0.0,
+      "gain_db": -1.0,
+      "inverted": false,
+      "limiter": {"clip_db": -1.0, "soft_clip": false}
+    },
+    {
+      "output": 7,
+      "filters": [],
+      "delay_ms": 0.0,
+      "gain_db": 0.0,
+      "inverted": false,
+      "limiter": {"clip_db": -1.0, "soft_clip": false}
+    },
+    {
+      "output": 8,
+      "filters": [],
+      "delay_ms": 0.0,
+      "gain_db": 0.0,
+      "inverted": false,
+      "limiter": {"clip_db": -1.0, "soft_clip": false}
+    }
+  ]
+}

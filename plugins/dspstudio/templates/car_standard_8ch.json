@@ -1,0 +1,7 @@
+{
+  "schema": "dspstudio.volumio_template.v1",
+  "id": "car_standard_8ch",
+  "title": "Standard car layout (starter)",
+  "matrix": "configs/stage5c_car_standard_2to8.json",
+  "dsp_profile": "configs/stage5c_car_standard.starter.json"
+}

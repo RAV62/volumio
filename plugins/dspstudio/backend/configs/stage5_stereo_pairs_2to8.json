@@ -1,0 +1,14 @@
+{
+  "name": "stage5_stereo_pairs_2to8",
+  "description": "Four stereo pairs: odd logical outputs receive the full-band left input and even outputs the full-band right input, both at 0 dB. Band splitting belongs to the attached DSP profile; safe transparent stereo remains the independent fallback.",
+  "outputs": [
+    {"output": 1, "mute": false, "sources": [{"input": "L", "gain_db": 0, "inverted": false}]},
+    {"output": 2, "mute": false, "sources": [{"input": "R", "gain_db": 0, "inverted": false}]},
+    {"output": 3, "mute": false, "sources": [{"input": "L", "gain_db": 0, "inverted": false}]},
+    {"output": 4, "mute": false, "sources": [{"input": "R", "gain_db": 0, "inverted": false}]},
+    {"output": 5, "mute": false, "sources": [{"input": "L", "gain_db": 0, "inverted": false}]},
+    {"output": 6, "mute": false, "sources": [{"input": "R", "gain_db": 0, "inverted": false}]},
+    {"output": 7, "mute": false, "sources": [{"input": "L", "gain_db": 0, "inverted": false}]},
+    {"output": 8, "mute": false, "sources": [{"input": "R", "gain_db": 0, "inverted": false}]}
+  ]
+}
