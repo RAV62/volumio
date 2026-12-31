@@ -300,8 +300,11 @@ Version 0.7.7 is an early build for testing on different hardware. It has been
 checked by automated tests and in a browser. Version 0.7.6 was installed from
 the release with the official SDK on our Volumio 4.264 bench (Raspberry Pi
 3B+, armhf, U7) after a reset of user data; the transparent stereo route was
-checked with silence. Version 0.7.7 changes the update source and documentation,
-not the DSP code. A fresh official image and other DACs, boards and Volumio
+checked with silence. Version 0.7.7 was installed with the official SDK over
+0.7.6 on the same bench: the plugin and CamillaDSP are running and the built-in
+update check reads `main` and sees the current version, 0.7.7. Version 0.7.7
+changes the update source and documentation, not the DSP code; audio was not
+listened to again after this update. A fresh official image and other DACs, boards and Volumio
 versions still need testing. Graphs are calculated from the scheme, not
 measured in your room or car. The compressor, delays, polarity and live bypass
 have software and interface checks, but those do not replace extended listening
