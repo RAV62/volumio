@@ -10,6 +10,7 @@ plugins/
 ├── boot-tuner/      — тюнер загрузки и сети
 ├── bluetooth-audio/ — приём и передача Bluetooth-аудио
 ├── bookworm-catalog/ — каталог плагинов Bookworm: официальные и RAV62, установка и обновление
+├── dspstudio/        — Raspberry DSP Studio: настройка звука и Workbench (Bookworm, armhf)
 └── plugin-update/   — общий код обновления (GitHub raw + SHA + откат)
 scripts/
 └── sync-plugin-update.js
@@ -92,6 +93,18 @@ volumio plugin install
 включает и откатывает твики, повторяет их после обновления Volumio и
 обновляет себя через общий `plugin-update`.
 
+### Raspberry DSP Studio
+
+DSP Studio входит в наш каталог **«Каталог плагинов Bookworm»** (версия 0.2.4+):
+установите и включите каталог, откройте его настройки, выберите источник
+**«RAV62 — наши плагины»**, нажмите **«Показать плагины»**, отметьте
+**«[Аудиоинтерфейсы] Raspberry DSP Studio»** и нажмите **«Установить выбранные»**.
+После перезапуска включите **Raspberry DSP Studio** в **Installed Plugins**.
+Если карточки нет, нажмите **«Обновить список»**. Нужен Volumio 4 / Bookworm на
+Raspberry Pi (`armhf`); в официальном каталоге Volumio этого плагина нет.
+Подробности — в [руководстве пользователя](plugins/dspstudio/USER-GUIDE.ru.md) и
+[README плагина](plugins/dspstudio/README.md).
+
 `volumio plugin install` запускайте из папки плагина, без аргумента и без
 `sudo`. Установка использует только `node`, который уже есть в Volumio;
 `unzip`, `curl` и `python3` не требуются. Архив с суффиксом `-latest` всегда
@@ -141,13 +154,13 @@ APK публикуется в GitHub Releases с тегом `volumio-browser-v<�
 
 ## Обновление
 
-Radio for Me, Звук, Яндекс Музыка, Boot Tuner и Bluetooth Audio используют общий модуль
+Radio for Me, Звук, Яндекс Музыка, Boot Tuner, Bluetooth Audio, Raspberry DSP Studio и
+Bookworm Catalog используют общий модуль
 `plugins/plugin-update`.
 Обновление работает без `.git`: список файлов берётся из GitHub API, файлы —
 из raw, проверяются git-blob SHA-1, JS-синтаксис и JSON, при ошибке файлы
 откатываются. Для каждого плагина задана своя политика: пользовательские
-данные и логотипы не перезаписываются. Каталог Bookworm — прототип и
-обновляется переустановкой из release ZIP.
+данные и логотипы не перезаписываются.
 
 Общий модуль — исходник в `plugins/plugin-update`. В папки плагинов он
 копируется скриптом:
@@ -194,7 +207,7 @@ request: `.github/workflows/ci.yml`. Тесты покрывают `plugin-updat
 
 ## English
 
-This is the RAV62 monorepo for Volumio plugins. Users install one plugin only,
+This is the RAV62 monorepo for Volumio plugins. Users can install one plugin
 from the ZIP attached to GitHub Releases (`radio-for-me-latest`,
 `sberzvuk-latest` or `yandex_music-latest`), then run `volumio plugin install` from the extracted
 folder. The `bookworm-catalog` plugin lists official Bookworm plugins from
@@ -212,3 +225,12 @@ Yandex Music is an improved fork of Chaa's plugin
 (https://github.com/achechulin/volumio-plugins-sources/tree/master/yandex_music):
 lossless FLAC with MP3 fallback, a local stream proxy, ffprobe-measured
 format details, hidden token and self-updates.
+
+Raspberry DSP Studio is available from the catalog's **RAV62 — our plugins**
+source for Bookworm on Raspberry Pi (`armhf`), not from the official Volumio
+store. Enable Bookworm Catalog 0.2.4+, select that source, refresh the list,
+tick **Raspberry DSP Studio**, and press **Install selected**. After Volumio
+restarts, enable the plugin in **Installed Plugins**. The catalog downloads the
+current `main` sources and runs DSP Studio's installer, which preserves an
+existing active tuning. See the [Russian DSP Studio guide](plugins/dspstudio/README.md)
+for the complete instructions and fallback SDK installation.

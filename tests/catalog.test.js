@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const childProcess = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { loadCatalog } = require('./helpers/load-catalog');
 
 const Catalog = loadCatalog();
@@ -458,4 +461,44 @@ test('bookworm-catalog: ошибка сети без кэша показывае
 	const err = ui.sections[1];
 	assert.equal(err.description.indexOf('нет связи') !== -1, true);
 	assert.equal(err.content[0].onClick.method, 'refreshCatalog');
+});
+
+test('bookworm-catalog: реальные метаданные Raspberry DSP Studio находятся в RAV62 для armhf', async function () {
+	const { plugin } = makeCatalog();
+	plugin._currentArch = function () { return 'armhf'; };
+	plugin._installedVersions = function () { return {}; };
+	const dspPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../plugins/dspstudio/package.json'), 'utf8'));
+	plugin._fetch = fakeTreeAndPackages({ dspstudio: dspPkg }, 'plugins/');
+	const catalog = await plugin._fetchCatalog('rav62');
+	assert.equal(catalog.plugins.length, 1);
+	const dsp = catalog.plugins[0];
+	assert.equal(dsp.name, 'dspstudio');
+	assert.equal(dsp.repoDir, 'plugins/dspstudio');
+	assert.equal(dsp.category, 'audio_interface');
+	assert.equal(dsp.prettyName, 'Raspberry DSP Studio');
+	const list = plugin._buildUIConfig(catalog).sections[1];
+	const item = list.content.find(function (x) { return x.type === 'switch'; });
+	assert.equal(item.label, '[Аудиоинтерфейсы] Raspberry DSP Studio ' + dspPkg.version + ' — установить');
+	assert.ok(list.saveButton.data.indexOf(item.id) !== -1);
+
+	plugin._currentArch = function () { return 'amd64'; };
+	const otherArch = await plugin._fetchCatalog('rav62');
+	assert.equal(otherArch.plugins.length, 0);
+});
+
+test('bookworm-catalog: старый кэш без версии формата не скрывает новые плагины', function () {
+	const { plugin } = makeCatalog();
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'catalog-cache-'));
+	try {
+		const file = path.join(dir, 'cache.json');
+		const entry = { sourceId: 'rav62', fetchedAt: Date.now(), plugins: [], tree: [] };
+		plugin._cacheFile = function () { return file; };
+		fs.writeFileSync(file, JSON.stringify(entry), 'utf8');
+		assert.equal(plugin._readCache('rav62'), null);
+		entry.schemaVersion = 2;
+		fs.writeFileSync(file, JSON.stringify(entry), 'utf8');
+		assert.equal(plugin._readCache('rav62').schemaVersion, 2);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
 });

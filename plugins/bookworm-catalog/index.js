@@ -17,6 +17,9 @@ const TMP_ROOT = '/data/temp/bookworm-catalog';
 const LOG_FILE = '/tmp/bookworm-catalog-install.log';
 const CACHE_TTL = 12 * 60 * 60 * 1000;
 const MAX_CACHE_AGE = 24 * 60 * 60 * 1000;
+// Меняйте вместе с форматом списка. Старый кэш может не знать о только что
+// опубликованном плагине и не должен скрывать его весь оставшийся TTL.
+const CACHE_SCHEMA_VERSION = 2;
 const RESTART_DELAY = 5000;
 const USER_AGENT = 'volumio-bookworm-catalog';
 const PICK_PREFIX = 'catalog_pick_';
@@ -376,7 +379,8 @@ BookwormCatalog.prototype._cacheFile = function (sourceId) {
 BookwormCatalog.prototype._readCache = function (sourceId) {
 	try {
 		var cache = JSON.parse(fs.readFileSync(this._cacheFile(sourceId || 'official'), 'utf8'));
-		if (!cache || !Array.isArray(cache.plugins) || !Array.isArray(cache.tree)) return null;
+		if (!cache || cache.schemaVersion !== CACHE_SCHEMA_VERSION ||
+			!Array.isArray(cache.plugins) || !Array.isArray(cache.tree)) return null;
 		// Кэш v0.1.0 был только для официального источника и не содержал sourceId.
 		if (!cache.sourceId) cache.sourceId = 'official';
 		if (cache.sourceId !== (sourceId || 'official')) return null;
@@ -494,6 +498,7 @@ BookwormCatalog.prototype._fetchCatalog = async function (sourceId) {
 	});
 
 	return {
+		schemaVersion: CACHE_SCHEMA_VERSION,
 		sourceId: source.id,
 		sourceLabel: source.label,
 		repo: source.repo,
