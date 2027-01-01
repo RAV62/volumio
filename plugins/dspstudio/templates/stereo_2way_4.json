@@ -1,0 +1,7 @@
+{
+  "schema": "dspstudio.volumio_template.v1",
+  "id": "stereo_2way_4",
+  "title": "2-way stereo — 4 outputs (starter)",
+  "matrix": "configs/standard_stereo_2way_4_2to8.json",
+  "dsp_profile": "configs/standard_stereo_2way_4.json"
+}

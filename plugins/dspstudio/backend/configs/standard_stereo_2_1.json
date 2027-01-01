@@ -1,0 +1,172 @@
+{
+  "schema": "dspstudio.dsp_profile.v1",
+  "id": "stereo_2_1_standard_v1",
+  "description": "2.1 ACTIVE STARTER, not a measured tuning. Outputs 1/2=L/R satellites, LR4 high-pass at 80 Hz; output 3=mono L+R sub, LR4 low-pass at 80 Hz plus LR4 subsonic high-pass at 20 Hz. This is a neutral, unmeasured commissioning preset, not a finished acoustic alignment. LR4 crossovers are starting points only. Every active output has independent -6 dB trim, 0 ms delay, normal polarity, neutral-gain EQ placeholders and a -1 dBFS limiter. Each output must feed only the matching amplifier and loudspeaker band; check gains and driver limits before connecting tweeters. Adjust levels carefully and measure before final tuning.",
+  "outputs": [
+    {
+      "output": 1,
+      "filters": [
+        {
+          "type": "linkwitz_riley_highpass",
+          "freq_hz": 80,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 1264.91,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 632.46,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 2529.82,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 2,
+      "filters": [
+        {
+          "type": "linkwitz_riley_highpass",
+          "freq_hz": 80,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 1264.91,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 632.46,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 2529.82,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 3,
+      "filters": [
+        {
+          "type": "linkwitz_riley_highpass",
+          "freq_hz": 20,
+          "order": 4
+        },
+        {
+          "type": "linkwitz_riley_lowpass",
+          "freq_hz": 80,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 40.0,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 20.0,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 80.0,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 4,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 5,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 6,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 7,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 8,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    }
+  ]
+}

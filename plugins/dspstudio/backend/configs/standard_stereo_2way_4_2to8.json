@@ -1,0 +1,70 @@
+{
+  "name": "standard_stereo_2way_4_2to8",
+  "description": "Active two-way stereo starter routing: outputs 1=L high, 2=R high, 3=L low, 4=R low. Odd outputs receive full-band left, even outputs full-band right at 0 dB. Outputs 5-8 are muted and empty. Frequency splitting belongs to the attached DSP profile.",
+  "outputs": [
+    {
+      "output": 1,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 2,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 3,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 4,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 5,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 6,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 7,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 8,
+      "mute": true,
+      "sources": []
+    }
+  ]
+}

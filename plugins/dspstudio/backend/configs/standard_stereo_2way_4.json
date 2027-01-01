@@ -1,0 +1,191 @@
+{
+  "schema": "dspstudio.dsp_profile.v1",
+  "id": "stereo_2way_4_standard_v1",
+  "description": "ACTIVE TWO-WAY STEREO STARTER for four power-amplifier channels, not an acoustically measured tuning. Outputs 1=L high and 2=R high: LR4 high-pass at 2000 Hz. Outputs 3=L low and 4=R low: LR4 low-pass at 2000 Hz. This is a neutral, unmeasured commissioning preset, not a finished acoustic alignment. LR4 crossovers are starting points only. Every active output has independent -6 dB trim, 0 ms delay, normal polarity, neutral-gain EQ placeholders and a -1 dBFS limiter. Each output must feed only the matching amplifier and loudspeaker band; check gains and driver limits before connecting tweeters. Adjust levels carefully and measure before final tuning.",
+  "outputs": [
+    {
+      "output": 1,
+      "filters": [
+        {
+          "type": "linkwitz_riley_highpass",
+          "freq_hz": 2000,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 6324.56,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 3162.28,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 12649.11,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 2,
+      "filters": [
+        {
+          "type": "linkwitz_riley_highpass",
+          "freq_hz": 2000,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 6324.56,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 3162.28,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 12649.11,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 3,
+      "filters": [
+        {
+          "type": "linkwitz_riley_lowpass",
+          "freq_hz": 2000,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 200.0,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 100.0,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 400.0,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 4,
+      "filters": [
+        {
+          "type": "linkwitz_riley_lowpass",
+          "freq_hz": 2000,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 200.0,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 100.0,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 400.0,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 5,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 6,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 7,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 8,
+      "filters": [],
+      "delay_ms": 0,
+      "gain_db": 0,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    }
+  ]
+}

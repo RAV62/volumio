@@ -211,10 +211,20 @@ h3 { font-size: 1rem; margin-bottom: 10px; }
 .signal-scroll { overflow-x: auto; padding: 2px 0 3px; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
 .signal-map {
   position: relative; isolation: isolate; container-type: inline-size;
-  display: grid; grid-template-columns: clamp(92px, 14%, 160px) repeat(4, minmax(0, 1fr));
+  --signal-input-column: clamp(92px, 14%, 160px);
+  display: grid; grid-template-columns: var(--signal-input-column) repeat(var(--signal-output-columns, 4), minmax(0, 1fr));
   column-gap: clamp(10px, 1.6%, 18px); row-gap: clamp(32px, 3.6vw, 52px);
-  width: 100%; min-width: 720px; padding-top: 0;
+  width: 100%; min-width: 620px; max-width: none; margin-inline: auto; padding-top: 0;
 }
+.signal-map.roomy {
+  --signal-input-column: clamp(150px, 21%, 180px);
+  min-width: 440px; max-width: 860px;
+}
+.signal-map.roomy.single-output { min-width: 300px; max-width: 620px; }
+.signal-map.three-output-columns { min-width: 520px; }
+.signal-map.roomy .signal-input-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+.signal-map.roomy .signal-input-actions .signal-live-btn { gap: 2px; padding: 0 3px; font-size: .58rem; }
+.signal-map.roomy .signal-chip.range { flex: 0 1 auto; }
 .signal-wires { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
 .signal-wire { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .signal-wire.lane-l { stroke: var(--ch1); }

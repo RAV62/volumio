@@ -1,0 +1,7 @@
+{
+  "schema": "dspstudio.volumio_template.v1",
+  "id": "stereo_2_1",
+  "title": "2.1 Stereo + mono subwoofer (starter)",
+  "matrix": "configs/standard_stereo_2_1_2to8.json",
+  "dsp_profile": "configs/standard_stereo_2_1.json"
+}

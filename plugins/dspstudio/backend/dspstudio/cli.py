@@ -326,6 +326,11 @@ def _rollback(
     return result
 
 
+def _service_auto_restarting(state: dict[str, Any]) -> bool:
+    """Return whether systemd is retrying a failed start of the service."""
+    return state.get("active_state") == "activating" and state.get("sub_state") == "auto-restart"
+
+
 def cmd_apply(args: argparse.Namespace) -> int:
     if not hasattr(os, "geteuid") or os.geteuid() != 0:
         raise DspError("NEEDS_ROOT", "apply needs root for systemctl stop/start and ALSA probing")
@@ -349,7 +354,8 @@ def cmd_apply(args: argparse.Namespace) -> int:
     cards = enumerate_cards()
     card = resolve_card(profile, cards)  # identity failure happens before any change
     before_state = service_state(service)
-    if before_state["active_state"] not in {"active", "inactive"}:
+    auto_restarting = _service_auto_restarting(before_state)
+    if before_state["active_state"] not in {"active", "inactive"} and not auto_restarting:
         raise DspError(
             "SERVICE_NOT_SETTLED",
             f"{service} is {before_state['active_state']}/{before_state['sub_state']}; retry when settled",
@@ -366,12 +372,16 @@ def cmd_apply(args: argparse.Namespace) -> int:
         "card": card.as_dict(),
         "active_config": str(active),
         "service_before": before_state,
+        "service_auto_restarting": auto_restarting,
         "active_sha256_before": _sha256(old_bytes) if old_bytes is not None else None,
     }
     replaced = False
     staging = active.with_name(active.name + ".staging")
     try:
-        stopped = stop_and_wait(service) if was_active else service_state(service)
+        # An auto-restarting unit still holds a failing process; stop it before
+        # replacing the config that systemd keeps trying to start.  Do not treat
+        # it as healthy on rollback: the previous config was already failing.
+        stopped = stop_and_wait(service) if (was_active or auto_restarting) else service_state(service)
         evidence["service_stopped"] = stopped
         runtime, capabilities = _probe_card(profile, card)
         evidence["runtime_idle"] = runtime

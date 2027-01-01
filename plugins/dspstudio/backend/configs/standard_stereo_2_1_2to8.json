@@ -1,0 +1,69 @@
+{
+  "name": "standard_stereo_2_1_2to8",
+  "description": "2.1 starter routing: outputs 1=L full-band, 2=R full-band, 3=mono sub sum of L+R (each rail -6.0206 dB). Outputs 4-8 are muted and empty. Satellite high-pass filtering and sub low-pass filtering belong to the attached DSP profile.",
+  "outputs": [
+    {
+      "output": 1,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 2,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 3,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": -6.0206,
+          "inverted": false
+        },
+        {
+          "input": "R",
+          "gain_db": -6.0206,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 4,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 5,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 6,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 7,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 8,
+      "mute": true,
+      "sources": []
+    }
+  ]
+}

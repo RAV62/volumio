@@ -83,7 +83,10 @@
       schemesEmpty: 'Сохранённых личных схем пока нет. Создайте первую из основы ниже.', schemesHiddenForCard: 'Скрыто схем для других карт: {count}. Их настройки сохранены; здесь можно работать только с {available} выходами.', schemesUnavailable: 'Не удалось получить список схем: {message}', historyEmpty: 'Применений пока не было. Первое появится здесь после проверки схемы.', historyUnavailable: 'Не удалось прочитать историю: {message}', applied: 'Применено и проверено', notApplied: 'Не применено', resultLabel: 'Результат', previousLabel: 'Прежде играла', previousUnknown: 'прежняя конфигурация (снимок сохранён)', previousPersonal: '{name}, ревизия {revision}', historyUnknownScheme: 'Схема',
       activeBadge: 'Играет', openBadge: 'Открыта', createBase: 'Создать', baseUnavailable: 'Основы недоступны: {message}',
       'base.stereo_2_0.name': 'Стерео 2.0 — прозрачная основа', 'base.stereo_2_0.desc': 'Два полнодиапазонных выхода L и R. Спокойная отправная точка.',
-      'base.four_way_4_0.name': 'Четырёхполосная 4.0 — учебный пример', 'base.four_way_4_0.desc': 'Четыре пары выходов с полосами 20–200, 200–1200, 1200–5000 и 5000–20000 Гц.',
+      'base.four_way_4_0.name': 'Четырёхполосная 4.0 — учебный пример', 'base.four_way_4_0.desc': 'Восемь выходов: ВЧ >2 кГц, СЧ 500–2000 Гц, НЧ 120–500 Гц и бас 20–120 Гц. Учебная основа, не готовая коррекция комнаты.',
+      'base.stereo_2_1.name': 'Стерео 2.1 — 3 выхода', 'base.stereo_2_1.desc': 'L и R с ФВЧ 80 Гц и моно-сабвуфер с полосой 20–80 Гц. Стартовые срезы Линквица — Райли 4-го порядка; проверьте по акустике.',
+      'base.stereo_2way_4.name': 'Стерео 2 полосы — 4 выхода', 'base.stereo_2way_4.desc': 'Для каждого канала: ВЧ выше 2 кГц и НЧ ниже 2 кГц. Стартовые срезы Линквица — Райли 4-го порядка.',
+      'base.stereo_3way_6.name': 'Стерео 3 полосы — 6 выходов', 'base.stereo_3way_6.desc': 'ВЧ выше 3 кГц, СЧ 300–3000 Гц, НЧ ниже 300 Гц на канал. Стартовые срезы Линквица — Райли 4-го порядка.',
       'base.car_personal_6_0.name': 'Личная 6.0 — готовая настройка', 'base.car_personal_6_0.desc': 'Проверенная основа для вашего восьмиканального тракта. Её можно менять и сохранить как новую схему.',
       'base.car_standard_8ch.name': 'Штатная 8-канальная основа', 'base.car_standard_8ch.desc': 'Восемь включённых выходов с готовым распределением для учебного примера.',
       preparingPreview: 'Готовлю свежую проверку…', opening: 'Открываю схему…', creating: 'Создаю схему…', applying: 'Применяю и проверяю звук…', checking: 'Проверяю…',
@@ -128,7 +131,10 @@
       schemesEmpty: 'No personal schemes yet. Create the first one from a starting point below.', schemesHiddenForCard: 'Schemes for other cards are hidden: {count}. Their settings are preserved; this card works with {available} outputs only.', schemesUnavailable: 'Could not load schemes: {message}', historyEmpty: 'No apply attempts yet. The first one will appear here after you review and apply a scheme.', historyUnavailable: 'Could not read history: {message}', applied: 'Applied and verified', notApplied: 'Not applied', resultLabel: 'Result', previousLabel: 'Previously playing', previousUnknown: 'previous configuration (snapshot recorded)', previousPersonal: '{name}, revision {revision}', historyUnknownScheme: 'Scheme',
       activeBadge: 'Playing', openBadge: 'Open', createBase: 'Create', baseUnavailable: 'Starting points unavailable: {message}',
       'base.stereo_2_0.name': 'Stereo 2.0 — transparent starting point', 'base.stereo_2_0.desc': 'Two full-range outputs, L and R. A calm baseline.',
-      'base.four_way_4_0.name': 'Four-way 4.0 — example', 'base.four_way_4_0.desc': 'Four output pairs with bands 20–200, 200–1200, 1200–5000 and 5000–20000 Hz.',
+      'base.four_way_4_0.name': 'Four-way 4.0 — example', 'base.four_way_4_0.desc': 'Eight outputs: highs >2 kHz, mids 500–2000 Hz, low-mids 120–500 Hz and bass 20–120 Hz. A teaching starting point, not room correction.',
+      'base.stereo_2_1.name': 'Stereo 2.1 — 3 outputs', 'base.stereo_2_1.desc': 'L and R high-passed at 80 Hz plus a mono subwoofer band 20–80 Hz. Starter Linkwitz–Riley 4th-order crossovers; verify against your speakers.',
+      'base.stereo_2way_4.name': '2-way stereo — 4 outputs', 'base.stereo_2way_4.desc': 'Each channel: highs above 2 kHz and lows below 2 kHz. Starter Linkwitz–Riley 4th-order crossovers.',
+      'base.stereo_3way_6.name': '3-way stereo — 6 outputs', 'base.stereo_3way_6.desc': 'Highs above 3 kHz, mids 300–3000 Hz and lows below 300 Hz per channel. Starter Linkwitz–Riley 4th-order crossovers.',
       'base.car_personal_6_0.name': 'Personal 6.0 — ready tuning', 'base.car_personal_6_0.desc': 'The verified starting point for your eight-output setup. Change it and save as a new scheme.',
       'base.car_standard_8ch.name': 'Standard 8-channel starting point', 'base.car_standard_8ch.desc': 'Eight enabled outputs with a ready routing example.',
       preparingPreview: 'Preparing a fresh check…', opening: 'Opening scheme…', creating: 'Creating scheme…', applying: 'Applying and verifying sound…', checking: 'Checking…',
@@ -1605,6 +1611,11 @@
   }
   function renderSignal() {
     const map = $('signal-map'); clear(map);
+    const columns = Math.max(1, Math.ceil(CHANNEL_COUNT / 2));
+    map.style.setProperty('--signal-output-columns', String(columns));
+    map.classList.toggle('roomy', columns <= 2);
+    map.classList.toggle('single-output', columns === 1);
+    map.classList.toggle('three-output-columns', columns === 3);
     const outputs = visibleOutputs().slice().sort((a, b) => a.output - b.output);
     const hasLane = (lane) => outputs.some((o) => o.enabled && (o.source === 'sum' || o.source === lane));
 
@@ -2611,7 +2622,7 @@
     const bases = $('base-list'); clear(bases); const catalog = state.catalog || {};
     if (!catalog.ok) { bases.appendChild(h('div', { class: 'empty-note', text: T('baseUnavailable', { message: errorText(catalog.error || {}) }) })); return; }
     const templates = catalog.data.templates.filter((item) => item.available && Number(item.channels_needed || 2) <= CHANNEL_COUNT).slice().sort((a, b) => {
-      const order = ['stereo_2_0', 'car_personal_6_0', 'four_way_4_0', 'car_standard_8ch']; return order.indexOf(a.id) - order.indexOf(b.id);
+      const order = ['stereo_2_0', 'stereo_2_1', 'stereo_2way_4', 'stereo_3way_6', 'car_personal_6_0', 'car_standard_8ch', 'four_way_4_0']; return order.indexOf(a.id) - order.indexOf(b.id);
     });
     for (const base of templates) {
       bases.appendChild(h('div', { class: 'base-row' }, h('div', {}, h('strong', { text: templateName(base.id) }), h('small', { text: templateDesc(base.id) })), h('button', { type: 'button', class: 'btn btn-secondary', text: T('createBase'), onclick: () => createScheme(base.id) })));

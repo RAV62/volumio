@@ -462,6 +462,18 @@ class WorkbenchServer {
       if (!result || result.ok !== true || result.verified_live !== true) {
         throw localError('UNKNOWN', 'backend returned without verified live state');
       }
+      // An automatic USB profile is not written into the plugin's saved
+      // settings until a live apply succeeds.  Remember the card the backend
+      // actually used, so the Volumio settings page and the next Workbench
+      // preview keep targeting it instead of falling back to a stale profile.
+      try {
+        this.plugin._ensureConfig();
+        this.plugin.config.card_profile = plan.profileId;
+        this.plugin._saveConfig();
+        if (typeof this.plugin._pushUI === 'function') this.plugin._pushUI();
+      } catch (error) {
+        this.log('warn', `could not save applied card profile: ${(error && error.message) || error}`);
+      }
       this._dropPlans(function (item) { return item.schemeId === plan.schemeId; });
       return { verified_live: true, scheme_id: plan.schemeId, revision: plan.revision };
     } catch (error) {

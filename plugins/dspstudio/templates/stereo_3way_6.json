@@ -1,0 +1,7 @@
+{
+  "schema": "dspstudio.volumio_template.v1",
+  "id": "stereo_3way_6",
+  "title": "3-way stereo — 6 outputs (starter)",
+  "matrix": "configs/standard_stereo_3way_6_2to8.json",
+  "dsp_profile": "configs/standard_stereo_3way_6.json"
+}

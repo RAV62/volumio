@@ -40,14 +40,23 @@ const ELEVATED_UNIT = 'dspstudio-apply@.service';
 const ELEVATED_RESPONSES = process.env.DSPSTUDIO_ELEVATED_RESPONSES || '/var/lib/dspstudio-volumio/responses';
 const PLAN_ID = /^[a-f0-9]{24}$/;
 const TEMPLATE_KEYS = {
+  stereo_2_1: 'stereo21',
+  stereo_2way_4: 'stereo2way',
+  stereo_3way_6: 'stereo3way',
   car_personal_6_0: 'personal6',
   stereo_2_0: 'stereo',
   four_way_4_0: 'four',
   car_standard_8ch: 'car',
 };
-const TEMPLATE_ORDER = ['car_personal_6_0', 'stereo_2_0', 'four_way_4_0', 'car_standard_8ch'];
+const TEMPLATE_ORDER = [
+  'car_personal_6_0', 'stereo_2_0', 'four_way_4_0', 'car_standard_8ch',
+  'stereo_2_1', 'stereo_2way_4', 'stereo_3way_6',
+];
 const TEMPLATE_ROUTES = {
   stereo: [{ id: '1_2', label: 'route.outputs', labelParams: { numbers: '1–2' }, text: 'summary' }],
+  stereo21: ['1', '2', '3'],
+  stereo2way: ['1', '2', '3', '4'],
+  stereo3way: ['1', '2', '3', '4', '5', '6'],
   four: ['12', '34', '56', '78'],
   car: ['12', '34', '56', '78'],
   personal6: ['1', '2', '3', '4', '5', '6', '7', '8'],

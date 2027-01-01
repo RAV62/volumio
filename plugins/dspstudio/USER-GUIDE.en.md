@@ -3,7 +3,7 @@
 You do not need CamillaGUI, YAML, a terminal or filter terminology for normal
 use.
 
-**Version 0.7.9 is an early build for hardware testing.** The plugin settings
+**Version 0.8.1 is an early build for hardware testing.** The plugin settings
 start with a short Getting started guide, followed by the combined **Language
 and updates** section and then the remaining settings. The interface switches
 between Russian and English. Update checks use our GitHub repository; installing
@@ -303,19 +303,20 @@ copying settings and deleting schemes — are now available in the separate
 
 ## What has been checked and what has not
 
-Version 0.7.9 is an early build for testing on different hardware. It has been
-checked by automated tests and in a browser. On our Volumio 4.264 bench
-(Raspberry Pi 3B+, armhf) with version 0.7.9 installed, an ordinary stereo USB
-card, USB I2S PRIME SUPER Stereo 2.0, was checked: automatic profile, creating,
-previewing and applying a stereo scheme, two outputs in the interface, and
-preservation of hidden wider personal schemes. CamillaDSP ran with two outputs.
-Music by ear and other ordinary USB cards were not tested. A fresh official
-image and other DACs, boards and Volumio
-versions still need testing. Graphs are calculated from the scheme, not
-measured in your room or car. The compressor, delays, polarity and live bypass
-have software and interface checks, but those do not replace extended listening
-and acoustic measurement. The Workbench uses local-network HTTP without HTTPS.
-Keep the password private.
+Version 0.8.1 is an early build for testing on different hardware. It has been
+checked by 133 Python tests, 47 Node.js tests and in a browser. On our Volumio
+4.264 bench (Raspberry Pi 3B+, armhf) with version 0.8.1 installed, we checked
+recovery on a stereo USB card, USB I2S PRIME SUPER Stereo 2.0, after a scheme
+apply failed because CamillaDSP was stuck in automatic restarts following a card
+change. The existing stereo scheme applied again without a reboot: CamillaDSP
+ran as `active/running`, USB PCM was open in stereo at 48 kHz (`S24_3LE`), and
+playback started and progressed. Sound by ear and other ordinary USB cards were
+not tested. A fresh official image and other DACs, boards and Volumio versions
+still need testing. Graphs are calculated from the scheme, not measured in your
+room or car. The compressor, delays, polarity and live bypass have software and
+interface checks, but those do not replace extended listening and acoustic
+measurement. The Workbench uses local-network HTTP without HTTPS. Keep the
+password private.
 
 See the [README](README.md) for installation, limitations, a tester checklist
 and documentation links, including the [Russian user guide](USER-GUIDE.ru.md).

@@ -1,0 +1,82 @@
+{
+  "name": "standard_stereo_3way_6_2to8",
+  "description": "Active three-way stereo starter routing: outputs 1=L high, 2=R high, 3=L mid, 4=R mid, 5=L low, 6=R low. Odd outputs receive full-band left, even outputs full-band right at 0 dB. Outputs 7-8 are muted and empty. Frequency splitting belongs to the attached DSP profile.",
+  "outputs": [
+    {
+      "output": 1,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 2,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 3,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 4,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 5,
+      "mute": false,
+      "sources": [
+        {
+          "input": "L",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 6,
+      "mute": false,
+      "sources": [
+        {
+          "input": "R",
+          "gain_db": 0,
+          "inverted": false
+        }
+      ]
+    },
+    {
+      "output": 7,
+      "mute": true,
+      "sources": []
+    },
+    {
+      "output": 8,
+      "mute": true,
+      "sources": []
+    }
+  ]
+}

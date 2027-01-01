@@ -24,7 +24,10 @@ from .cards import (
 )
 from .profiles import CardProfile, parse_card_profile
 
-_FORMAT_ORDER = ("S16_LE", "S24_3_LE", "S32_LE", "S24_4_LJ_LE", "S24_4_RJ_LE", "F32_LE", "F64_LE")
+# Prefer the most precise playback format the card advertises. The order is
+# deliberately best-first for the selected channel count, not the order in
+# which Linux lists the card's alternate settings.
+_FORMAT_ORDER = ("F64_LE", "F32_LE", "S32_LE", "S24_4_LJ_LE", "S24_4_RJ_LE", "S24_3_LE", "S16_LE")
 _RATE_ORDER = (48000, 44100, 96000, 192000, 88200, 32000, 16000, 8000)
 # A card may expose any output count from 2 through 8 (for example 3 for
 # 2+1), not only the common even counts. Prefer the widest advertised mode.
