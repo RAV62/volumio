@@ -452,6 +452,27 @@ body.eq-dragging { cursor: grabbing; -webkit-user-select: none; user-select: non
 .bypass-warning { display: flex; align-items: flex-start; gap: 9px; margin: 0 0 15px; padding: 10px 12px; border: 1px solid var(--alarm-line); border-radius: 11px; background: var(--alarm-soft); color: var(--alarm-bright); font-size: .75rem; line-height: 1.5; font-weight: 600; animation: bypass-border-blink 1.15s ease-in-out infinite; }
 .bypass-warning-mark { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--alarm); color: var(--alarm-ink); font-weight: 850; font-size: .72rem; }
 .bypass-warning > span:last-child { animation: bypass-text-blink 1.15s ease-in-out infinite; }
+.bypass-danger-notice { flex: 1 1 100%; margin: 0; padding: 10px 12px; border: 1px solid var(--alarm-line); border-radius: 11px; background: var(--alarm-soft); color: var(--alarm-bright); font-size: .77rem; font-weight: 700; line-height: 1.5; animation: bypass-border-blink 1.15s ease-in-out infinite; }
+.bypass-confirm-dialog { border: 2px solid var(--alarm); background: var(--panel, #1b191f); box-shadow: 0 0 0 1px var(--alarm-line), 0 0 42px var(--alarm-glow), 0 24px 70px rgba(0, 0, 0, .55); }
+.bypass-confirm-head { align-items: flex-start; background: var(--alarm-soft); border-bottom-color: var(--alarm-line); }
+.bypass-confirm-head .eyebrow { color: var(--alarm-bright); font-weight: 800; letter-spacing: .14em; }
+.bypass-confirm-head h2 { color: #fff2f4; animation: bypass-text-blink 1.15s ease-in-out infinite; }
+.bypass-confirm-mark { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border: 2px solid var(--alarm-bright); border-radius: 50%; background: var(--alarm); color: var(--alarm-ink); font-size: 1.4rem; font-weight: 900; box-shadow: 0 0 20px var(--alarm-glow); }
+.bypass-confirm-body { display: flex; flex-direction: column; gap: 13px; }
+.bypass-confirm-body p { margin: 0; color: var(--text-2); font-size: .82rem; line-height: 1.55; }
+.bypass-confirm-body .bypass-confirm-lead { color: var(--alarm-bright); font-size: .94rem; font-weight: 750; }
+.bypass-confirm-body .bypass-confirm-consequences { padding: 10px 12px; border-left: 3px solid var(--alarm); border-radius: 0 9px 9px 0; background: var(--alarm-soft); color: #ffd6dc; }
+.bypass-confirm-list-label { color: var(--text-2); font-size: .72rem; font-weight: 650; letter-spacing: .03em; }
+.bypass-confirm-list { display: grid; gap: 5px; max-height: 180px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.bypass-confirm-list li { padding: 8px 10px; border: 1px solid var(--alarm-line); border-radius: 8px; background: rgba(0, 0, 0, .22); color: var(--alarm-bright); font: 600 .74rem/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.bypass-confirm-check { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--alarm-line); border-radius: 11px; background: rgba(0, 0, 0, .18); color: #ffe4e8; font-size: .8rem; font-weight: 650; line-height: 1.5; cursor: pointer; }
+.bypass-confirm-check input { flex: none; width: 1.08rem; height: 1.08rem; margin: .13rem 0 0; accent-color: var(--alarm); cursor: pointer; }
+.bypass-confirm-check:has(input:focus-visible) { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.bypass-confirm-check:has(input:disabled) { opacity: .58; cursor: default; }
+.bypass-confirm-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px solid var(--alarm-line); }
+.bypass-confirm-submit { border-color: var(--alarm-bright); background: var(--alarm); color: var(--alarm-ink); font-weight: 800; }
+.bypass-confirm-submit:hover:not(:disabled) { background: #ff6575; border-color: #ffd0d6; }
+.bypass-confirm-submit:disabled { opacity: .4; cursor: not-allowed; filter: saturate(.55); }
 .live-bypass-rows { display: grid; gap: 7px; }
 .live-bypass-row { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 7px 11px; border: 1px solid var(--line); border-radius: 11px; background: rgba(25, 23, 29, .22); cursor: pointer; user-select: none; }
 .live-bypass-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -566,8 +587,11 @@ dialog::backdrop { background: rgba(15, 13, 17, .68); backdrop-filter: blur(3px)
 .scheme-open { flex: 1; min-width: 0; border: 0; background: transparent; text-align: left; padding: 0; color: inherit; }
 .scheme-open strong { display: block; font-size: .83rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
 .scheme-open small { display: block; color: var(--muted); font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.scheme-delete { flex: none; min-height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-2); font: inherit; font-size: .68rem; font-weight: 600; cursor: pointer; }
+.scheme-action, .scheme-delete { flex: none; min-height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text-2); font: inherit; font-size: .68rem; font-weight: 600; cursor: pointer; }
+.scheme-export:hover, .scheme-export:focus-visible { color: var(--accent-bright); border-color: rgba(98, 216, 185, .32); background: var(--accent-soft); }
 .scheme-delete:hover, .scheme-delete:focus-visible { color: var(--red); border-color: rgba(255, 158, 150, .3); background: var(--red-soft); }
+.scheme-transfer .hint { margin: 0 0 12px; }
+.scheme-transfer .btn { width: 100%; justify-content: center; }
 .copy-settings-btn { width: 100%; justify-content: center; margin: 0; min-height: 38px; font-size: .75rem; }
 .copy-intro { margin-bottom: 12px !important; }
 .copy-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 7px; margin: 2px 0 4px; }

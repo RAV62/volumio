@@ -16,6 +16,13 @@ const RETRY_MS = 900;
 const TEST_DURATION_MS = 2200;
 const TEST_LEVEL_DBFS = -40;
 const MATRIX_NAME = 'dspstudio_matrix';
+// CamillaDSP's built-in Main fader ramps every volume change.  Its default
+// ramp is 400 ms; stopping and starting the service resets that ramp, so a
+// switch waits for silence to finish and for the statefile to retain it.
+const FADE_SILENCE_DB = -150;
+const FADE_RAMP_MS = 500;
+const FADE_PERSIST_MS = 1150;
+const FADE_RETRY_MS = 200;
 
 function runtimeError(code, message) {
   const error = new Error(message || code);
@@ -46,6 +53,8 @@ class WorkbenchRuntime {
     this.activeConfigPath = settings.activeConfigPath || '';
     this.watchdogPath = settings.watchdogPath || path.join(__dirname, 'camilla-test-watchdog.js');
     this.testDurationMs = Number(settings.testDurationMs) || TEST_DURATION_MS;
+    this.fadeRampMs = Number.isFinite(settings.fadeRampMs) ? Math.max(0, settings.fadeRampMs) : FADE_RAMP_MS;
+    this.fadePersistMs = Number.isFinite(settings.fadePersistMs) ? Math.max(0, settings.fadePersistMs) : FADE_PERSIST_MS;
     this.log = typeof settings.log === 'function' ? settings.log : function () {};
     this.channel = settings.channel || new CamillaChannel({
       socketOptions: { host: this.host, port: this.port, connectTimeoutMs: 1200 }, commandTimeoutMs: 1300,
@@ -66,6 +75,83 @@ class WorkbenchRuntime {
       this._connected = false;
       this._error = String((error && error.message) || error || 'CamillaDSP disconnected');
     });
+  }
+
+  _wait(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  // A separate fader would avoid touching the Main volume, but the generated
+  // schemes define no Aux Volume filter.  Main exists in every CamillaDSP
+  // configuration and is what makes the transition a real sample ramp rather
+  // than a sequence of abrupt mixer updates.  The previous value is restored
+  // by the caller; this is not a replacement for the per-lane mutes.
+  async _beginFade(persistMs) {
+    if (this._test) throw runtimeError('TEST_ACTIVE', 'finish the signal test before fading');
+    if (this._stopped) throw runtimeError('CAMILLA_UNAVAILABLE', 'runtime is stopping');
+    const faders = await this.channel.command('GetFaders');
+    const main = Array.isArray(faders) ? faders[0] : faders && Array.isArray(faders.faders) ? faders.faders[0] : null;
+    const volume = Number(main && main.volume);
+    if (!main || !Number.isFinite(volume) || volume < FADE_SILENCE_DB || volume > 50) {
+      throw runtimeError('FADER_UNAVAILABLE', 'CamillaDSP did not expose the Main fader');
+    }
+    await this.channel.command('SetFaderVolume', [0, FADE_SILENCE_DB]);
+    await this._wait(this.fadeRampMs + Math.max(0, persistMs || 0));
+    this._connected = true;
+    this._error = null;
+    return { volume };
+  }
+
+  async _restoreFade(fade) {
+    if (!fade || !Number.isFinite(fade.volume)) throw runtimeError('FADER_UNAVAILABLE', 'there is no saved Main fader value');
+    let lastError = null;
+    // After scheme-apply the old process is gone and the new one may still be
+    // opening its devices.  A fader command reconnects lazily; retry only the
+    // restore so the switch itself is never repeated.
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      try {
+        await this.channel.command('SetFaderVolume', [0, fade.volume]);
+        await this._wait(this.fadeRampMs);
+        this._connected = true;
+        this._error = null;
+        return;
+      } catch (error) {
+        lastError = error;
+        await this._wait(FADE_RETRY_MS);
+      }
+    }
+    throw runtimeError('FADE_RESTORE_FAILED', `CamillaDSP did not accept the volume restore: ${(lastError && lastError.message) || lastError || 'unknown error'}`);
+  }
+
+  // Called by the server around a scheme switch.  The public methods use the
+  // runtime queue so metering and a live control cannot interleave commands.
+  async beginSchemeFade() {
+    return this._enqueue(() => this._beginFade(this.fadePersistMs));
+  }
+
+  async finishSchemeFade(fade) {
+    return this._enqueue(() => this._restoreFade(fade));
+  }
+
+  // Fade the Main fader to silence, run one small live change, then restore
+  // it.  A failure restores audio before the original error is reported.
+  async _fadeAround(change) {
+    const fade = await this._beginFade(0);
+    let failure = null;
+    let result;
+    try {
+      result = await change();
+    } catch (error) {
+      failure = error;
+    }
+    try {
+      await this._restoreFade(fade);
+    } catch (error) {
+      this.log('error', `runtime fade restore: ${(error && error.message) || error}`);
+      if (!failure) failure = error;
+    }
+    if (failure) throw failure;
+    return result;
   }
 
   _enqueue(task) {
@@ -197,7 +283,10 @@ class WorkbenchRuntime {
         let match = /^dsp_out(\d+)_f(\d+)_(peaking|lowshelf|highshelf|highpass|lowpass|linkwitz_riley_highpass|linkwitz_riley_lowpass|butterworth_highpass|butterworth_lowpass)$/.exec(name);
         if (match) {
           kind = match[3];
-          section = /^(linkwitz_riley|butterworth)_/.test(kind) ? 'range' : 'eq';
+          // Every high/low-pass family is a crossover band. Bypassing one lets
+          // the full-range programme through that output, which can destroy a
+          // tweeter; it is never an ordinary EQ toggle.
+          section = /^(?:(?:linkwitz_riley|butterworth)_)?(?:highpass|lowpass)$/.test(kind) ? 'range' : 'eq';
         } else if (/^dsp_out\d+_(delay|gain|polarity)$/.test(name)) {
           const tail = /_(delay|gain|polarity)$/.exec(name);
           kind = tail[1];
@@ -346,9 +435,10 @@ class WorkbenchRuntime {
   // Live bypass changes only the running pipeline in CamillaDSP's memory. It
   // never writes a scheme or the active.yml; applying another scheme discards
   // the temporary state. Limiters intentionally have no addressable control.
-  async setBypass(name, bypass) {
+  async setBypass(name, bypass, options) {
     if (typeof name !== 'string' || !name) throw runtimeError('INVALID_REQUEST', 'invalid DSP stage');
     if (typeof bypass !== 'boolean') throw runtimeError('INVALID_REQUEST', 'bypass must be true or false');
+    const confirmed = Boolean(options && options.crossover_acknowledged === true);
     if (this._test) throw runtimeError('TEST_ACTIVE', 'finish the signal test before changing bypass');
     if (!this._connected) throw runtimeError('CAMILLA_UNAVAILABLE', 'CamillaDSP is not connected');
     return this._enqueue(async () => {
@@ -363,11 +453,18 @@ class WorkbenchRuntime {
       if (index < 0 || !node || node.pipeline_index !== index) {
         throw runtimeError('BYPASS_NODE_NOT_FOUND', 'this DSP stage is not active in the running pipeline');
       }
-      await this.channel.command('SetConfigValue', [`/pipeline/${index}/bypassed`, bypass]);
-      pipeline[index].bypassed = bypass;
-      this._config = config;
-      this._sampleAt = Date.now();
-      return this.snapshot();
+      // Only actually removing a crossover from processing needs the separate
+      // acknowledgement. Restoring processing stays a one-click safe change.
+      if (bypass === true && node.bypassed !== true && node.section === 'range' && !confirmed) {
+        throw runtimeError('CROSSOVER_BYPASS_CONFIRMATION_REQUIRED', 'bypassing a crossover requires explicit confirmation');
+      }
+      return this._fadeAround(async () => {
+        await this.channel.command('SetConfigValue', [`/pipeline/${index}/bypassed`, bypass]);
+        pipeline[index].bypassed = bypass;
+        this._config = config;
+        this._sampleAt = Date.now();
+        return this.snapshot();
+      });
     });
   }
 

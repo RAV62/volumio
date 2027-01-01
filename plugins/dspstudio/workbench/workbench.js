@@ -69,7 +69,7 @@
       graphCaption: 'Оценка АЧХ по типам и порядкам кроссоверов, PEQ, усилению и компенсации компрессора из черновика. Это не измерение микрофоном; сжатие уровня зависит от сигнала.',
       libraryEyebrow: 'БИБЛИОТЕКА', schemesTitle: 'Мои схемы', savedSchemes: 'Сохранённые схемы', createFromBase: 'Создать из основы', createHint: 'Новая схема получит ревизию 1 и не изменит звук, пока вы не проверите и не примените её.',
       journalEyebrow: 'ЖУРНАЛ', historyTitle: 'История применений', historyHint: 'Каждая попытка включает проверку на живом звуке. Если новая настройка не подтвердилась, прежняя конфигурация возвращается автоматически.',
-      reviewEyebrow: 'ПРОВЕРКА ПЕРЕД ПЕРЕКЛЮЧЕНИЕМ', reviewTitle: 'Что будет применено', confirmApply: 'Я понимаю: звук может прерваться на несколько секунд. При неудаче прежняя настройка вернётся автоматически.', cancel: 'Отмена', applyNow: 'Применить и проверить',
+      reviewEyebrow: 'ПРОВЕРКА ПЕРЕД ПЕРЕКЛЮЧЕНИЕМ', reviewTitle: 'Что будет применено', confirmApply: 'Я понимаю: перед переключением звук плавно приглушается и затем плавно возвращается; возможен короткий перерыв звука. Если проверка не удастся, прежняя настройка вернётся автоматически.', cancel: 'Отмена', applyNow: 'Применить и проверить',
       discard: 'Понятно', discardAction: 'Не сохранять изменения', discardTitle: 'Есть несохранённые изменения', discardBody: 'Если открыть или создать другую схему, правки этого черновика будут потеряны.', discardCancel: 'Вернуться к редактированию',
       schemeNameError: 'Введите название схемы (не более 80 символов).', unnamed: 'Без имени', outputDefault: 'Выход {n}', outputTitle: 'Выход {n}', revShort: 'рев.', revPill: 'рев. {n}', basedOn: 'Основа: {name}', basedOnScheme: 'Основа: другая личная схема', basedOnBuiltin: 'Основа: {name}',
       rangeFull: 'Полный диапазон', rangeLowpass: 'Только низкие частоты', rangeHighpass: 'Только высокие частоты', rangeBandpass: 'Полоса частот',
@@ -117,7 +117,7 @@
       graphCaption: 'Estimated response from the draft’s crossover types and orders, PEQ, gains and compressor make-up. It is not a microphone measurement; level compression depends on the signal.',
       libraryEyebrow: 'LIBRARY', schemesTitle: 'My schemes', savedSchemes: 'Saved schemes', createFromBase: 'Create from a starting point', createHint: 'A new scheme starts at revision 1 and does not change the sound until you review and apply it.',
       journalEyebrow: 'JOURNAL', historyTitle: 'Apply history', historyHint: 'Every attempt includes a live-sound verification. If the new tuning cannot be verified, the previous configuration is restored automatically.',
-      reviewEyebrow: 'REVIEW BEFORE SWITCHING', reviewTitle: 'What will be applied', confirmApply: 'I understand that sound may stop for a few seconds. If the check fails, the previous tuning will be restored automatically.', cancel: 'Cancel', applyNow: 'Apply & verify',
+      reviewEyebrow: 'REVIEW BEFORE SWITCHING', reviewTitle: 'What will be applied', confirmApply: 'I understand that the sound is faded down before switching and faded back afterwards; there may be a short interruption. If the check fails, the previous tuning will be restored automatically.', cancel: 'Cancel', applyNow: 'Apply & verify',
       discard: 'Got it', discardAction: 'Discard changes', discardTitle: 'Unsaved changes', discardBody: 'Opening or creating another scheme will discard the edits in this draft.', discardCancel: 'Keep editing',
       schemeNameError: 'Enter a scheme name (up to 80 characters).', unnamed: 'Unnamed', outputDefault: 'Output {n}', outputTitle: 'Output {n}', revShort: 'rev.', revPill: 'rev. {n}', basedOn: 'Based on: {name}', basedOnScheme: 'Based on: another personal scheme', basedOnBuiltin: 'Based on: {name}',
       rangeFull: 'Full range', rangeLowpass: 'Low frequencies only', rangeHighpass: 'High frequencies only', rangeBandpass: 'Frequency band',
@@ -365,6 +365,19 @@
   STR.ru.eqGraphLabel = 'Расчётная АЧХ выхода {n} с точками PEQ'; STR.en.eqGraphLabel = 'Calculated response of output {n} with PEQ handles';
   STR.ru.schemeDelete = 'Удалить'; STR.en.schemeDelete = 'Delete';
   STR.ru.deleteSchemeAria = 'Удалить схему «{name}» из библиотеки'; STR.en.deleteSchemeAria = 'Delete “{name}” from the library';
+  STR.ru.schemeExport = 'Экспорт'; STR.en.schemeExport = 'Export';
+  STR.ru.exportSchemeAria = 'Экспортировать схему «{name}», ревизия {rev}, в JSON'; STR.en.exportSchemeAria = 'Export “{name}”, revision {rev}, as JSON';
+  STR.ru.exportSchemeTitle = 'Скачать одну схему в JSON. Несохранённые правки в файл не входят.'; STR.en.exportSchemeTitle = 'Download one scheme as JSON. Unsaved edits are not included.';
+  STR.ru.exportedToast = 'Сохранённая ревизия {rev} схемы «{name}» экспортирована в JSON.'; STR.en.exportedToast = 'Saved revision {rev} of “{name}” was exported as JSON.';
+  STR.ru.exportedDirtyToast = 'Сохранённая ревизия {rev} экспортирована. Несохранённые правки в файл не вошли.'; STR.en.exportedDirtyToast = 'Saved revision {rev} was exported. Unsaved edits were not included.';
+  STR.ru.transferTitle = 'Экспорт и импорт'; STR.en.transferTitle = 'Export and import';
+  STR.ru.transferHint = 'Экспорт сохраняет одну схему в JSON. Импорт создаёт из файла новую схему и не заменяет существующие; звук при этом не меняется. Файлы проектов SigmaDSP и SigmaStudio не поддерживаются.'; STR.en.transferHint = 'Export saves one scheme as JSON. Import adds a new scheme from that file without replacing existing ones; live sound is not changed. SigmaDSP and SigmaStudio projects are not supported.';
+  STR.ru.schemeImport = 'Импортировать схему…'; STR.en.schemeImport = 'Import scheme…';
+  STR.ru.importing = 'Импортирую схему…'; STR.en.importing = 'Importing scheme…';
+  STR.ru.importedToast = 'Схема «{name}» импортирована как новая (ревизия {rev}). Звук не изменён — проверьте её перед применением.'; STR.en.importedToast = '“{name}” was imported as a new scheme (revision {rev}). Sound is unchanged — review it before applying.';
+  STR.ru.importNotJson = 'Выберите файл .json, экспортированный из библиотеки DSP Studio.'; STR.en.importNotJson = 'Choose a .json file exported from the DSP Studio library.';
+  STR.ru.importTooLarge = 'Файл слишком большой для импорта одной схемы (максимум {limit} КБ).'; STR.en.importTooLarge = 'The file is too large for a single-scheme import (maximum {limit} KiB).';
+  STR.ru.importInvalidJson = 'Не удалось прочитать JSON. Файл не импортирован; звук не изменён.'; STR.en.importInvalidJson = 'Could not read the JSON. Nothing was imported; live sound is unchanged.';
   STR.ru.deleteSchemeTitle = 'Удалить схему из библиотеки?'; STR.en.deleteSchemeTitle = 'Delete this scheme from the library?';
   STR.ru.deleteSchemeBody = 'Схема «{name}» (ревизия {rev}) исчезнет из «Моих схем». Её больше нельзя будет открыть или применить.'; STR.en.deleteSchemeBody = '“{name}” (revision {rev}) will disappear from My schemes. You will no longer be able to open or apply it.';
   STR.ru.deleteSchemePlaying = 'Сейчас она играет: звук продолжится, но вернуть схему из библиотеки будет нельзя.'; STR.en.deleteSchemePlaying = 'It is playing now: the sound will continue, but you will not be able to get the scheme back from the library.';
@@ -501,7 +514,7 @@
     bypassDisabledToast: 'Обработка возвращена: {name}.',
     bypassRestoredToast: 'Вся обработка выхода {n} возвращена.',
     bypassAllActive: 'Обработка активна', bypassCount: 'В обход: {count} из {total}', bypassChip: 'БАЙПАС {count}', bypassRestore: 'Вернуть всю обработку',
-    bypassApply: 'Применить', bypassCancel: 'Отменить', bypassStagedNotice: 'Выбрано изменений: {count}. Нажмите «Применить» — звук изменится сразу. «Отменить» закроет окно без изменений.',
+      bypassApply: 'Применить', bypassCancel: 'Отменить', bypassStagedNotice: 'Выбрано изменений: {count}. Нажмите «Применить» — звук плавно приглушится, изменится и вернётся. «Отменить» закроет окно без изменений.',
     bypassWillOn: 'Будет в обход', bypassWillOff: 'Обработка вернётся', bypassAppliedToast: 'Живой байпас применён. Изменений: {count}.',
     bypassSectionTitle: 'Байпас этапов', 
     bypassDraftNote: 'Байпас под графиком действует на звук сразу. Правки параметров вступят в силу только после сохранения и применения схемы.',
@@ -510,7 +523,19 @@
     bypassBand: 'Полоса {n}', bypassHighpass: 'Срез ниже (ФВЧ)', bypassLowpass: 'Срез выше (ФНЧ)',
     bypassKindPeaking: 'полоса {n} · пик', bypassKindLowshelf: 'полоса {n} · низкая полка', bypassKindHighshelf: 'полоса {n} · высокая полка',
     bypassKindHighpass: 'полоса {n} · ФВЧ', bypassKindLowpass: 'полоса {n} · ФНЧ',
+    bypassDangerNotice: 'ОПАСНО: выбран обход кроссовера. Полоса без фильтра пропустит в подключённый динамик весь диапазон — возможны громкий шум и повреждение твитера. Для применения потребуется отдельное подтверждение.',
+    bypassConfirmTitle: 'ОПАСНО: обход кроссовера',
+    bypassConfirmLead: 'Вы собираетесь отключить фильтры кроссовера. Это изменит звук немедленно: в динамик может попасть сигнал вне его рабочей полосы.',
+    bypassConfirmConsequences: 'Без фильтра громкость и мощность на твитере резко вырастут даже при обычной музыке. Это может повредить твитер и усилитель. Убедитесь, что подключение безопасно, или отмените изменение.',
+    bypassConfirmListLabel: 'Будет снята обработка кроссовера: {count}.',
+    bypassConfirmCheck: 'Я понимаю опасность и хочу обойти кроссовер сейчас',
+    bypassConfirmCancel: 'Отмена — оставить обработку',
+    bypassConfirmSubmit: 'Всё равно обойти',
     'err.BYPASS_NODE_NOT_FOUND': 'Этот этап уже не активен в работающей конфигурации. Обновите состояние и повторите.',
+    'err.CROSSOVER_BYPASS_CONFIRMATION_REQUIRED': 'Опасно: для обхода кроссовера нужно отдельное явное подтверждение. Обработка не изменена.',
+    'err.SCHEME_IMPORT_INVALID': 'Файл не подходит. Импортируйте только JSON, экспортированный из библиотеки DSP Studio. Проекты SigmaDSP и SigmaStudio не поддерживаются; звук не изменён.',
+    'err.FADER_UNAVAILABLE': 'Не удалось плавно приглушить звук: регулятор Main в CamillaDSP недоступен. Изменение не применено.',
+    'err.FADE_RESTORE_FAILED': 'Схема применена, но автоматически вернуть прежнюю громкость не удалось: звук может оставаться приглушённым. Перезапустите CamillaDSP и проверьте громкость.',
   });
   Object.assign(STR.en, {
     bypassPanelTitle: 'Live bypass', bypassPanelHint: 'Select the stages you need, then choose Apply. Sound does not change until then. Input routing and the safety limiter are never bypassed.',
@@ -522,7 +547,7 @@
     bypassDisabledToast: 'Processing restored: {name}.',
     bypassRestoredToast: 'All processing on output {n} is restored.',
     bypassAllActive: 'Processing active', bypassCount: 'Bypassed: {count} of {total}', bypassChip: 'BYPASS {count}', bypassRestore: 'Restore all processing',
-    bypassApply: 'Apply', bypassCancel: 'Cancel', bypassStagedNotice: 'Selected changes: {count}. Choose Apply to change the sound now. Cancel closes the window without changes.',
+      bypassApply: 'Apply', bypassCancel: 'Cancel', bypassStagedNotice: 'Selected changes: {count}. Choose Apply: the sound is faded down, changed and faded back. Cancel closes the window without changes.',
     bypassWillOn: 'Will be bypassed', bypassWillOff: 'Will process again', bypassAppliedToast: 'Live bypass applied. Changes: {count}.',
     bypassSectionTitle: 'Stage bypass', 
     bypassDraftNote: 'The bypass below the graph affects live sound immediately. Parameter edits take effect only after saving and applying the scheme.',
@@ -530,7 +555,19 @@
     bypassBand: 'Band {n}', bypassHighpass: 'Low-cut (high-pass)', bypassLowpass: 'High-cut (low-pass)',
     bypassKindPeaking: 'band {n} · peaking', bypassKindLowshelf: 'band {n} · low shelf', bypassKindHighshelf: 'band {n} · high shelf',
     bypassKindHighpass: 'band {n} · high-pass', bypassKindLowpass: 'band {n} · low-pass',
+    bypassDangerNotice: 'DANGER: crossover bypass selected. Unfiltered full-range signal will reach the connected driver — loud noise and tweeter damage are possible. A separate confirmation is required to apply.',
+    bypassConfirmTitle: 'DANGER: crossover bypass',
+    bypassConfirmLead: 'You are about to disable the crossover filters. This changes the sound immediately: signal outside the driver’s working range may reach it.',
+    bypassConfirmConsequences: 'Without the filter, tweeter level and power rise sharply even with ordinary music. This can damage the tweeter and amplifier. Make sure the connection is safe or cancel the change.',
+    bypassConfirmListLabel: 'Crossover processing to be removed: {count}.',
+    bypassConfirmCheck: 'I understand the danger and want to bypass the crossover now',
+    bypassConfirmCancel: 'Cancel — keep processing',
+    bypassConfirmSubmit: 'Bypass anyway',
     'err.BYPASS_NODE_NOT_FOUND': 'This stage is no longer active in the running configuration. Refresh the state and retry.',
+    'err.CROSSOVER_BYPASS_CONFIRMATION_REQUIRED': 'Danger: bypassing a crossover requires a separate explicit confirmation. Processing was not changed.',
+    'err.SCHEME_IMPORT_INVALID': 'This file is not supported. Import only JSON exported from the DSP Studio library. SigmaDSP and SigmaStudio projects are not supported; live sound was not changed.',
+    'err.FADER_UNAVAILABLE': 'Could not fade the sound down: the Main fader in CamillaDSP is unavailable. The change was not applied.',
+    'err.FADE_RESTORE_FAILED': 'The scheme was applied, but its previous volume could not be restored automatically and the sound may remain faded down. Restart CamillaDSP and check the volume.',
   });
   STR.ru.pairWhereBody = 'Откройте Volumio → Настройки → Плагины → Raspberry DSP Studio → «Рабочее место в локальной сети». Создайте новый PIN вручную или выберите автоматический. До этого вход в рабочее место заблокирован.';
   STR.en.pairWhereBody = 'Open Volumio → Settings → Plugins → Raspberry DSP Studio → “Workbench on this network”. Create a new PIN manually or choose automatic generation. Sign-in stays locked until then.';
@@ -704,7 +741,10 @@
     return runtimeBypassNodes(n).filter((node) => pending.has(node.name) !== Boolean(node.bypassed))
       .map((node) => ({ name: node.name, bypass: pending.has(node.name), node }));
   }
-  async function applyRuntimeBypassChanges(changes, n) {
+  function bypassNeedsConfirmation(changes) {
+    return changes.some((change) => change.bypass === true && change.node && change.node.section === 'range');
+  }
+  async function applyRuntimeBypassChanges(changes, n, acknowledged) {
     if (!changes.length || bypassRuntimeBlocked()) return false;
     let applied = true;
     A.runtimeGeneration = (A.runtimeGeneration || 0) + 1;
@@ -712,7 +752,9 @@
     updateRuntimeUI();
     try {
       for (const change of changes) {
-        const res = await api('/api/runtime/bypass', { name: change.name, bypass: Boolean(change.bypass) });
+        const payload = { name: change.name, bypass: Boolean(change.bypass) };
+        if (acknowledged === true && change.bypass === true && change.node.section === 'range') payload.crossover_acknowledged = true;
+        const res = await api('/api/runtime/bypass', payload);
         if (res && res.runtime) { A.runtime = res.runtime; A.runtimeFailed = false; }
         else { applied = false; break; }
       }
@@ -741,7 +783,8 @@
     if (runtimeTest()) { toast(T('err.TEST_ACTIVE'), 'warn'); refreshBypassUI(); return; }
     const changes = bypassChanges(n);
     if (!changes.length) return;
-    const applied = await applyRuntimeBypassChanges(changes, n);
+    if (bypassNeedsConfirmation(changes)) { openBypassConfirmation(n, changes); return; }
+    const applied = await applyRuntimeBypassChanges(changes, n, false);
     if (applied) {
       closeBypassDialog();
       toast(T('bypassAppliedToast', { count: changes.length }), 'bypass');
@@ -784,6 +827,46 @@
   function closeBypassDialog() {
     const dialog = $('bypass-dialog');
     if (dialog && dialog.open) dialog.close();
+  }
+  function closeBypassConfirmation() {
+    const dialog = $('bypass-confirm-dialog');
+    if (dialog && dialog.open) dialog.close();
+  }
+  function openBypassConfirmation(n, changes) {
+    const dialog = $('bypass-confirm-dialog');
+    const risky = changes.filter((change) => change.bypass === true && change.node.section === 'range');
+    if (!dialog || !risky.length) return;
+    dialog.setAttribute('data-output', String(n));
+    $('bypass-confirm-list-label').textContent = T('bypassConfirmListLabel', { count: risky.length });
+    const list = $('bypass-confirm-list'); clear(list);
+    for (const change of risky) list.appendChild(h('li', { text: `OUT ${String(n).padStart(2, '0')} · ${bypassNodeLabel(change.node)}` }));
+    $('bypass-confirm-ack').checked = false;
+    refreshBypassConfirmationUI();
+    if (!dialog.open) dialog.showModal();
+  }
+  function refreshBypassConfirmationUI() {
+    const dialog = $('bypass-confirm-dialog'); const ack = $('bypass-confirm-ack'); const submit = $('bypass-confirm-submit');
+    if (!dialog || !ack || !submit) return;
+    const busy = Boolean(A.runtimeBusy || A.busy || A.applying);
+    ack.disabled = busy || bypassRuntimeBlocked();
+    submit.disabled = busy || bypassRuntimeBlocked() || !ack.checked;
+    const cancel = $('bypass-confirm-cancel'); if (cancel) cancel.disabled = busy;
+  }
+  async function confirmRuntimeBypass(n) {
+    const dialog = $('bypass-confirm-dialog'); const ack = $('bypass-confirm-ack');
+    if (!dialog || !ack || !ack.checked || bypassRuntimeBlocked() || !bypassSelection(n)) return;
+    const changes = bypassChanges(n);
+    if (!changes.length || !bypassNeedsConfirmation(changes)) {
+      closeBypassConfirmation(); refreshBypassUI(); return;
+    }
+    // The acknowledgement is tied to this red confirmation only. Merely
+    // staging a checkbox in the main bypass dialog never sets it.
+    closeBypassConfirmation();
+    const applied = await applyRuntimeBypassChanges(changes, n, true);
+    if (applied) {
+      closeBypassDialog();
+      toast(T('bypassAppliedToast', { count: changes.length }), 'bypass');
+    }
   }
   function openBypassDialog() {
     const o = outputOf(A.selected); const dialog = $('bypass-dialog');
@@ -836,6 +919,9 @@
       notice.hidden = !changes.length;
       notice.textContent = changes.length ? T('bypassStagedNotice', { count: changes.length }) : '';
     }
+    const dangerNotice = $('bypass-danger-notice');
+    if (dangerNotice) dangerNotice.hidden = !(dialog && dialog.open && bypassNeedsConfirmation(bypassChanges(Number(dialog.getAttribute('data-output')))));
+    refreshBypassConfirmationUI();
     for (const button of inspector.querySelectorAll('[data-bypass-open]')) {
       const n = Number(button.getAttribute('data-bypass-open')); const nodes = runtimeBypassNodes(n);
       const count = nodes.filter((node) => node.bypassed).length;
@@ -1187,6 +1273,46 @@
     // stale revision for a second attempt.
     await refreshStateOnly();
     if (deleted && $('schemes-dialog').open) renderSchemes();
+  }
+  function exportFilename(scheme) {
+    const safe = String(scheme.name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+$/g, '').trim().slice(0, 60);
+    return `dspstudio-${safe || 'scheme'}-r${Number(scheme.current_revision) || 1}.json`;
+  }
+  async function exportScheme(scheme) {
+    if (A.busy || A.applying) { toast(T('busyPleaseWait'), 'warn'); return; }
+    A.busy = true; updateFooter();
+    try {
+      const res = await api('/api/scheme-export', { id: scheme.id });
+      const blob = new Blob([JSON.stringify(res.export, null, 2) + '\n'], { type: 'application/json' });
+      const href = URL.createObjectURL(blob);
+      try {
+        const anchor = document.createElement('a');
+        anchor.href = href; anchor.download = exportFilename(scheme); anchor.style.display = 'none';
+        document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      } finally { setTimeout(() => URL.revokeObjectURL(href), 1000); }
+      const dirty = Boolean(A.view && A.view.id === scheme.id && isDirty());
+      toast(T(dirty ? 'exportedDirtyToast' : 'exportedToast', { name: scheme.name || T('unnamed'), rev: scheme.current_revision }), dirty ? 'warn' : 'success');
+    } catch (err) { toastError(err); } finally { A.busy = false; updateFooter(); }
+  }
+  async function importSchemeFile(file) {
+    if (A.busy || A.applying) { toast(T('busyPleaseWait'), 'warn'); return; }
+    const limitKiB = 200;
+    if (!/\.json$/i.test(String(file.name || ''))) { toast(T('importNotJson'), 'error'); return; }
+    if (Number(file.size) > limitKiB * 1024) { toast(T('importTooLarge', { limit: limitKiB }), 'error'); return; }
+    let payload;
+    try {
+      let text = await file.text(); if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+      payload = JSON.parse(text);
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('not an object');
+    } catch (_) { toast(T('importInvalidJson'), 'error'); return; }
+    if (A.busy || A.applying) { toast(T('busyPleaseWait'), 'warn'); return; }
+    A.busy = true; showBusy(T('importing')); updateFooter();
+    try {
+      const res = await api('/api/scheme-import', { export: payload });
+      const imported = res.view;
+      toast(T('importedToast', { name: imported.revision.scheme.name || T('unnamed'), rev: imported.revision.revision }), 'success');
+      await refreshStateOnly();
+    } catch (err) { toastError(err); } finally { A.busy = false; hideBusy(); updateFooter(); }
   }
   function schemeNameProblem(value) {
     const text = String(value || '');
@@ -2583,6 +2709,7 @@
     const dialog = $(id); if (!dialog || !dialog.open) return;
     if (id === 'preview-dialog' && A.applying) return;
     if (id === 'bypass-dialog' && A.runtimeBusy) return;
+    if (id === 'bypass-confirm-dialog' && A.runtimeBusy) return;
     dialog.close();
   }
   function showDrawer(id) {
@@ -2614,6 +2741,7 @@
         list.appendChild(h('div', { class: `scheme-row${open ? ' current' : ''}` },
           h('button', { type: 'button', class: 'scheme-open', disabled: unavailable, title: unavailable ? T('schemeNeedsOutputs', { needed, available: CHANNEL_COUNT }) : '', onclick: () => openSchemeById(scheme.id) }, h('strong', { text: scheme.name || scheme.id }), h('small', { text: `${T('revShort')} ${scheme.current_revision}${scheme.base && scheme.base.kind === 'builtin' ? ' · ' + templateName(scheme.base.id) : ''}${unavailable ? ' · ' + T('schemeNeedsOutputs', { needed, available: CHANNEL_COUNT }) : ''}` })),
           badges,
+          h('button', { type: 'button', class: 'scheme-action scheme-export', 'aria-label': T('exportSchemeAria', { name: scheme.name || scheme.id, rev: scheme.current_revision }), title: T('exportSchemeTitle'), text: T('schemeExport'), onclick: () => exportScheme(scheme) }),
           h('button', { type: 'button', class: 'scheme-delete', 'aria-label': T('deleteSchemeAria', { name: scheme.name || scheme.id }), title: T('deleteSchemeAria', { name: scheme.name || scheme.id }), text: T('schemeDelete'), onclick: () => deleteScheme(scheme) })));
       }
       const hidden = schemes.schemes.length - offered.length;
@@ -2739,6 +2867,16 @@
     });
     for (const button of document.querySelectorAll('[data-set-lang]')) button.addEventListener('click', () => setLanguage(button.getAttribute('data-set-lang'), true));
     $('btn-schemes').addEventListener('click', () => showDrawer('schemes-dialog'));
+    $('scheme-import-button').addEventListener('click', () => {
+      if (A.busy || A.applying) { toast(T('busyPleaseWait'), 'warn'); return; }
+      const input = $('scheme-import-file'); input.value = ''; input.click();
+    });
+    $('scheme-import-file').addEventListener('change', async () => {
+      const input = $('scheme-import-file');
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try { await importSchemeFile(file); } finally { input.value = ''; }
+    });
     $('btn-history').addEventListener('click', () => showDrawer('history-dialog'));
     $('welcome-open').addEventListener('click', () => showDrawer('schemes-dialog'));
     $('welcome-new').addEventListener('click', () => showDrawer('schemes-dialog'));
@@ -2791,9 +2929,20 @@
       if (A.runtimeBusy || A.busy || A.applying) event.preventDefault();
     });
     bypassDialog.addEventListener('close', () => {
+      closeBypassConfirmation();
       A.bypassPending = null; A.bypassOutput = null;
       refreshBypassUI();
     });
+    const bypassConfirmDialog = $('bypass-confirm-dialog');
+    $('bypass-confirm-ack').addEventListener('change', refreshBypassConfirmationUI);
+    $('bypass-confirm-submit').addEventListener('click', () => {
+      confirmRuntimeBypass(Number(bypassConfirmDialog.getAttribute('data-output')));
+    });
+    $('bypass-confirm-cancel').addEventListener('click', closeBypassConfirmation);
+    bypassConfirmDialog.addEventListener('cancel', (event) => {
+      if (A.runtimeBusy || A.busy || A.applying) event.preventDefault();
+    });
+    bypassConfirmDialog.addEventListener('close', () => { $('bypass-confirm-ack').checked = false; refreshBypassConfirmationUI(); });
     $('section-dialog').addEventListener('close', () => {
       const snapshot = A.sectionSnapshot; A.sectionSnapshot = null; A.settingsSection = null;
       if (!snapshot) return;

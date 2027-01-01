@@ -3,7 +3,7 @@
 You do not need CamillaGUI, YAML, a terminal or filter terminology for normal
 use.
 
-**Version 0.8.1 is an early build for hardware testing.** The plugin settings
+**Version 0.9.0 is an early build for hardware testing.** The plugin settings
 start with a short Getting started guide, followed by the combined **Language
 and updates** section and then the remaining settings. The interface switches
 between Russian and English. Update checks use our GitHub repository; installing
@@ -16,6 +16,14 @@ whole selection without changing the sound. After Apply, the button and warnings
 glow bright red. The other output sections open in separate windows with a graph
 and numeric fields. The three steps later in this guide describe the standard
 Volumio page, which remains available.
+
+In 0.9.0 you can export one saved scheme from the library as JSON and import it
+as a new independent copy. Import neither replaces existing schemes nor changes
+the sound; SigmaDSP and SigmaStudio projects are not supported. Before a scheme
+switch or a change to the live bypass selection, the sound is faded down and
+then restored to its previous volume where possible. **Seamlessness is not
+promised:** a short gap or click is possible, and a separate volume-restore
+failure tells you to restart CamillaDSP and check the volume.
 
 The number of outputs follows the connected sound card. A stereo card offers
 only two outputs: wider starting schemes are not offered in the Workbench, and
@@ -106,6 +114,28 @@ copying stays unavailable until the error is fixed. Recipient changes stay in
 the draft: save the revision to keep them, then apply the scheme separately if
 you want to change the sound.
 
+## Exporting and importing one scheme
+
+There is no one-file backup of the whole library. To back up a personal scheme,
+open **Schemes** in the top bar and press **Export** in its row. Your browser
+downloads a JSON containing the currently saved revision. Unsaved edits are not
+included: press **Save** first. Application history and internal identifiers are
+not included; a built-in template can be exported too. Repeat for every scheme
+you want — this is a manual copy one scheme at a time, not a library archive.
+
+To add a scheme from a file, press **Import scheme…** in the same window and
+choose a `.json` exported from the DSP Studio library. It must be one DSP Studio
+scheme and at most 200 KiB. Import creates a **new** independent scheme at
+revision 1; existing schemes are not replaced, even when names match. It appears
+under **My schemes** and can be opened before a separate apply. Import does not
+change sound or prepare an apply plan.
+
+**SigmaDSP/SigmaStudio** projects, arbitrary archives, XML and unrelated JSON
+are not supported and are rejected: the plugin does not parse or execute those
+formats. On refusal neither live sound nor the library changes. Review the
+imported scheme, its outputs and filters in the Workbench before applying it to
+real loudspeakers.
+
 ## Library "My schemes": deleting with confirmation
 
 You can delete a personal scheme, not a built-in template. Open **Schemes** in
@@ -172,6 +202,26 @@ warning at the top of its window. **This is a temporary listening setting:** the
 saved scheme, revision and draft do not change. **Cancel** or the close button
 dismisses the window without applying any of the pending changes.
 
+**Bypassing a crossover is a separate dangerous action.** If the selection
+includes any low-pass, high-pass or band-pass crossover, pressing **Apply** opens
+a further window with a bright red warning. You must explicitly tick **I
+understand the danger and want to bypass the crossover now**; until then,
+processing does not change. Declining leaves the selection unapplied. Bypassing
+a high-pass can send dangerously low frequencies to a tweeter, and bypassing
+another crossover drives a driver outside its working band. The signal can
+damage a loudspeaker; the warning reduces the chance of an accidental action but
+does not make the bypass safe. Ordinary stages and restoring processing remain
+available without this acknowledgement.
+
+Before changing the selection, the sound is faded down through the Main fader in
+CamillaDSP where available and returned to its previous volume after a successful
+change. This softens the transition; it is not gapless splicing, and a short
+pause, gap or click is possible. If Main is unavailable, the bypass change is
+not applied and an error is shown. If a scheme was applied but its volume could
+not be restored, the interface reports this separately: the sound may remain
+quiet, so restart CamillaDSP and check the volume. On a scheme switch, failure
+to fade down does not block the normal guarded attempt and recovery.
+
 To restore an individual stage, reopen Live bypass, turn its switch off, select
 any other desired changes and press **Apply**. **Restore all processing** returns
 every bypassed stage on the output at once, with separate confirmation, and also
@@ -205,13 +255,19 @@ genuinely different cards, an ordinary selector appears instead.
 Choose one installed scheme in **Speaker layout** and press **Prepare this
 scheme — sound will not change**:
 
+- **Stereo, 2-way — 4 outputs (starter)** — low-frequency drivers on outputs
+  1–2 are limited above 2000 Hz and tweeters on 3–4 below 2000 Hz.
+- **Stereo, 3-way — 6 outputs (starter)** — midrange 300–3000 Hz on outputs
+  1–2, tweeters above 3000 Hz on 3–4 and woofers below 300 Hz on 5–6.
 - **My car 6.0 — 8 channels (personal tuning)** — the verified personal tuning
   transferred from `6.0.dspproj`, with the original channel roles. This is the
   scheme currently active on this Pi.
-- **Car, standard layout — 8 outputs (starter)** — a universal starting layout,
-  deliberately not the personal 6.0 tuning.
-- **4-way stereo pairs — 8 outputs (starter)** — another starter for
-  experiments, not a measured tuning.
+- **Car, standard layout — 8 outputs (starter)** — a universal starting layout:
+  midrange 80–2500 Hz on outputs 1–2, tweeters on 3–4, subwoofers 25–80 Hz on
+  5–6 and rear speakers on 7–8. Deliberately not the personal 6.0 tuning.
+- **4-way stereo pairs — 8 outputs (starter)** — a starting multi-way layout:
+  upper midrange 500–2000 Hz on outputs 1–2, tweeters on 3–4, lower midrange
+  120–500 Hz on 5–6 and subwoofers below 120 Hz on 7–8. Not a measured tuning.
 - **Stereo 2.0 — speakers 1–2 only (safe baseline)** — transparent stereo on
   outputs 1–2, with the others silent.
 
@@ -303,16 +359,23 @@ copying settings and deleting schemes — are now available in the separate
 
 ## What has been checked and what has not
 
-Version 0.8.1 is an early build for testing on different hardware. It has been
-checked by 133 Python tests, 47 Node.js tests and in a browser. On our Volumio
-4.264 bench (Raspberry Pi 3B+, armhf) with version 0.8.1 installed, we checked
-recovery on a stereo USB card, USB I2S PRIME SUPER Stereo 2.0, after a scheme
-apply failed because CamillaDSP was stuck in automatic restarts following a card
-change. The existing stereo scheme applied again without a reboot: CamillaDSP
-ran as `active/running`, USB PCM was open in stereo at 48 kHz (`S24_3LE`), and
-playback started and progressed. Sound by ear and other ordinary USB cards were
-not tested. A fresh official image and other DACs, boards and Volumio versions
-still need testing. Graphs are calculated from the scheme, not measured in your
+Version 0.9.0 is an early build for testing on different hardware. It has been
+checked by 139 Python tests, 58 Node.js tests and in a browser. Version 0.9.0 is
+installed on our Volumio 4.264 bench (Raspberry Pi 3B+, armhf). With an active
+eight-channel scheme, a real export downloaded the saved revision as JSON, an
+import created a new independent revision, and a SigmaStudio project file was
+rejected. We deleted the temporary imported copy; the library returned to its
+nine original entries. Staging a dangerous band-filter bypass showed the
+separate red dialog, an unchecked box and a disabled submit button. Cancelling
+and sending a request without confirmation both left the active scheme and the
+SHA-256 of `active.yml` unchanged. Enabling and then restoring a safe EQ stage
+used the Main fade-out and fade-in: CamillaDSP stayed `active/running`, the
+Workbench stayed connected and `Running`, and the SHA-256 of `active.yml` did
+not change. No music was played during this check; sound by ear and acoustic
+measurements were not tested. The recovery scenario from 0.8.1 was not retested
+in 0.9.0. Other ordinary USB cards, a fresh official image, other DACs, boards
+and Volumio versions still need testing. Graphs are calculated from the scheme,
+not measured in your
 room or car. The compressor, delays, polarity and live bypass have software and
 interface checks, but those do not replace extended listening and acoustic
 measurement. The Workbench uses local-network HTTP without HTTPS. Keep the

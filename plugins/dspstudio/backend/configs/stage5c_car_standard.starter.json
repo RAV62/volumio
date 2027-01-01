@@ -1,31 +1,36 @@
 {
   "schema": "dspstudio.dsp_profile.v1",
   "id": "stage5c_car_standard_8ch_starter_v1",
-  "description": "Stage 5C STANDARD CAR 8-CHANNEL STARTER, not an acoustically measured tuning. Outputs: 1/2 LFtw/RFtw HP 2500 Hz LR4; 3/4 LFmid/RFmid 80..2500 Hz LR4; 5/6 Lsub/Rsub 25..80 Hz LR4 (stereo bass, not summed); 7/8 Lrear/Rrear 100..8000 Hz LR4 rear fill. Frequencies are paired L/R; every output has independent -6 dB commissioning trim, non-inverted polarity, 0 ms delay until measured, neutral PEQ + lowshelf + highshelf placeholders and a -1 dBFS limiter.",
+  "description": "Stage 5C STANDARD CAR 8-CHANNEL STARTER, not an acoustically measured tuning. Outputs: 1/2 LFmid/RFmid 80..2500 Hz LR4; 3/4 LFtw/RFtw HP 2500 Hz LR4; 5/6 Lsub/Rsub 25..80 Hz LR4 (stereo bass, not summed); 7/8 Lrear/Rrear 100..8000 Hz LR4 rear fill. Outputs 1/2 carry the door midbass pair because default stereo playback feeds channels 1/2; this is a wiring convention, not proof that every driver is safe. Frequencies are paired L/R; every output has independent -6 dB commissioning trim, non-inverted polarity, 0 ms delay until measured, neutral PEQ + lowshelf + highshelf placeholders and a -1 dBFS limiter.",
   "outputs": [
     {
       "output": 1,
       "filters": [
         {
           "type": "linkwitz_riley_highpass",
+          "freq_hz": 80,
+          "order": 4
+        },
+        {
+          "type": "linkwitz_riley_lowpass",
           "freq_hz": 2500,
           "order": 4
         },
         {
           "type": "peaking",
-          "freq_hz": 6000,
+          "freq_hz": 1000,
           "gain_db": 0,
           "q": 1.0
         },
         {
           "type": "lowshelf",
-          "freq_hz": 3000,
+          "freq_hz": 200,
           "gain_db": 0,
           "q": 0.707
         },
         {
           "type": "highshelf",
-          "freq_hz": 10000,
+          "freq_hz": 4000,
           "gain_db": 0,
           "q": 0.707
         }
@@ -43,6 +48,46 @@
       "filters": [
         {
           "type": "linkwitz_riley_highpass",
+          "freq_hz": 80,
+          "order": 4
+        },
+        {
+          "type": "linkwitz_riley_lowpass",
+          "freq_hz": 2500,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 1000,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 200,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 4000,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 3,
+      "filters": [
+        {
+          "type": "linkwitz_riley_highpass",
           "freq_hz": 2500,
           "order": 4
         },
@@ -74,73 +119,28 @@
       }
     },
     {
-      "output": 3,
-      "filters": [
-        {
-          "type": "linkwitz_riley_highpass",
-          "freq_hz": 80,
-          "order": 4
-        },
-        {
-          "type": "linkwitz_riley_lowpass",
-          "freq_hz": 2500,
-          "order": 4
-        },
-        {
-          "type": "peaking",
-          "freq_hz": 1000,
-          "gain_db": 0,
-          "q": 1.0
-        },
-        {
-          "type": "lowshelf",
-          "freq_hz": 200,
-          "gain_db": 0,
-          "q": 0.707
-        },
-        {
-          "type": "highshelf",
-          "freq_hz": 4000,
-          "gain_db": 0,
-          "q": 0.707
-        }
-      ],
-      "delay_ms": 0,
-      "gain_db": -6,
-      "inverted": false,
-      "limiter": {
-        "clip_db": -1.0,
-        "soft_clip": false
-      }
-    },
-    {
       "output": 4,
       "filters": [
         {
           "type": "linkwitz_riley_highpass",
-          "freq_hz": 80,
-          "order": 4
-        },
-        {
-          "type": "linkwitz_riley_lowpass",
           "freq_hz": 2500,
           "order": 4
         },
         {
           "type": "peaking",
-          "freq_hz": 1000,
+          "freq_hz": 6000,
           "gain_db": 0,
           "q": 1.0
         },
         {
           "type": "lowshelf",
-          "freq_hz": 200,
+          "freq_hz": 3000,
           "gain_db": 0,
           "q": 0.707
         },
         {
           "type": "highshelf",
-          "freq_hz": 4000,
+          "freq_hz": 10000,
           "gain_db": 0,
           "q": 0.707
         }

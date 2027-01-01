@@ -16,10 +16,10 @@ from .cards import DspError
 DRIVER_NAMES = {
     "stereo_2_0": ("L", "R", "Out 3", "Out 4", "Out 5", "Out 6", "Out 7", "Out 8"),
     "stereo_2_1": ("L", "R", "Sub", "Out 4", "Out 5", "Out 6", "Out 7", "Out 8"),
-    "stereo_2way_4": ("L-Hi", "R-Hi", "L-Lo", "R-Lo", "Out 5", "Out 6", "Out 7", "Out 8"),
-    "stereo_3way_6": ("L-Hi", "R-Hi", "L-Mid", "R-Mid", "L-Lo", "R-Lo", "Out 7", "Out 8"),
-    "four_way_4_0": ("LFtw", "RFtw", "LFup", "RFup", "LFlo", "RFlo", "Lsub", "Rsub"),
-    "car_standard_8ch": ("LFtw", "RFtw", "LFmid", "RFmid", "Lsub", "Rsub", "Lrear", "Rrear"),
+    "stereo_2way_4": ("L-Lo", "R-Lo", "L-Hi", "R-Hi", "Out 5", "Out 6", "Out 7", "Out 8"),
+    "stereo_3way_6": ("L-Mid", "R-Mid", "L-Hi", "R-Hi", "L-Lo", "R-Lo", "Out 7", "Out 8"),
+    "four_way_4_0": ("LFup", "RFup", "LFtw", "RFtw", "LFlo", "RFlo", "Lsub", "Rsub"),
+    "car_standard_8ch": ("LFmid", "RFmid", "LFtw", "RFtw", "Lsub", "Rsub", "Lrear", "Rrear"),
     "car_personal_6_0": ("LFtw", "RFtw", "LFmid", "RFmid", "Lsub", "Rsub", "Lrear", "Rrear"),
 }
 

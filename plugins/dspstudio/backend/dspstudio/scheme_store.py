@@ -34,6 +34,7 @@ from .user_schemes import SCHEME_ID, normalize_user_scheme
 STORE_SCHEMA = "dspstudio.user_store.v1"
 RECORD_SCHEMA = "dspstudio.user_scheme_record.v1"
 REVISION_SCHEMA = "dspstudio.user_scheme_revision.v1"
+EXPORT_SCHEMA = "dspstudio.scheme_export.v1"
 _REVISION_FILE = re.compile(r"^(\d{6,})\.json$")
 _RECORD_LIMIT = 64 * 1024
 _REVISION_LIMIT = 128 * 1024
@@ -279,6 +280,33 @@ class SchemeStore:
                 raise _error("SCHEME_REVISION_NOT_FOUND", "Такая ревизия не найдена", "Revision was not found", scheme_id=source_id, revision=revision)
             self._load_revision(source_id, revision, directory=directory)
 
+    def _root_base(self, base: dict[str, Any]) -> dict[str, Any]:
+        """Resolve personal provenance to the built-in root for a transferable copy."""
+        current = base
+        seen: set[tuple[str, int]] = set()
+        while current["kind"] == "scheme":
+            key = (current["scheme_id"], current["revision"])
+            if key in seen or len(seen) >= 128:
+                raise _error("SCHEME_STORE_CORRUPT", "Цепочка происхождения схемы повреждена", "Scheme provenance contains a cycle or is too deep")
+            seen.add(key)
+            source_id = current["scheme_id"]
+            directory = self._directory(source_id)
+            if not directory.exists():
+                directory = self.archive / source_id
+            if not directory.exists():
+                raise _error("SCHEME_BASE_UNKNOWN", "Исходная личная схема для экспорта не найдена", "The personal source scheme for this export was not found")
+            if directory.is_symlink() or not directory.is_dir():
+                raise _error("SCHEME_STORE_CORRUPT", "Хранилище повреждено: ожидается каталог схемы", "Store is corrupt: expected a scheme directory")
+            record = self._load_record(source_id, directory=directory)
+            revision = current["revision"]
+            if revision not in record["revisions"]:
+                raise _error("SCHEME_REVISION_NOT_FOUND", "Ревизия происхождения не найдена", "Provenance revision was not found", scheme_id=source_id, revision=revision)
+            stored = self._load_revision(source_id, revision, directory=directory)
+            current = stored["scheme"]["base"]
+        if self.builtin_ids is not None and current["id"] not in self.builtin_ids:
+            raise _error("SCHEME_BASE_UNKNOWN", "Встроенная основа экспортируемой схемы недоступна", "The built-in starting point for this export is unavailable")
+        return {"kind": "builtin", "id": current["id"]}
+
     def _revision_files(self, directory: Path) -> list[int]:
         revisions_dir = directory / "revisions"
         if not revisions_dir.is_dir():
@@ -323,6 +351,47 @@ class SchemeStore:
         if isinstance(revision, bool) or not isinstance(revision, int) or revision < 1 or revision not in record["revisions"]:
             raise _error("SCHEME_REVISION_NOT_FOUND", "Такая ревизия не найдена", "Revision was not found", scheme_id=scheme_id, revision=revision)
         return self._view(scheme_id, record, revision)
+
+    def export_scheme(self, scheme_id: str) -> dict[str, Any]:
+        """Return one canonical saved scheme in a self-contained JSON envelope.
+
+        Personal IDs, revision history and the internal personal base reference
+        are deliberately omitted: an imported copy must not depend on another
+        library.  The built-in root is recorded as provenance only.
+        """
+        view = self.get_scheme(scheme_id)
+        scheme = json.loads(json.dumps(view["revision"]["scheme"]))
+        scheme["base"] = self._root_base(scheme["base"])
+        return {"schema": EXPORT_SCHEMA, "exported_at": _utc_now(), "scheme": scheme}
+
+    def import_scheme(self, payload: Any) -> dict[str, Any]:
+        """Validate one DSP Studio export and create a new, independent scheme.
+
+        This is intentionally not a project importer.  Only the strict versioned
+        JSON envelope is accepted; SigmaDSP/SigmaStudio and arbitrary archives
+        are neither parsed nor interpreted.  The new random ID makes overwriting
+        an existing scheme impossible.
+        """
+        if not isinstance(payload, dict) or set(payload) != {"schema", "exported_at", "scheme"}:
+            raise _error("SCHEME_IMPORT_INVALID", "Это не файл экспорта одной схемы DSP Studio. Импорт проектов SigmaDSP и SigmaStudio не поддерживается.", "This is not a DSP Studio single-scheme export. SigmaDSP and SigmaStudio projects are not supported.")
+        if payload["schema"] != EXPORT_SCHEMA:
+            raise _error("SCHEME_IMPORT_INVALID", "Неизвестный формат файла. Поддерживается только экспорт одной схемы DSP Studio; SigmaDSP и SigmaStudio не поддерживаются.", "Unknown file format. Only a DSP Studio single-scheme export is supported; SigmaDSP and SigmaStudio are not supported.")
+        if not isinstance(payload["exported_at"], str) or len(payload["exported_at"]) > 80:
+            raise _error("SCHEME_IMPORT_INVALID", "Неверная отметка времени в файле экспорта", "Invalid export timestamp")
+        if not isinstance(payload["scheme"], dict):
+            raise _error("SCHEME_IMPORT_INVALID", "В файле экспорта отсутствует схема", "The export does not contain a scheme")
+        try:
+            canonical = normalize_user_scheme(payload["scheme"])
+        except DspError as error:
+            raise _error("SCHEME_IMPORT_INVALID", "Схема в файле не прошла проверку; файл не импортирован", "The exported scheme failed validation and was not imported", reason=error.code) from error
+        if canonical["base"]["kind"] != "builtin":
+            raise _error("SCHEME_IMPORT_INVALID", "Файл ссылается на другую личную схему. Экспортируйте исходную схему из библиотеки DSP Studio.", "The file references another personal scheme. Export the source scheme from the DSP Studio library instead.")
+        try:
+            return self.create_scheme(canonical)
+        except DspError as error:
+            if error.code != "SCHEME_BASE_UNKNOWN":
+                raise
+            raise _error("SCHEME_IMPORT_INVALID", "Схема ссылается на неизвестный шаблон; файл не импортирован.", "The scheme references an unknown template; the file was not imported.", reason=error.code) from error
 
     def create_scheme(self, data: Any) -> dict[str, Any]:
         canonical = normalize_user_scheme(data)

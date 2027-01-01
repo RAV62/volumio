@@ -1,31 +1,36 @@
 {
   "schema": "dspstudio.dsp_profile.v1",
   "id": "stereo_3way_6_standard_v1",
-  "description": "ACTIVE THREE-WAY STEREO STARTER for six power-amplifier channels, not an acoustically measured tuning. Outputs 1=L high and 2=R high: LR4 high-pass at 3000 Hz. Outputs 3=L mid and 4=R mid: LR4 band-pass 300-3000 Hz. Outputs 5=L low and 6=R low: LR4 low-pass at 300 Hz. This is a neutral, unmeasured commissioning preset, not a finished acoustic alignment. LR4 crossovers are starting points only. Every active output has independent -6 dB trim, 0 ms delay, normal polarity, neutral-gain EQ placeholders and a -1 dBFS limiter. Each output must feed only the matching amplifier and loudspeaker band; check gains and driver limits before connecting tweeters. Adjust levels carefully and measure before final tuning.",
+  "description": "ACTIVE THREE-WAY STEREO STARTER for six power-amplifier channels, not an acoustically measured tuning. Outputs 1=L mid and 2=R mid: LR4 band-pass 300-3000 Hz. Outputs 3=L high and 4=R high: LR4 high-pass at 3000 Hz. Outputs 5=L low and 6=R low: LR4 low-pass at 300 Hz. Channels 1-2 carry the midrange band so default stereo playback is less likely to send bass to tweeters; this is a wiring convention, not proof that every driver is safe. This is a neutral, unmeasured commissioning preset, not a finished acoustic alignment. LR4 crossovers are starting points only. Every active output has independent -6 dB trim, 0 ms delay, normal polarity, neutral-gain EQ placeholders and a -1 dBFS limiter. Each output must feed only the matching amplifier and loudspeaker band; check gains and driver limits before connecting tweeters. Adjust levels carefully and measure before final tuning.",
   "outputs": [
     {
       "output": 1,
       "filters": [
         {
           "type": "linkwitz_riley_highpass",
+          "freq_hz": 300,
+          "order": 4
+        },
+        {
+          "type": "linkwitz_riley_lowpass",
           "freq_hz": 3000,
           "order": 4
         },
         {
           "type": "peaking",
-          "freq_hz": 7745.97,
+          "freq_hz": 948.68,
           "gain_db": 0,
           "q": 1.0
         },
         {
           "type": "lowshelf",
-          "freq_hz": 3872.98,
+          "freq_hz": 474.34,
           "gain_db": 0,
           "q": 0.707
         },
         {
           "type": "highshelf",
-          "freq_hz": 15491.93,
+          "freq_hz": 1897.37,
           "gain_db": 0,
           "q": 0.707
         }
@@ -43,6 +48,46 @@
       "filters": [
         {
           "type": "linkwitz_riley_highpass",
+          "freq_hz": 300,
+          "order": 4
+        },
+        {
+          "type": "linkwitz_riley_lowpass",
+          "freq_hz": 3000,
+          "order": 4
+        },
+        {
+          "type": "peaking",
+          "freq_hz": 948.68,
+          "gain_db": 0,
+          "q": 1.0
+        },
+        {
+          "type": "lowshelf",
+          "freq_hz": 474.34,
+          "gain_db": 0,
+          "q": 0.707
+        },
+        {
+          "type": "highshelf",
+          "freq_hz": 1897.37,
+          "gain_db": 0,
+          "q": 0.707
+        }
+      ],
+      "delay_ms": 0,
+      "gain_db": -6,
+      "inverted": false,
+      "limiter": {
+        "clip_db": -1.0,
+        "soft_clip": false
+      }
+    },
+    {
+      "output": 3,
+      "filters": [
+        {
+          "type": "linkwitz_riley_highpass",
           "freq_hz": 3000,
           "order": 4
         },
@@ -74,73 +119,28 @@
       }
     },
     {
-      "output": 3,
-      "filters": [
-        {
-          "type": "linkwitz_riley_highpass",
-          "freq_hz": 300,
-          "order": 4
-        },
-        {
-          "type": "linkwitz_riley_lowpass",
-          "freq_hz": 3000,
-          "order": 4
-        },
-        {
-          "type": "peaking",
-          "freq_hz": 948.68,
-          "gain_db": 0,
-          "q": 1.0
-        },
-        {
-          "type": "lowshelf",
-          "freq_hz": 474.34,
-          "gain_db": 0,
-          "q": 0.707
-        },
-        {
-          "type": "highshelf",
-          "freq_hz": 1897.37,
-          "gain_db": 0,
-          "q": 0.707
-        }
-      ],
-      "delay_ms": 0,
-      "gain_db": -6,
-      "inverted": false,
-      "limiter": {
-        "clip_db": -1.0,
-        "soft_clip": false
-      }
-    },
-    {
       "output": 4,
       "filters": [
         {
           "type": "linkwitz_riley_highpass",
-          "freq_hz": 300,
-          "order": 4
-        },
-        {
-          "type": "linkwitz_riley_lowpass",
           "freq_hz": 3000,
           "order": 4
         },
         {
           "type": "peaking",
-          "freq_hz": 948.68,
+          "freq_hz": 7745.97,
           "gain_db": 0,
           "q": 1.0
         },
         {
           "type": "lowshelf",
-          "freq_hz": 474.34,
+          "freq_hz": 3872.98,
           "gain_db": 0,
           "q": 0.707
         },
         {
           "type": "highshelf",
-          "freq_hz": 1897.37,
+          "freq_hz": 15491.93,
           "gain_db": 0,
           "q": 0.707
         }

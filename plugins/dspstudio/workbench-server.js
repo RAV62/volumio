@@ -384,6 +384,39 @@ class WorkbenchServer {
     return { deleted };
   }
 
+  async exportScheme(payload) {
+    const id = String((payload && payload.id) || '');
+    if (!SCHEME_ID.test(id)) throw localError('INVALID_REQUEST', 'invalid scheme id');
+    const exported = await this.bridge('scheme-export', ['--scheme-id', id]);
+    if (!exported || exported.schema !== 'dspstudio.scheme_export.v1'
+      || !exported.scheme || typeof exported.scheme !== 'object' || Array.isArray(exported.scheme)) {
+      throw localError('BACKEND_IO_ERROR', 'the schemes backend returned an invalid export');
+    }
+    if (typeof exported.exported_at !== 'string') throw localError('BACKEND_IO_ERROR', 'the schemes backend returned an invalid export');
+    // The CLI wraps all successful replies with ok:true. A portable file must
+    // contain only our strict envelope, so never download the transport wrapper.
+    return { export: { schema: exported.schema, exported_at: exported.exported_at, scheme: exported.scheme } };
+  }
+
+  async importScheme(payload) {
+    const envelope = payload && payload.export;
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) {
+      throw localError('INVALID_REQUEST', 'missing scheme export');
+    }
+    if (this._busy) throw localError('WORKBENCH_BUSY', 'another operation is in progress');
+    this._busy = true;
+    try {
+      // Validation, canonicalisation and creation all happen in the backend.
+      // The imported scheme always receives a fresh ID; this call never writes
+      // an existing scheme and never previews, applies or changes live audio.
+      const saved = await this.bridge('scheme-import', [], envelope);
+      if (!saved || !saved.id || !saved.revision) throw localError('BACKEND_IO_ERROR', 'the schemes backend returned no imported scheme');
+      return { view: saved };
+    } finally {
+      this._busy = false;
+    }
+  }
+
   _dropPlans(predicate) {
     for (const [token, plan] of this._plans) if (predicate(plan)) this._plans.delete(token);
   }
@@ -450,15 +483,35 @@ class WorkbenchServer {
     this._busy = true;
     try {
       if (this.runtime) await this.runtime.stopTest('apply');
-      const result = await this.bridge('scheme-apply', [
-        '--profile', plan.profileId, '--scheme-id', plan.schemeId, '--revision', String(plan.revision),
-        '--expected-fingerprint', plan.fingerprint, '--data-root', this.dataRoot, '--history-root', this.historyRoot,
-        ...(plan.outputQuality ? [
-          '--output-rate', plan.outputQuality.output_rate || 'auto',
-          '--output-format', plan.outputQuality.output_format || 'auto',
-          '--resampler-profile', plan.outputQuality.resampler_profile || 'Balanced',
-        ] : []),
-      ], undefined, { elevated: true, timeoutMs: 120000 });
+      // Best-effort fade around the same guarded switch.  A disconnected
+      // runtime must not prevent applying a scheme (it may be the recovery
+      // path), but when it is available the output is faded to silence before
+      // the service can stop and is restored only after the attempt settles.
+      let fade = null;
+      if (this.runtime) {
+        try { fade = await this.runtime.beginSchemeFade(); }
+        catch (error) { this.log('warn', `scheme fade-out unavailable: ${(error && error.message) || error}`); }
+      }
+      let result = null;
+      let applyError = null;
+      try {
+        result = await this.bridge('scheme-apply', [
+          '--profile', plan.profileId, '--scheme-id', plan.schemeId, '--revision', String(plan.revision),
+          '--expected-fingerprint', plan.fingerprint, '--data-root', this.dataRoot, '--history-root', this.historyRoot,
+          ...(plan.outputQuality ? [
+            '--output-rate', plan.outputQuality.output_rate || 'auto',
+            '--output-format', plan.outputQuality.output_format || 'auto',
+            '--resampler-profile', plan.outputQuality.resampler_profile || 'Balanced',
+          ] : []),
+        ], undefined, { elevated: true, timeoutMs: 120000 });
+      } catch (error) { applyError = error; }
+      let fadeError = null;
+      if (fade) {
+        try { await this.runtime.finishSchemeFade(fade); }
+        catch (error) { fadeError = error; this.log('error', `scheme fade-in failed: ${(error && error.message) || error}`); }
+      }
+      if (applyError) throw applyError;
+      if (fadeError) throw fadeError;
       if (!result || result.ok !== true || result.verified_live !== true) {
         throw localError('UNKNOWN', 'backend returned without verified live state');
       }
@@ -663,6 +716,8 @@ class WorkbenchServer {
       'POST /api/create': async () => [200, { ok: true, ...(await this.create(body)) }],
       'POST /api/save': async () => [200, { ok: true, ...(await this.save(body)) }],
       'POST /api/delete': async () => [200, { ok: true, ...(await this.deleteScheme(body)) }],
+      'POST /api/scheme-export': async () => [200, { ok: true, ...(await this.exportScheme(body)) }],
+      'POST /api/scheme-import': async () => [200, { ok: true, ...(await this.importScheme(body)) }],
       'POST /api/preview': async () => [200, { ok: true, ...(await this.preview(auth.key, body)) }],
       'POST /api/apply': async () => [200, { ok: true, ...(await this.apply(auth.key, body)) }],
       'POST /api/language': async () => [200, { ok: true, ...(await this.language(body)) }],
@@ -680,7 +735,7 @@ class WorkbenchServer {
       'POST /api/runtime/bypass': async () => {
         if (this._busy) throw localError('WORKBENCH_BUSY', 'another operation is in progress');
         const runtime = await this._runtimeReady();
-        return [200, { ok: true, runtime: await runtime.setBypass(body.name, body.bypass) }];
+        return [200, { ok: true, runtime: await runtime.setBypass(body.name, body.bypass, { crossover_acknowledged: body.crossover_acknowledged === true }) }];
       },
       'POST /api/runtime/test': async () => {
         if (this._busy) throw localError('WORKBENCH_BUSY', 'another operation is in progress');
@@ -704,9 +759,9 @@ class WorkbenchServer {
       const code = error && error.code;
       if (code === 'WORKBENCH_BUSY' || code === 'TEST_BUSY' || code === 'TEST_ACTIVE' || code === 'TEST_RESTORE_CONFLICT') this._fail(res, 409, error);
       else if (code === 'PAYLOAD_TOO_LARGE') this._fail(res, 413, error);
-      else if (code === 'INVALID_REQUEST' || code === 'INVALID_JSON') this._fail(res, 400, error);
+      else if (code === 'INVALID_REQUEST' || code === 'INVALID_JSON' || code === 'SCHEME_IMPORT_INVALID') this._fail(res, 400, error);
       else if (code === 'NO_PERSONAL_SCHEME' || code === 'SCHEME_NOT_FOUND' || code === 'BYPASS_NODE_NOT_FOUND') this._fail(res, 404, error);
-      else if (code === 'NO_PENDING_PREVIEW' || code === 'CONFIRMATION_REQUIRED' || code === 'SCHEME_REVISION_CONFLICT' || code === 'PLAN_STALE') this._fail(res, 409, error);
+      else if (code === 'NO_PENDING_PREVIEW' || code === 'CONFIRMATION_REQUIRED' || code === 'CROSSOVER_BYPASS_CONFIRMATION_REQUIRED' || code === 'SCHEME_REVISION_CONFLICT' || code === 'PLAN_STALE') this._fail(res, 409, error);
       else if (code === 'CARD_NOT_FOUND') this._fail(res, 422, error);
       else this._fail(res, 502, error);
       return;

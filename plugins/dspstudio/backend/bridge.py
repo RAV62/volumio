@@ -346,7 +346,7 @@ def preview(
 
 SCHEME_COMMANDS = (
     "schemes", "scheme-get", "scheme-create", "scheme-update", "scheme-preview",
-    "scheme-draft", "scheme-history", "scheme-delete",
+    "scheme-draft", "scheme-history", "scheme-delete", "scheme-export", "scheme-import",
 )
 PAYLOAD_LIMIT = 256 * 1024
 
@@ -726,7 +726,7 @@ def _parser() -> argparse.ArgumentParser:
             sub.add_argument("--scheme-id", required=True)
             sub.add_argument("--revision", type=int, default=None)
             add_quality(sub)
-        if name in ("scheme-get", "scheme-update", "scheme-delete"):
+        if name in ("scheme-get", "scheme-update", "scheme-delete", "scheme-export"):
             sub.add_argument("--scheme-id", required=True)
         if name == "scheme-draft":
             sub.add_argument("--template", required=True)
@@ -797,6 +797,11 @@ def main(argv: list[str] | None = None) -> int:
                 payload = {"schema": "dspstudio.volumio.scheme.v1", **view}
             elif args.command == "scheme-delete":
                 payload = store.delete_scheme(args.scheme_id, expected_revision=args.expected_revision)
+            elif args.command == "scheme-export":
+                payload = store.export_scheme(args.scheme_id)
+            elif args.command == "scheme-import":
+                payload = store.import_scheme(_scheme_input())
+                payload = {"schema": "dspstudio.volumio.scheme.v1", **payload}
             elif args.command == "scheme-preview":
                 payload = scheme_preview(
                     root,
