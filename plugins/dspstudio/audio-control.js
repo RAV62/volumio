@@ -7,6 +7,7 @@ const ACTIONS = Object.freeze({
 });
 const DEFAULT_TIMEOUT_MS = 15000;
 const MAX_STDERR = 4000;
+const RESTART_IN_FLIGHT = new WeakSet();
 
 function controlError(code, message) {
   const error = new Error(message);
@@ -83,4 +84,87 @@ class AudioControl {
   }
 }
 
-module.exports = { AudioControl };
+function restartInProgress(control) {
+  return Boolean(control && RESTART_IN_FLIGHT.has(control));
+}
+
+// A direct systemctl restart is not safe while Volumio is playing through a
+// USB card: CamillaDSP can fail to reopen ALSA and leave the device wedged.
+// Both settings pages use this one sequence: pause the player, restart the
+// fixed unit, wait for the engine, then resume the same queue.
+async function restartAudioSafely(options) {
+  const settings = options || {};
+  const control = settings.audioControl;
+  const playback = settings.playback;
+  const runtime = settings.runtime || null;
+  const reconnectMs = Math.max(0, Number(settings.restartReconnectMs) || 0);
+  const log = typeof settings.log === 'function' ? settings.log : function () {};
+  if (!control || typeof control.restartAudio !== 'function') {
+    throw controlError('AUDIO_RESTART_FAILED', 'The audio control is unavailable');
+  }
+  if (restartInProgress(control)) {
+    throw controlError('AUDIO_RESTARTING', 'An audio restart is already in progress');
+  }
+  RESTART_IN_FLIGHT.add(control);
+  let playbackPaused = false;
+  let playbackResumed = false;
+  try {
+    // A test tone must never stay armed in a player which is about to restart.
+    if (runtime && typeof runtime.stopTest === 'function') await runtime.stopTest('restart');
+    let wasPlaying = false;
+    try {
+      wasPlaying = (await playback.getState()).playing === true;
+    } catch (error) {
+      log('warn', `playback state unavailable before restart: ${error.message || error}`);
+    }
+    if (wasPlaying) {
+      await playback.toggle();
+      let paused = await playback.getState();
+      const pauseDeadline = Date.now() + 2500;
+      while (paused.playing && Date.now() < pauseDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        paused = await playback.getState();
+      }
+      if (paused.playing) {
+        throw controlError('AUDIO_RESTART_PLAYER_BUSY', 'the player did not pause; CamillaDSP was not restarted');
+      }
+      playbackPaused = true;
+    }
+    await control.restartAudio();
+    let runtimeConnected = runtime ? runtime.snapshot().connected === true : false;
+    const deadline = Date.now() + reconnectMs;
+    while (runtime && !runtimeConnected && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      runtimeConnected = runtime.snapshot().connected === true;
+    }
+    if (playbackPaused && runtimeConnected) {
+      try {
+        // The paired player is still paused; this toggles the same queue back on
+        // only after CamillaDSP has a live connection.
+        await playback.toggle();
+        let resumed = await playback.getState();
+        const resumeDeadline = Date.now() + 1000;
+        while (!resumed.playing && Date.now() < resumeDeadline) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          resumed = await playback.getState();
+        }
+        playbackResumed = resumed.playing === true;
+      } catch (error) {
+        log('warn', `playback did not resume after restart: ${error.message || error}`);
+      }
+    }
+    return {
+      restarted: true,
+      runtime_connected: runtimeConnected,
+      playback_paused: playbackPaused,
+      playback_resumed: playbackResumed,
+    };
+  } catch (error) {
+    if (!error || !error.code) throw controlError('AUDIO_RESTART_FAILED', (error && error.message) || 'audio restart failed');
+    throw error;
+  } finally {
+    RESTART_IN_FLIGHT.delete(control);
+  }
+}
+
+module.exports = { AudioControl, restartAudioSafely, restartInProgress };

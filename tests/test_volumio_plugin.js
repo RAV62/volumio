@@ -766,6 +766,197 @@ test('language switch is persisted, refreshes UI, and does not invoke audio appl
   assert.equal(reloaded._lang(), 'ru');
 });
 
+test('native settings page has Play/Pause and Restart sound buttons with explicit results', async () => {
+  const { plugin, toasts } = fixture('native-playback');
+  stubBridge(plugin);
+  const states = [
+    { status: 'play', playing: true },
+    { status: 'pause', playing: false },
+  ];
+  let toggles = 0;
+  plugin._playback = {
+    async toggle() {
+      toggles += 1;
+      return states.shift();
+    },
+  };
+  let restarts = 0;
+  plugin._audioControl = {
+    async restartAudio() {
+      restarts += 1;
+      return { action: 'restartAudio' };
+    },
+  };
+  const ui = await plugin.getUIConfig();
+  const actions = sectionById(ui, 'workbench').content
+    .filter((control) => control.onClick)
+    .map((control) => [control.id, control.onClick.type, control.onClick.method]);
+  assert.deepEqual(actions, [
+    ['btn_play_pause', 'plugin', 'togglePlayback'],
+    ['btn_restart_audio', 'plugin', 'restartAudio'],
+  ]);
+  assert.equal(sectionById(ui, 'workbench').content.find((control) => control.id === 'btn_play_pause').label, 'Play / Pause');
+
+  const played = await plugin.togglePlayback();
+  assert.equal(played.ok, true);
+  assert.equal(played.status, 'play');
+  assert.equal(played.playing, true);
+  assert.equal(toggles, 1);
+  assert.match(toasts.at(-1).message, /Playback started/);
+
+  const paused = await plugin.togglePlayback();
+  assert.equal(paused.ok, true);
+  assert.equal(paused.status, 'pause');
+  assert.equal(paused.playing, false);
+  assert.equal(toggles, 2);
+  assert.match(toasts.at(-1).message, /Playback paused/);
+
+  assert.equal((await plugin.restartAudio()).ok, true);
+  assert.equal(restarts, 1);
+});
+
+test('native Play/Pause reports an unavailable player instead of pretending success', async () => {
+  const { plugin, toasts } = fixture('native-playback-failure');
+  plugin._playback = {
+    async toggle() {
+      const error = new Error('Volumio player is unavailable');
+      error.code = 'PLAYBACK_UNAVAILABLE';
+      throw error;
+    },
+  };
+  const result = await plugin.togglePlayback();
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, 'PLAYBACK_UNAVAILABLE');
+  assert.match(result.error.message, /unavailable/);
+  assert.equal(toasts.at(-1).type, 'error');
+  assert.match(toasts.at(-1).message, /Could not control playback: Volumio player is unavailable/);
+});
+
+test('native Restart sound pauses an active player and resumes only after CamillaDSP reconnects', async () => {
+  const { plugin, toasts } = fixture('native-restart-playing');
+  stubBridge(plugin);
+  const events = [];
+  let connected = true;
+  let stoppedTest = null;
+  plugin._workbench.restartReconnectMs = 1000;
+  plugin._workbench.runtime = {
+    async stopTest(reason) { stoppedTest = reason; events.push('stop-test'); },
+    snapshot() { return { connected }; },
+  };
+  plugin._playback = {
+    state: { status: 'play', playing: true },
+    async getState() { return this.state; },
+    async toggle() {
+      const playing = !this.state.playing;
+      events.push(playing ? 'play' : 'pause');
+      this.state = { status: playing ? 'play' : 'pause', playing };
+      return this.state;
+    },
+  };
+  plugin._audioControl = {
+    async restartAudio() {
+      events.push('restart');
+      connected = false;
+      setTimeout(() => { connected = true; }, 25);
+      return { ok: true, action: 'restartAudio' };
+    },
+  };
+
+  const result = await plugin.restartAudio();
+  assert.equal(result.ok, true);
+  assert.equal(result.action, 'restartAudio');
+  assert.equal(result.restarted, true);
+  assert.equal(result.playback_paused, true);
+  assert.equal(result.playback_resumed, true);
+  assert.equal(result.runtime_connected, true);
+  assert.deepEqual(events, ['stop-test', 'pause', 'restart', 'play']);
+  assert.equal(plugin._playback.state.playing, true, 'the same queue is playing again');
+  assert.equal(stoppedTest, 'restart');
+  assert.equal(toasts.at(-1).type, 'success');
+  assert.equal(plugin._workbench._busy, false, 'the shared operation lock is released');
+});
+
+test('native Restart sound does not restart CamillaDSP when the player will not pause', async () => {
+  const { plugin, toasts } = fixture('native-restart-player-busy');
+  stubBridge(plugin);
+  plugin._workbench.restartReconnectMs = 0;
+  let restarts = 0;
+  let toggles = 0;
+  plugin._playback = {
+    state: { status: 'play', playing: true },
+    async getState() { return this.state; },
+    async toggle() { toggles += 1; return this.state; },
+  };
+  plugin._audioControl = { async restartAudio() { restarts += 1; } };
+
+  const result = await plugin.restartAudio();
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, 'AUDIO_RESTART_PLAYER_BUSY');
+  assert.match(result.error.message, /CamillaDSP was not restarted/);
+  assert.equal(toggles, 1);
+  assert.equal(restarts, 0, 'the engine must not restart underneath an active stream');
+  assert.equal(toasts.at(-1).type, 'error');
+  assert.equal(plugin._workbench._busy, false);
+});
+
+test('native Restart sound warns when the engine is not connected again and does not pretend playback resumed', async () => {
+  const { plugin, toasts } = fixture('native-restart-reconnect');
+  stubBridge(plugin);
+  const events = [];
+  plugin._workbench.restartReconnectMs = 25;
+  plugin._workbench.runtime = { snapshot() { return { connected: false }; }, async stopTest() {} };
+  plugin._playback = {
+    state: { status: 'play', playing: true },
+    async getState() { return this.state; },
+    async toggle() {
+      const playing = !this.state.playing;
+      events.push(playing ? 'play' : 'pause');
+      this.state = { status: playing ? 'play' : 'pause', playing };
+      return this.state;
+    },
+  };
+  plugin._audioControl = { async restartAudio() { events.push('restart'); } };
+
+  const result = await plugin.restartAudio();
+  assert.equal(result.ok, true);
+  assert.equal(result.runtime_connected, false);
+  assert.equal(result.playback_paused, true);
+  assert.equal(result.playback_resumed, false);
+  assert.deepEqual(events, ['pause', 'restart'], 'playback is not resumed into a dead engine');
+  assert.equal(toasts.at(-1).type, 'warning');
+  assert.match(toasts.at(-1).message, /still reconnecting/);
+});
+
+test('native Restart sound keeps an incomplete resume visible as a warning', async () => {
+  const { plugin, toasts } = fixture('native-restart-resume-failed');
+  stubBridge(plugin);
+  let toggles = 0;
+  plugin._workbench.restartReconnectMs = 0;
+  plugin._workbench.runtime = { snapshot() { return { connected: true }; }, async stopTest() {} };
+  plugin._playback = {
+    state: { status: 'play', playing: true },
+    async getState() { return this.state; },
+    async toggle() {
+      toggles += 1;
+      if (toggles === 1) {
+        this.state = { status: 'pause', playing: false };
+        return this.state;
+      }
+      throw Object.assign(new Error('Volumio player is unavailable'), { code: 'PLAYBACK_UNAVAILABLE' });
+    },
+  };
+  plugin._audioControl = { async restartAudio() {} };
+
+  const result = await plugin.restartAudio();
+  assert.equal(result.ok, true);
+  assert.equal(result.runtime_connected, true);
+  assert.equal(result.playback_paused, true);
+  assert.equal(result.playback_resumed, false);
+  assert.equal(toggles, 2);
+  assert.equal(toasts.at(-1).type, 'warning');
+  assert.match(toasts.at(-1).message, /playback stayed paused/);
+});
+
 test('update controls follow the standard check, install and restart contract', async () => {
   const { plugin, toasts, broadcasts, configFile, root } = fixture('update-available');
   const calls = stubBridge(plugin);

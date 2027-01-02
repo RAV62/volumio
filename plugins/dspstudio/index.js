@@ -15,7 +15,8 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const personalUI = require('./personal-ui.js');
 const { WorkbenchServer } = require('./workbench-server.js');
-const { AudioControl } = require('./audio-control.js');
+const { AudioControl, restartAudioSafely } = require('./audio-control.js');
+const { VolumioPlayback } = require('./playback-control.js');
 const PluginUpdater = require('./plugin-update/index.js');
 
 let libQ = null;
@@ -174,6 +175,7 @@ function DSPStudio(context) {
   // Listener is started in onStart.  Constructing the controller here keeps
   // the native section usable and makes the page address discoverable.
   this._audioControl = new AudioControl();
+  this._playback = new VolumioPlayback();
   this._workbench = new WorkbenchServer(this, { root: ROOT, stateRoot: STATE_ROOT, audioControl: this._audioControl });
   this._lastCheckedVersion = '';
   this._updater = PluginUpdater.createUpdater({
@@ -939,6 +941,7 @@ DSPStudio.prototype._workbenchSection = function () {
       port: info.port,
     })));
   }
+  content.push(this._updateButton('btn_play_pause', t('audio.playPause'), 'togglePlayback'));
   content.push(this._updateButton('btn_restart_audio', t('audio.restart'), 'restartAudio'));
   content.push({
     id: 'pin_mode', element: 'select', label: t('workbench.pin.modeLabel'), description: t('workbench.pin.modeDesc'),
@@ -1341,15 +1344,55 @@ DSPStudio.prototype.checkForUpdate = function () {
   return done.promise;
 };
 
-DSPStudio.prototype.restartAudio = function () {
+DSPStudio.prototype.restartAudio = async function () {
   const self = this;
-  return self._audioControl.restartAudio().then(function (result) {
-    self._notify('toast.restartAudioDone', 'success');
-    return { ok: true, action: result.action };
-  }).catch(function (error) {
+  const workbench = self._workbench;
+  if (workbench && workbench._busy) {
+    const error = { code: 'WORKBENCH_BUSY', message: 'another operation is in progress' };
+    self._notify('toast.restartAudioFailed', 'error', { message: self._errorText(error) });
+    return { ok: false, error };
+  }
+  // The native page and the Workbench share one engine and one playback
+  // queue. Hold the Workbench operation lock so an apply or test cannot run
+  // in the middle of the pause -> restart -> resume sequence.
+  if (workbench) workbench._busy = true;
+  try {
+    const runtime = workbench && workbench.runtime ? workbench.runtime : null;
+    const result = await restartAudioSafely({
+      audioControl: self._audioControl,
+      playback: self._playback,
+      runtime,
+      restartReconnectMs: workbench ? workbench.restartReconnectMs : 0,
+      log: (level, message) => self._log(level, `audio restart: ${message}`),
+    });
+    const response = Object.assign({ ok: true, action: 'restartAudio' }, result);
+    if (runtime && !result.runtime_connected) {
+      self._notify('toast.restartAudioReconnect', 'warning');
+    } else if (result.playback_paused && !result.playback_resumed) {
+      self._notify('toast.restartAudioPlaybackPaused', 'warning');
+    } else {
+      self._notify('toast.restartAudioDone', 'success');
+    }
+    return response;
+  } catch (error) {
     const message = self._errorText(error);
     self._log('error', `audio restart failed: ${error.code || 'UNKNOWN'}: ${error.message || error}`);
     self._notify('toast.restartAudioFailed', 'error', { message });
+    return { ok: false, error: { code: error.code || 'UNKNOWN', message } };
+  } finally {
+    if (workbench) workbench._busy = false;
+  }
+};
+
+DSPStudio.prototype.togglePlayback = function () {
+  const self = this;
+  return self._playback.toggle().then(function (state) {
+    self._notify(state && state.playing ? 'toast.playbackPlaying' : 'toast.playbackPaused', 'success');
+    return { ok: true, status: state.status, playing: state.playing };
+  }).catch(function (error) {
+    const message = self._errorText(error);
+    self._log('error', `playback toggle failed: ${error.code || 'UNKNOWN'}: ${error.message || error}`);
+    self._notify('toast.playbackFailed', 'error', { message });
     return { ok: false, error: { code: error.code || 'UNKNOWN', message } };
   });
 };
@@ -1410,7 +1453,7 @@ DSPStudio.prototype.applyMyScheme = function (payload) {
   'languageSave', 'workbenchPinSave', 'saveAndPreview', 'applyConfirmed', 'openMyScheme', 'createMyScheme',
   'saveMyMeta', 'saveMyOutput1', 'saveMyOutput2', 'saveMyOutput3', 'saveMyOutput4',
   'saveMyOutput5', 'saveMyOutput6', 'saveMyOutput7', 'saveMyOutput8', 'applyMyScheme',
-  'checkForUpdate', 'updatePlugin', 'restartAudio',
+  'checkForUpdate', 'updatePlugin', 'restartAudio', 'togglePlayback',
 ].forEach(function (name) {
   const action = DSPStudio.prototype[name];
   DSPStudio.prototype[name] = function (payload) {

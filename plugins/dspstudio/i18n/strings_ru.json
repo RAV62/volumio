@@ -314,6 +314,12 @@
   "toast.updateFailed": "Не удалось обновить плагин: {message}",
   "toast.updateInstalled": "Обновление до {version} установлено. Volumio автоматически перезапустится через 5 секунд…",
   "audio.restart": "Перезапуск звука",
-  "toast.restartAudioDone": "CamillaDSP перезапущен. Текущая настройка и воспроизведение возобновляются.",
+  "audio.playPause": "Плей/Пауза",
+  "toast.playbackPlaying": "Воспроизведение запущено.",
+  "toast.playbackPaused": "Воспроизведение приостановлено.",
+  "toast.playbackFailed": "Не удалось управлять воспроизведением: {message}",
+  "toast.restartAudioDone": "CamillaDSP перезапущен. Звук снова готов.",
+  "toast.restartAudioReconnect": "CamillaDSP перезапущен, но связь со звуком ещё восстанавливается.",
+  "toast.restartAudioPlaybackPaused": "CamillaDSP перезапущен, но воспроизведение осталось на паузе. Запустите его вручную, когда связь восстановится.",
   "toast.restartAudioFailed": "Не удалось перезапустить CamillaDSP: {message}"
 }

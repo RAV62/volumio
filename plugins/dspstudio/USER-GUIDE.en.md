@@ -3,7 +3,7 @@
 You do not need CamillaGUI, YAML, a terminal or filter terminology for normal
 use.
 
-**Version 0.10.0 is an early build for hardware testing.** The plugin settings
+**Version 0.10.1 is an early build for hardware testing.** The plugin settings
 start with a short Getting started guide, followed by the combined **Language
 and updates** section and then the remaining settings. The interface switches
 between Russian and English. Update checks use our GitHub repository; installing
@@ -25,14 +25,17 @@ then restored to its previous volume where possible. **Seamlessness is not
 promised:** a short gap or click is possible, and a separate volume-restore
 failure tells you to restart CamillaDSP and check the volume.
 
-In the Workbench bottom bar, **Play/Pause** controls the Volumio player, and
-**Restart sound** separately restarts CamillaDSP without rebooting Volumio.
-The page waits for the connection to return and reports if the sound engine
-does not recover. If music is playing, Restart pauses it first and resumes
-the same track after the connection returns. If playback cannot be resumed,
-the interface explicitly reports that it stayed paused. The same bar shows
-the current track, audio format and quality. Every configured output,
-including a silent, disabled or unrouted one, keeps its own level row.
+**Play/Pause** controls the Volumio player, and **Restart sound** separately
+restarts CamillaDSP without rebooting Volumio. Both buttons are available on
+the standard plugin settings page and in the Workbench bottom bar. A message
+confirms the result, and an unavailable player is reported explicitly. After
+a restart the page waits for the connection to return and reports if the
+sound engine does not recover. If music is playing, Restart pauses it first
+and resumes the same track after the connection returns. If playback cannot
+be resumed, the interface explicitly reports that it stayed paused. Audio
+settings and saved schemes are not changed. The Workbench bar also shows the
+current track, audio format and quality. Every configured output, including a
+silent, disabled or unrouted one, keeps its own level row.
 
 The number of outputs follows the connected sound card. A stereo card offers
 only two outputs: wider starting schemes are not offered in the Workbench, and
@@ -368,20 +371,17 @@ copying settings and deleting schemes — are now available in the separate
 
 ## What has been checked and what has not
 
-Version 0.10.0 is an early build for testing on different hardware. It has been
-checked by 139 Python tests, 66 Node.js tests and in a browser. Version 0.10.0 is
-installed on our Volumio 4.264 bench (Raspberry Pi 3B+, armhf). In the Workbench
-with an active eight-channel scheme, every output level row stayed in place
-while paused, and real playback showed levels on all eight outputs. The bottom
-bar showed the track alongside the live format and quality
-`Выход · 48 кГц · 16 бит · 8 кан.`, and the real Play/Pause buttons controlled
-Volumio. The real Restart sound button restarted CamillaDSP while paused,
-showed its busy state and then success; the Workbench returned to `Running` and
-the SHA-256 of `active.yml` did not change. Restarting while music was playing
-automatically paused the track and resumed it afterwards: CamillaDSP's PID
-changed from 996 to 2196, the same track played again and all eight output
-meters became nonzero. If playback cannot be resumed, the interface reports
-that it stayed paused. Sound by ear, acoustic measurements and long-term
+Version 0.10.1 is an early build for testing on different hardware. It has been
+checked by 72 Node.js tests and in a real browser. Version 0.10.1 is installed on
+our Volumio 4.264 bench (Raspberry Pi 3B+, armhf). Both real buttons on the
+standard plugin settings page worked: Play/Pause started a track and then paused
+it, while Restart sound restarted CamillaDSP during playback. CamillaDSP's PID
+changed from 978 to 2256, the SHA-256 of `active.yml` did not change, music kept
+playing and the interface reported success. We also rechecked Restart during
+playback in the Workbench: the PID changed from 2256 to 2424, the same track
+remained in the playing state and output levels were nonzero. There were no page
+or HTTP errors. If playback cannot be resumed, the interface reports that it
+stayed paused. Sound by ear, acoustic measurements and long-term
 stability were not tested. Other ordinary USB cards, a fresh official image,
 other DACs, boards
 and Volumio versions still need testing. Graphs are calculated from the scheme,

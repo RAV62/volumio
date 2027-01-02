@@ -314,6 +314,12 @@
   "toast.updateFailed": "Update failed: {message}",
   "toast.updateInstalled": "Version {version} is installed. Volumio will restart automatically in 5 seconds…",
   "audio.restart": "Restart sound",
-  "toast.restartAudioDone": "CamillaDSP was restarted. The current tuning and playback are resuming.",
+  "audio.playPause": "Play / Pause",
+  "toast.playbackPlaying": "Playback started.",
+  "toast.playbackPaused": "Playback paused.",
+  "toast.playbackFailed": "Could not control playback: {message}",
+  "toast.restartAudioDone": "CamillaDSP was restarted. Sound is ready again.",
+  "toast.restartAudioReconnect": "CamillaDSP was restarted, but sound is still reconnecting.",
+  "toast.restartAudioPlaybackPaused": "CamillaDSP was restarted, but playback stayed paused. Start it manually when the connection is back.",
   "toast.restartAudioFailed": "Could not restart CamillaDSP: {message}"
 }
