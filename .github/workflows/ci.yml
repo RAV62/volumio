@@ -36,6 +36,12 @@ jobs:
           node --check plugins/boot-tuner/lib/boot-tuner.js
           node --check plugins/bluetooth-audio/index.js
           node --check plugins/bluetooth-audio/lib/util.js
+          node --check plugins/dspstudio/index.js
+          node --check plugins/dspstudio/audio-control.js
+          node --check plugins/dspstudio/playback-control.js
+          node --check plugins/dspstudio/workbench-runtime.js
+          node --check plugins/dspstudio/workbench-server.js
+          node --check plugins/dspstudio/workbench/workbench.js
           node --check scripts/sync-plugin-update.js
           node --check scripts/install-release.js
 
@@ -47,3 +53,11 @@ jobs:
 
       - name: Запустить тесты
         run: node --test tests/*.test.js
+
+      - name: Запустить тесты Raspberry DSP Studio
+        run: >-
+          node --test
+          tests/test_volumio_plugin.js
+          tests/test_workbench.js
+          tests/test_workbench_runtime.js
+          tests/test_workbench_audio.js

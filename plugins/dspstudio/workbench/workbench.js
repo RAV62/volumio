@@ -30,6 +30,8 @@
     selected: 1, busy: false, applying: false, plan: null, previewError: '',
     inputErrors: {}, langBefore: null,
     runtime: null, runtimeTimer: null, runtimeBusy: null, runtimeInFlight: false, runtimeFailed: false,
+    playback: null, playbackBusy: false, playbackInFlight: false, playbackUpdatedAt: 0,
+    restartingAudio: false,
     eqDragging: null, copySource: null, copyTargets: [], copyFields: [], settingsSection: null, sectionSnapshot: null,
   };
 
@@ -53,6 +55,7 @@
   const STR = {
     ru: {
       pageTitle: 'DSP Studio · Рабочее место', brandEyebrow: 'RASPBERRY DSP STUDIO', brandTitle: 'Рабочее место', nowPlaying: 'Сейчас играет',
+      footerAudioAria: 'Воспроизведение и звук', playbackPlay: 'Воспроизвести', playbackPause: 'Пауза', playbackPlaying: 'Играет', playbackPaused: 'Пауза', playbackStopped: 'Остановлено', playbackUnavailable: 'Плеер недоступен', playbackLoading: 'Плеер…', playbackNoTrack: 'Нет выбранного трека', restartAudio: 'Перезапуск звука', restartingAudio: 'Перезапуск звука…', audioRestartDone: 'CamillaDSP перезапущен. Звук снова готов.', audioRestartReconnect: 'CamillaDSP перезапущен. Связь со звуком ещё восстанавливается.', audioRestartPlaybackPaused: 'CamillaDSP перезапущен, но воспроизведение осталось на паузе. Нажмите «Воспроизвести», когда связь восстановится.', audioRestartFailed: 'Не удалось перезапустить CamillaDSP: {message}', outputBadge: 'Выход', bitUnit: 'бит', channelUnit: 'кан.', outputUnavailable: 'Выход недоступен', outputUnknown: 'Выход без данных о формате', outputTitle: 'Формат, который CamillaDSP передаёт на активный выход по текущей конфигурации',
       schemes: 'Схемы', history: 'История', save: 'Сохранить', review: 'Проверить и применить',
       pairTitle: 'Вход в рабочее место', pairLead: 'Введите пароль из настроек плагина в Volumio. Это тихая локальная авторизация: она не меняет звук.',
       pairCodeLabel: 'Пароль входа', pairSubmit: 'Войти', pairWhereTitle: 'Где задать пароль?', pairWhereBody: 'Откройте Volumio → Настройки → Плагины → Raspberry DSP Studio → «Рабочее место в локальной сети». Там же его можно заменить; по умолчанию установлен 0000.', pairLocalNote: 'Только ваша локальная сеть · без облака',
@@ -96,11 +99,12 @@
       reviewInterrupt: 'При подтверждении звук может коротко прерваться: CamillaDSP остановится, проверит новую конфигурацию и включит её. Если проверка не пройдёт, вернётся прежняя конфигурация.', reviewNoOutputs: 'В этой схеме нет включённых выходов.',
       applyFailed: 'Применить не удалось. Звук не подтверждён как активный.', rolledBack: 'Прежняя конфигурация восстановлена автоматически.', previewAgain: 'Нажмите «Отмена», затем снова «Проверить и применить», чтобы построить новую проверку.', close: 'Закрыть',
       savedConflict: 'Схема уже изменена в другом окне. Сохраните ещё раз после обновления или откройте заново.', planStale: 'Схема или активная настройка изменились. Постройте проверку заново.', notDirty: 'Изменений нет — ревизия уже сохранена.', fixErrorsFirst: 'Исправьте ошибки в полях перед сохранением.', networkError: 'Нет ответа от локального сервера. Проверьте соединение и повторите.', unknownError: 'Неизвестная ошибка.', bootError: 'Не удалось связаться с рабочим местом. Убедитесь, что плагин запущен, и обновите страницу.', busyPleaseWait: 'Дождитесь завершения операции.', currentConfigUnknown: 'Активная настройка', currentConfigBuiltin: 'Встроенная схема',
-      'err.INVALID_PAIR_CODE': 'Неверный пароль. Посмотрите актуальный пароль в настройках Volumio.', 'err.PAIR_RATE_LIMITED': 'Слишком много попыток. Подождите 5 минут и попробуйте снова.', 'err.AUTH_REQUIRED': 'Нужно заново войти в рабочее место.', 'err.CSRF_REFUSED': 'Страница устарела. Обновите её и повторите действие.', 'err.ORIGIN_REFUSED': 'Запрос с другого адреса отклонён.', 'err.JSON_REQUIRED': 'Сервер не принял формат запроса.', 'err.PAYLOAD_TOO_LARGE': 'Схема слишком большая для сохранения.', 'err.INVALID_JSON': 'Повреждённый запрос.', 'err.INVALID_REQUEST': 'Запрос не прошёл проверку.', 'err.WORKBENCH_BUSY': 'Другая операция ещё выполняется. Подождите секунду и повторите.', 'err.CONFIRMATION_REQUIRED': 'Нужно явно подтвердить переключение.', 'err.NO_PENDING_PREVIEW': 'Проверка устарела или уже использована. Постройте новую.', 'err.SCHEME_REVISION_CONFLICT': 'Схема уже изменена в другом окне. Откройте её заново, чтобы не потерять чужие правки.', 'err.PLAN_STALE': 'Активный конфиг, профиль или ревизия изменились после проверки. Постройте новую.', 'err.CARD_NOT_FOUND': 'Подключённая звуковая карта не найдена. Проверьте устройство и профиль Volumio.', 'err.BACKEND_IO_ERROR': 'Аудиобэкенд не ответил. Повторите попытку; настройки не изменены.', 'err.NEEDS_ROOT': 'Для переключения нужны права служебной службы плагина. Звук не изменён.', 'err.NO_PERSONAL_SCHEME': 'Схема не выбрана или не найдена.', 'err.UNKNOWN': 'Операция не подтверждена. Проверьте текущую схему и историю применений.',
+      'err.INVALID_PAIR_CODE': 'Неверный пароль. Посмотрите актуальный пароль в настройках Volumio.', 'err.PAIR_RATE_LIMITED': 'Слишком много попыток. Подождите 5 минут и попробуйте снова.', 'err.AUTH_REQUIRED': 'Нужно заново войти в рабочее место.', 'err.CSRF_REFUSED': 'Страница устарела. Обновите её и повторите действие.', 'err.ORIGIN_REFUSED': 'Запрос с другого адреса отклонён.', 'err.JSON_REQUIRED': 'Сервер не принял формат запроса.', 'err.PAYLOAD_TOO_LARGE': 'Схема слишком большая для сохранения.', 'err.INVALID_JSON': 'Повреждённый запрос.', 'err.INVALID_REQUEST': 'Запрос не прошёл проверку.', 'err.WORKBENCH_BUSY': 'Другая операция ещё выполняется. Подождите секунду и повторите.', 'err.CONFIRMATION_REQUIRED': 'Нужно явно подтвердить переключение.', 'err.NO_PENDING_PREVIEW': 'Проверка устарела или уже использована. Постройте новую.', 'err.SCHEME_REVISION_CONFLICT': 'Схема уже изменена в другом окне. Откройте её заново, чтобы не потерять чужие правки.', 'err.PLAN_STALE': 'Активный конфиг, профиль или ревизия изменились после проверки. Постройте новую.', 'err.CARD_NOT_FOUND': 'Подключённая звуковая карта не найдена. Проверьте устройство и профиль Volumio.', 'err.BACKEND_IO_ERROR': 'Аудиобэкенд не ответил. Повторите попытку; настройки не изменены.', 'err.NEEDS_ROOT': 'Для переключения нужны права служебной службы плагина. Звук не изменён.', 'err.NO_PERSONAL_SCHEME': 'Схема не выбрана или не найдена.', 'err.UNKNOWN': 'Операция не подтверждена. Проверьте текущую схему и историю применений.', 'err.PLAYBACK_UNAVAILABLE': 'Плеер Volumio недоступен. Проверьте, что он запущен.', 'err.PLAYBACK_TIMEOUT': 'Плеер Volumio не ответил вовремя. Повторите попытку.', 'err.AUDIO_RESTARTING': 'Звук уже перезапускается.', 'err.AUDIO_RESTART_TIMEOUT': 'Служба звука не подтвердила перезапуск вовремя. Проверьте состояние CamillaDSP.', 'err.AUDIO_RESTART_FAILED': 'Не удалось перезапустить CamillaDSP. Проверьте службу звука.',
       'v.nameRequired': 'Введите имя выхода, чтобы его было легко узнать.', 'v.sourceRequired': 'Выберите L, R или L + R.', 'v.numberInvalid': 'Введите число.', 'v.rangeBounds': 'Частота должна быть от 20 до 20000 Гц.', 'v.rangeOrder': 'Нижняя граница должна быть ниже верхней.', 'v.rangeKind': 'Выберите диапазон из списка.', 'v.gainRange': 'Усиление должно быть от −24 до +6 дБ.', 'v.delayRange': 'Задержка должна быть от 0 до 20 мс.', 'v.nameLong': 'Имя выхода слишком длинное.', 'v.outputsNotAvailable': 'Схема использует выходы, которых нет у выбранной звуковой карты (доступно {count}). Отключите недоступные выходы или выберите подходящую основу.', schemeNeedsOutputs: 'Нужно выходов: {needed}; у карты доступно {available}'
     },
     en: {
       pageTitle: 'DSP Studio · Workbench', brandEyebrow: 'RASPBERRY DSP STUDIO', brandTitle: 'Workbench', nowPlaying: 'Now playing',
+      footerAudioAria: 'Playback and sound', playbackPlay: 'Play', playbackPause: 'Pause', playbackPlaying: 'Playing', playbackPaused: 'Paused', playbackStopped: 'Stopped', playbackUnavailable: 'Player unavailable', playbackLoading: 'Player…', playbackNoTrack: 'No track selected', restartAudio: 'Restart sound', restartingAudio: 'Restarting sound…', audioRestartDone: 'CamillaDSP restarted. Sound is ready again.', audioRestartReconnect: 'CamillaDSP restarted. Sound is still reconnecting.', audioRestartPlaybackPaused: 'CamillaDSP restarted, but playback stayed paused. Press Play when the connection is back.', audioRestartFailed: 'Could not restart CamillaDSP: {message}', outputBadge: 'Output', bitUnit: 'bit', channelUnit: 'ch', outputUnavailable: 'Output unavailable', outputUnknown: 'Output format unknown', outputTitle: 'Format CamillaDSP is sending to the active output with the current configuration',
       schemes: 'Schemes', history: 'History', save: 'Save', review: 'Review & apply',
       pairTitle: 'Sign in to the workbench', pairLead: 'Enter the password from the Volumio plugin settings. This is a silent local sign-in: it never changes the sound.',
       pairCodeLabel: 'Sign-in password', pairSubmit: 'Sign in', pairWhereTitle: 'Where is the password?', pairWhereBody: 'Open Volumio → Settings → Plugins → Raspberry DSP Studio → “Workbench on this network”. You can replace it there; the default is 0000.', pairLocalNote: 'Your local network only · no cloud',
@@ -144,7 +148,7 @@
       reviewInterrupt: 'When confirmed, sound may stop briefly: CamillaDSP stops, validates the new configuration and starts it. If verification fails, the previous configuration is restored.', reviewNoOutputs: 'No outputs are enabled in this scheme.',
       applyFailed: 'The apply did not succeed. Sound was not verified as live.', rolledBack: 'The previous configuration was restored automatically.', previewAgain: 'Close this review, then choose “Review & apply” again to prepare a fresh check.', close: 'Close',
       savedConflict: 'The scheme was changed in another window. Refresh or reopen it before saving again.', planStale: 'The scheme or active tuning changed. Build a new review.', notDirty: 'Nothing to save — this revision is already stored.', fixErrorsFirst: 'Fix the field errors before saving.', networkError: 'No response from the local server. Check the connection and try again.', unknownError: 'Unknown error.', bootError: 'Could not reach the workbench. Make sure the plugin is running, then refresh this page.', busyPleaseWait: 'Wait for the current operation to finish.', currentConfigUnknown: 'Active tuning', currentConfigBuiltin: 'Built-in scheme',
-      'err.INVALID_PAIR_CODE': 'The password did not match. Check the current password in Volumio settings.', 'err.PAIR_RATE_LIMITED': 'Too many attempts. Wait 5 minutes and try again.', 'err.AUTH_REQUIRED': 'This page needs to sign in again.', 'err.CSRF_REFUSED': 'The page is out of date. Refresh it and repeat.', 'err.ORIGIN_REFUSED': 'A request from another address was refused.', 'err.JSON_REQUIRED': 'The server did not accept the request format.', 'err.PAYLOAD_TOO_LARGE': 'The scheme is too large to save.', 'err.INVALID_JSON': 'Malformed request.', 'err.INVALID_REQUEST': 'The request failed validation.', 'err.WORKBENCH_BUSY': 'Another operation is still running. Wait a second and retry.', 'err.CONFIRMATION_REQUIRED': 'Explicit confirmation is required for a live switch.', 'err.NO_PENDING_PREVIEW': 'This review is stale or already used. Prepare a new one.', 'err.SCHEME_REVISION_CONFLICT': 'The scheme changed in another window. Reopen it to avoid overwriting other edits.', 'err.PLAN_STALE': 'The active config, profile or revision changed after review. Prepare a new review.', 'err.CARD_NOT_FOUND': 'No connected sound card was found. Check the device and the Volumio profile.', 'err.BACKEND_IO_ERROR': 'The audio backend did not answer. Try again; settings were not changed.', 'err.NEEDS_ROOT': 'A switch needs the plugin service privileges. Sound was not changed.', 'err.NO_PERSONAL_SCHEME': 'The scheme is not selected or was not found.', 'err.UNKNOWN': 'The operation was not verified. Check the current scheme and apply history.',
+      'err.INVALID_PAIR_CODE': 'The password did not match. Check the current password in Volumio settings.', 'err.PAIR_RATE_LIMITED': 'Too many attempts. Wait 5 minutes and try again.', 'err.AUTH_REQUIRED': 'This page needs to sign in again.', 'err.CSRF_REFUSED': 'The page is out of date. Refresh it and repeat.', 'err.ORIGIN_REFUSED': 'A request from another address was refused.', 'err.JSON_REQUIRED': 'The server did not accept the request format.', 'err.PAYLOAD_TOO_LARGE': 'The scheme is too large to save.', 'err.INVALID_JSON': 'Malformed request.', 'err.INVALID_REQUEST': 'The request failed validation.', 'err.WORKBENCH_BUSY': 'Another operation is still running. Wait a second and retry.', 'err.CONFIRMATION_REQUIRED': 'Explicit confirmation is required for a live switch.', 'err.NO_PENDING_PREVIEW': 'This review is stale or already used. Prepare a new one.', 'err.SCHEME_REVISION_CONFLICT': 'The scheme changed in another window. Reopen it to avoid overwriting other edits.', 'err.PLAN_STALE': 'The active config, profile or revision changed after review. Prepare a new review.', 'err.CARD_NOT_FOUND': 'No connected sound card was found. Check the device and the Volumio profile.', 'err.BACKEND_IO_ERROR': 'The audio backend did not answer. Try again; settings were not changed.', 'err.NEEDS_ROOT': 'A switch needs the plugin service privileges. Sound was not changed.', 'err.NO_PERSONAL_SCHEME': 'The scheme is not selected or was not found.', 'err.UNKNOWN': 'The operation was not verified. Check the current scheme and apply history.', 'err.PLAYBACK_UNAVAILABLE': 'The Volumio player is unavailable. Check that it is running.', 'err.PLAYBACK_TIMEOUT': 'The Volumio player did not reply in time. Try again.', 'err.AUDIO_RESTARTING': 'Sound is already restarting.', 'err.AUDIO_RESTART_TIMEOUT': 'The audio service did not confirm the restart in time. Check the CamillaDSP service.', 'err.AUDIO_RESTART_FAILED': 'Could not restart CamillaDSP. Check the audio service.',
       'v.nameRequired': 'Enter an output name so it is easy to recognise.', 'v.sourceRequired': 'Choose L, R or L + R.', 'v.numberInvalid': 'Enter a number.', 'v.rangeBounds': 'Frequency must be between 20 and 20000 Hz.', 'v.rangeOrder': 'The lower cutoff must be below the upper cutoff.', 'v.rangeKind': 'Choose a range from the list.', 'v.gainRange': 'Gain must be between −24 and +6 dB.', 'v.delayRange': 'Delay must be between 0 and 20 ms.', 'v.nameLong': 'The output name is too long.', 'v.outputsNotAvailable': 'This scheme uses outputs that the selected sound card does not have ({count} available). Disable the unavailable outputs or choose a suitable starting point.', schemeNeedsOutputs: 'Needs {needed} outputs; the card has {available} available'
     }
   };
@@ -516,7 +520,7 @@
     bypassAllActive: 'Обработка активна', bypassCount: 'В обход: {count} из {total}', bypassChip: 'БАЙПАС {count}', bypassRestore: 'Вернуть всю обработку',
       bypassApply: 'Применить', bypassCancel: 'Отменить', bypassStagedNotice: 'Выбрано изменений: {count}. Нажмите «Применить» — звук плавно приглушится, изменится и вернётся. «Отменить» закроет окно без изменений.',
     bypassWillOn: 'Будет в обход', bypassWillOff: 'Обработка вернётся', bypassAppliedToast: 'Живой байпас применён. Изменений: {count}.',
-    bypassSectionTitle: 'Байпас этапов', 
+    bypassSectionTitle: 'Байпас этапов',
     bypassDraftNote: 'Байпас под графиком действует на звук сразу. Правки параметров вступят в силу только после сохранения и применения схемы.',
     bypassNoNodes: 'В текущей конфигурации у этого этапа нет активной обработки — обходить нечего.',
     bypassUnavailable: 'Нет связи с CamillaDSP: живой байпас недоступен.', bypassCard: 'Обход: {count} из {total}',
@@ -549,7 +553,7 @@
     bypassAllActive: 'Processing active', bypassCount: 'Bypassed: {count} of {total}', bypassChip: 'BYPASS {count}', bypassRestore: 'Restore all processing',
       bypassApply: 'Apply', bypassCancel: 'Cancel', bypassStagedNotice: 'Selected changes: {count}. Choose Apply: the sound is faded down, changed and faded back. Cancel closes the window without changes.',
     bypassWillOn: 'Will be bypassed', bypassWillOff: 'Will process again', bypassAppliedToast: 'Live bypass applied. Changes: {count}.',
-    bypassSectionTitle: 'Stage bypass', 
+     bypassSectionTitle: 'Stage bypass',
     bypassDraftNote: 'The bypass below the graph affects live sound immediately. Parameter edits take effect only after saving and applying the scheme.',
     bypassNoNodes: 'This stage has no active processing in the running configuration.', bypassUnavailable: 'CamillaDSP is offline: live bypass is unavailable.', bypassCard: 'Bypassed: {count} of {total}',
     bypassBand: 'Band {n}', bypassHighpass: 'Low-cut (high-pass)', bypassLowpass: 'High-cut (low-pass)',
@@ -650,8 +654,119 @@
     const ms = snapshot && snapshot.test && Number.isFinite(snapshot.test.remaining_ms) ? Math.max(0, snapshot.test.remaining_ms) : 0;
     return fmtNum(ms / 1000, 1);
   }
+  function audioBusy() { return Boolean(A.busy || A.applying || A.restartingAudio); }
+  function outputQualityText(output) {
+    if (!output) return '';
+    const parts = [];
+    if (Number(output.rate) > 0) parts.push(`${fmtNum(Number(output.rate) / 1000, 2)} ${T('unitKhz')}`);
+    if (output.format) {
+      const depths = { S16_LE: 16, S24_LE: 24, S24_3_LE: 24, S32_LE: 32, FLOAT32_LE: 32, FLOAT64_LE: 64 };
+      const bits = depths[String(output.format).toUpperCase()];
+      parts.push(bits ? `${fmtNum(bits, 0)} ${T('bitUnit')}` : String(output.format));
+    }
+    if (Number(output.channels) > 0) parts.push(`${fmtNum(Number(output.channels), 0)} ${T('channelUnit')}`);
+    return parts.length ? `${T('outputBadge')} · ${parts.join(' · ')}` : '';
+  }
+  function updateAudioControls() {
+    const play = $('btn-playback'); const restart = $('btn-restart-audio'); const quality = $('output-quality');
+    if (!play || !restart || !quality) return;
+    const audio = $('footer-audio'); if (audio) audio.setAttribute('aria-label', T('footerAudioAria'));
+    const playback = A.playback; const playing = Boolean(playback && playback.playing);
+    play.disabled = audioBusy() || A.playbackBusy || !playback;
+    $('playback-icon').textContent = playing ? '❚❚' : '▶';
+    const playLabel = T(playback ? (playing ? 'playbackPause' : 'playbackPlay') : 'playbackUnavailable');
+    play.title = playLabel; play.setAttribute('aria-label', playLabel);
+    let phase = A.playbackUpdatedAt === 0 && A.csrf ? 'playbackLoading' : 'playbackUnavailable';
+    if (A.restartingAudio) phase = 'restartingAudio';
+    else if (playback) phase = playing ? 'playbackPlaying' : (playback.status === 'pause' ? 'playbackPaused' : 'playbackStopped');
+    $('playback-state').textContent = T(phase);
+    const now = playback && playback.title
+      ? (playback.artist ? `${playback.artist} — ${playback.title}` : playback.title)
+      : (playback ? T('playbackNoTrack') : '—');
+    $('playback-now').textContent = now; $('playback-now').title = now;
+    const restarting = A.restartingAudio;
+    restart.disabled = audioBusy() || Boolean(A.runtimeBusy);
+    restart.classList.toggle('restarting', restarting);
+    restart.setAttribute('aria-busy', restarting ? 'true' : 'false');
+    const restartLabel = T(restarting ? 'restartingAudio' : 'restartAudio');
+    restart.title = restartLabel; restart.setAttribute('aria-label', restartLabel);
+    $('restart-audio-label').textContent = restartLabel;
+    const connected = Boolean(A.runtime && A.runtime.connected);
+    let qualityText;
+    if (A.restartingAudio) qualityText = T('restartingAudio');
+    else if (!connected) qualityText = T('outputUnavailable');
+    else qualityText = outputQualityText(A.runtime.output) || T('outputUnknown');
+    quality.textContent = qualityText;
+    quality.title = T('outputTitle');
+    quality.classList.toggle('offline', !connected || A.restartingAudio);
+  }
+  async function refreshPlayback(force) {
+    if (!A.csrf || document.hidden || A.playbackInFlight || A.restartingAudio) { updateAudioControls(); return; }
+    if (!force && Date.now() - A.playbackUpdatedAt < 2000) return;
+    const csrf = A.csrf;
+    A.playbackInFlight = true;
+    try {
+      const res = await api('/api/playback', undefined, { quietAuth: true });
+      if (csrf === A.csrf) A.playback = res && res.playback ? res.playback : null;
+    } catch (err) {
+      if (csrf === A.csrf) A.playback = null;
+    } finally {
+      A.playbackInFlight = false;
+      if (csrf === A.csrf) { A.playbackUpdatedAt = Date.now(); updateAudioControls(); }
+    }
+  }
+  async function togglePlayback() {
+    if (audioBusy() || A.playbackBusy || !A.playback) return;
+    A.playbackBusy = true; updateAudioControls();
+    try {
+      const res = await api('/api/playback/toggle', {});
+      A.playback = res.playback;
+      A.playbackUpdatedAt = Date.now();
+    } catch (err) {
+      if (!err.authExpired) toastError(err);
+    } finally {
+      A.playbackBusy = false; A.playbackUpdatedAt = Date.now(); updateAudioControls();
+    }
+  }
+  async function restartAudio() {
+    if (audioBusy() || A.runtimeBusy) return;
+    A.restartingAudio = true;
+    clearTimeout(A.runtimeTimer); A.runtimeTimer = null;
+    const generation = (A.runtimeGeneration || 0) + 1; A.runtimeGeneration = generation;
+    updateRuntimeUI(); updateAudioControls();
+    let ready = false;
+    try {
+      const restartResult = await api('/api/audio/restart', {});
+      const deadline = Date.now() + 5000;
+      while (A.csrf && generation === (A.runtimeGeneration || 0) && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (!A.csrf || generation !== (A.runtimeGeneration || 0)) break;
+        try {
+          const res = await api('/api/runtime', undefined, { quietAuth: true });
+          if (res && res.runtime && res.runtime.connected) {
+            A.runtime = res.runtime; A.runtimeFailed = false; ready = true; break;
+          }
+        } catch (_) { /* CamillaDSP is still coming back up. */ }
+      }
+      if (!A.csrf || generation !== (A.runtimeGeneration || 0)) return;
+      if (ready && restartResult && restartResult.playback_paused && !restartResult.playback_resumed) toast(T('audioRestartPlaybackPaused'), 'warn', 8000);
+      else if (ready) toast(T('audioRestartDone'), 'success');
+      else toast(T('audioRestartReconnect'), 'warn', 5000);
+      refreshPlayback(true);
+    } catch (err) {
+      if (!err.authExpired) toast(T('audioRestartFailed', { message: errorText(err) }), 'error', 6500);
+    } finally {
+      A.restartingAudio = false;
+      updateAudioControls(); updateRuntimeUI();
+      if (A.csrf) { clearTimeout(A.runtimeTimer); A.runtimeTimer = setTimeout(pollRuntime, 120); }
+    }
+  }
   async function pollRuntime() {
     clearTimeout(A.runtimeTimer); A.runtimeTimer = null;
+    if (A.restartingAudio) {
+      if (A.csrf && !document.hidden) A.runtimeTimer = setTimeout(pollRuntime, 300);
+      return;
+    }
     if (A.csrf && !document.hidden && !A.runtimeInFlight) {
       const generation = A.runtimeGeneration || 0;
       A.runtimeInFlight = true;
@@ -665,10 +780,16 @@
         }
       } finally { A.runtimeInFlight = false; updateRuntimeUI(); }
     }
+    if (A.csrf && !A.restartingAudio) {
+      const since = Date.now() - A.playbackUpdatedAt;
+      if (since >= 2000) refreshPlayback(false);
+      else if (A.playbackTimer) { clearTimeout(A.playbackTimer); A.playbackTimer = null; }
+      if (!A.playbackTimer) A.playbackTimer = setTimeout(() => { A.playbackTimer = null; refreshPlayback(false); }, Math.max(100, 2000 - since));
+    }
     if (A.csrf && !document.hidden) A.runtimeTimer = setTimeout(pollRuntime, A.runtime && A.runtime.connected ? 250 : 1200);
   }
   async function runtimeCommand(path, payload, kind, target) {
-    if (A.runtimeBusy || A.busy || A.applying) return;
+    if (A.runtimeBusy || audioBusy()) return;
     A.runtimeGeneration = (A.runtimeGeneration || 0) + 1;
     A.runtimeBusy = { kind, target };
     updateRuntimeUI();
@@ -684,7 +805,7 @@
     }
   }
   function toggleRuntimeInputMute(lane) {
-    if (A.runtimeBusy || A.busy || A.applying) return;
+    if (A.runtimeBusy || audioBusy()) return;
     if (!runtimeReady()) { toast(T('runtimeOffline'), 'warn'); return; }
     const live = runtimeInput(lane);
     if (!live) { toast(T('liveNoChannel'), 'warn'); return; }
@@ -692,7 +813,7 @@
     runtimeCommand('/api/runtime/mute', { input: lane, mute: !live.muted }, 'input-mute', lane);
   }
   function toggleRuntimeOutputMute(n) {
-    if (A.runtimeBusy || A.busy || A.applying) return;
+    if (A.runtimeBusy || audioBusy()) return;
     if (!runtimeReady()) { toast(T('runtimeOffline'), 'warn'); return; }
     const live = runtimeOutput(n);
     if (!live) { toast(T('liveNoChannel'), 'warn'); return; }
@@ -700,7 +821,7 @@
     runtimeCommand('/api/runtime/mute', { output: n, mute: !live.mute }, 'output-mute', n);
   }
   function toggleRuntimeOutputTest(n) {
-    if (A.runtimeBusy || A.busy || A.applying) return;
+    if (A.runtimeBusy || audioBusy()) return;
     if (!runtimeReady()) { toast(T('runtimeOffline'), 'warn'); return; }
     if (outputTestActive(n)) { runtimeCommand('/api/runtime/test', { cancel: true }, 'test', `output:${n}`); return; }
     if (A.runtime.test) { toast(T('testDisabledOther'), 'warn'); return; }
@@ -708,7 +829,7 @@
     runtimeCommand('/api/runtime/test', { kind: 'output', output: n }, 'test', `output:${n}`);
   }
   function toggleRuntimeInputTest(lane) {
-    if (A.runtimeBusy || A.busy || A.applying) return;
+    if (A.runtimeBusy || audioBusy()) return;
     if (!runtimeReady()) { toast(T('runtimeOffline'), 'warn'); return; }
     if (inputTestActive(lane)) { runtimeCommand('/api/runtime/test', { cancel: true }, 'test', `input:${lane}`); return; }
     if (A.runtime.test) { toast(T('testDisabledOther'), 'warn'); return; }
@@ -721,7 +842,7 @@
     return nodes.filter((node) => Number(node.output) === Number(n));
   }
   function bypassRuntimeBlocked() {
-    return Boolean(A.runtimeBusy || A.busy || A.applying || !runtimeReady() || runtimeTest());
+    return Boolean(A.runtimeBusy || audioBusy() || !runtimeReady() || runtimeTest());
   }
   function bypassNodeLabel(node) {
     if (node.section === 'eq') {
@@ -778,7 +899,7 @@
     refreshBypassUI();
   }
   async function commitRuntimeBypass(n) {
-    if (A.runtimeBusy || A.busy || A.applying) return;
+    if (A.runtimeBusy || audioBusy()) return;
     if (!runtimeReady()) { toast(T('bypassUnavailable'), 'warn'); refreshBypassUI(); return; }
     if (runtimeTest()) { toast(T('err.TEST_ACTIVE'), 'warn'); refreshBypassUI(); return; }
     const changes = bypassChanges(n);
@@ -847,7 +968,7 @@
   function refreshBypassConfirmationUI() {
     const dialog = $('bypass-confirm-dialog'); const ack = $('bypass-confirm-ack'); const submit = $('bypass-confirm-submit');
     if (!dialog || !ack || !submit) return;
-    const busy = Boolean(A.runtimeBusy || A.busy || A.applying);
+    const busy = Boolean(A.runtimeBusy || audioBusy());
     ack.disabled = busy || bypassRuntimeBlocked();
     submit.disabled = busy || bypassRuntimeBlocked() || !ack.checked;
     const cancel = $('bypass-confirm-cancel'); if (cancel) cancel.disabled = busy;
@@ -903,7 +1024,7 @@
       summary.classList.toggle('is-on', count > 0);
     }
     const dialog = $('bypass-dialog');
-    const busy = Boolean(A.runtimeBusy || A.busy || A.applying);
+    const busy = Boolean(A.runtimeBusy || audioBusy());
     const apply = $('bypass-dialog-apply');
     if (apply) {
       const changes = dialog ? bypassChanges(Number(dialog.getAttribute('data-output'))) : [];
@@ -926,7 +1047,7 @@
       const n = Number(button.getAttribute('data-bypass-open')); const nodes = runtimeBypassNodes(n);
       const count = nodes.filter((node) => node.bypassed).length;
       button.classList.toggle('is-bypassed', count > 0);
-      button.disabled = Boolean(A.runtimeBusy || A.busy || A.applying);
+      button.disabled = Boolean(A.runtimeBusy || audioBusy());
       button.setAttribute('aria-label', T(count ? 'bypassButtonActive' : 'bypassButtonIdle', { count, total: nodes.length }));
       button.title = !runtimeReady() ? T('bypassUnavailable') : T(count ? 'bypassButtonActive' : 'bypassButtonIdle', { count, total: nodes.length });
       const badge = button.querySelector('[data-bypass-button-count]');
@@ -954,7 +1075,7 @@
       status.className = `runtime-status is-${kind}`;
     }
     const ready = runtimeReady(); const test = A.runtime && A.runtime.test;
-    const blocked = Boolean(A.runtimeBusy || A.busy || A.applying);
+    const blocked = Boolean(A.runtimeBusy || audioBusy());
     for (const node of $('signal-map').querySelectorAll('.signal-node')) {
       const n = Number(node.getAttribute('data-output')); const live = runtimeOutput(n);
       const draft = outputOf(n); const draftEnabled = Boolean(draft && draft.enabled);
@@ -1075,6 +1196,7 @@
     }
     $('scheme-name').setAttribute('aria-label', T('schemeNameAria'));
     $('pair-code').setAttribute('aria-label', T('pairCodeLabel'));
+    updateAudioControls();
   }
   function setLanguage(next, persist) {
     if (next !== 'ru' && next !== 'en') return;
@@ -1097,8 +1219,11 @@
 
   // ------------------------------ pair / shell ------------------------------
   function showPair(message) {
-    clearTimeout(A.runtimeTimer); A.runtimeTimer = null; A.runtimeGeneration = (A.runtimeGeneration || 0) + 1;
+    clearTimeout(A.runtimeTimer); A.runtimeTimer = null; clearTimeout(A.playbackTimer); A.playbackTimer = null;
+    A.runtimeGeneration = (A.runtimeGeneration || 0) + 1;
     A.runtime = null; A.runtimeBusy = null;
+    A.playback = null; A.playbackBusy = false; A.playbackInFlight = false; A.playbackUpdatedAt = 0;
+    A.restartingAudio = false; A.runtimeInFlight = false;
     document.querySelectorAll('dialog[open]').forEach((dialog) => { try { dialog.close(); } catch (_) {} });
     $('screen-app').hidden = true; $('footer').hidden = true; $('screen-pair').hidden = false;
     $('busy-overlay').hidden = true; A.busy = false; A.applying = false;
@@ -1159,10 +1284,11 @@
       A.csrf = res.csrf_token; A.state = res.state; A.lang = res.state.language === 'en' ? 'en' : 'ru';
       syncChannelCount(res.state);
       const orbitCount = $('welcome-output-count'); if (orbitCount) orbitCount.textContent = String(CHANNEL_COUNT);
-    A.runtime = null; updateRuntimeUI(); pollRuntime();
+    A.runtime = null; A.playback = null; A.playbackUpdatedAt = 0; updateRuntimeUI(); updateAudioControls(); pollRuntime();
     $('screen-pair').hidden = true; $('screen-app').hidden = false;
     applyStaticLanguage(); renderTopbar();
-    if (A.view) { renderCanvas(); renderInspector(); updateFooter(); } else { $('welcome').hidden = false; $('editor').hidden = true; $('footer').hidden = true; }
+    if (A.view) { renderCanvas(); renderInspector(); } else { $('welcome').hidden = false; $('editor').hidden = true; }
+    updateFooter();
     if ($('schemes-dialog').open) renderSchemes();
     if ($('history-dialog').open) renderHistory();
   }
@@ -1208,7 +1334,8 @@
     // a scheme that a later save/open request can no longer address.
     A.view = null; A.draft = null; A.saved = ''; A.inputErrors = {}; A.plan = null;
     A.selected = 1;
-    $('editor').hidden = true; $('welcome').hidden = false; $('footer').hidden = true;
+    $('editor').hidden = true; $('welcome').hidden = false;
+    updateFooter();
   }
   function renderSchemeSource() {
     const node = $('scheme-source'); const base = A.draft && A.draft.base;
@@ -2626,8 +2753,14 @@
 
   // --------------------------------- footer ---------------------------------
   function updateFooter() {
-    if (!A.draft) { $('footer').hidden = true; return; }
     $('footer').hidden = false;
+    if (!A.draft) {
+      $('footer').classList.remove('dirty', 'invalid');
+      $('footer-scheme-status').hidden = true; $('footer-scheme-actions').hidden = true;
+      updateAudioControls();
+      return;
+    }
+    $('footer-scheme-status').hidden = false; $('footer-scheme-actions').hidden = false;
     const errs = computeErrors(); const keys = Object.keys(errs); const dirty = isDirty();
     const footer = $('footer'); footer.classList.toggle('dirty', dirty && !keys.length); footer.classList.toggle('invalid', Boolean(keys.length));
     const rev = A.view ? A.view.revision.revision : 1;
@@ -2650,6 +2783,7 @@
     $('save-hint').textContent = dirty && !keys.length && !A.busy ? T('saveFirstReview') : '';
     $('scheme-name').classList.toggle('invalid', Boolean(errs.schemeName));
     $('scheme-name').setAttribute('aria-invalid', errs.schemeName ? 'true' : 'false');
+    updateAudioControls();
   }
   function shortTime(value) {
     try { return new Intl.DateTimeFormat(A.lang === 'ru' ? 'ru-RU' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(value)); } catch (_) { return ''; }
@@ -2860,6 +2994,8 @@
     $('pair-form').addEventListener('submit', submitPair);
     $('btn-output-quality').addEventListener('click', openOutputQuality);
     $('quality-save').addEventListener('click', saveOutputQuality);
+    $('btn-playback').addEventListener('click', togglePlayback);
+    $('btn-restart-audio').addEventListener('click', restartAudio);
     $('pair-code').addEventListener('input', (event) => {
       const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
       event.target.value = digits;
@@ -2926,7 +3062,7 @@
     });
     $('bypass-dialog-cancel').addEventListener('click', closeBypassDialog);
     bypassDialog.addEventListener('cancel', (event) => {
-      if (A.runtimeBusy || A.busy || A.applying) event.preventDefault();
+      if (A.runtimeBusy || audioBusy()) event.preventDefault();
     });
     bypassDialog.addEventListener('close', () => {
       closeBypassConfirmation();
@@ -2940,7 +3076,7 @@
     });
     $('bypass-confirm-cancel').addEventListener('click', closeBypassConfirmation);
     bypassConfirmDialog.addEventListener('cancel', (event) => {
-      if (A.runtimeBusy || A.busy || A.applying) event.preventDefault();
+      if (A.runtimeBusy || audioBusy()) event.preventDefault();
     });
     bypassConfirmDialog.addEventListener('close', () => { $('bypass-confirm-ack').checked = false; refreshBypassConfirmationUI(); });
     $('section-dialog').addEventListener('close', () => {
@@ -2962,7 +3098,7 @@
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => drawSignalWires()).observe($('signal-map'));
     else window.addEventListener('resize', drawSignalWires);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { clearTimeout(A.runtimeTimer); A.runtimeTimer = null; }
+      if (document.hidden) { clearTimeout(A.runtimeTimer); A.runtimeTimer = null; clearTimeout(A.playbackTimer); A.playbackTimer = null; }
       else if (A.csrf) pollRuntime();
     });
   }

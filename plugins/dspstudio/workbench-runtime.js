@@ -342,6 +342,13 @@ class WorkbenchRuntime {
       measured_rate: Number.isFinite(this._measuredRate) && this._measuredRate > 0 ? this._measuredRate : null,
       rms: captureLevels('capture_rms'), peak: captureLevels('capture_peak'),
     };
+    const playbackDevice = devices.playback || {};
+    const outputRate = Number(devices.samplerate || playbackDevice.samplerate);
+    const output = {
+      rate: Number.isFinite(outputRate) && outputRate > 0 ? outputRate : null,
+      channels: Number(playbackDevice.channels) > 0 ? Number(playbackDevice.channels) : null,
+      format: String(playbackDevice.format || devices.format || ''),
+    };
     const inputs = [];
     for (const [lane, channel] of [['L', 0], ['R', 1]]) {
       let total = 0; let muted = 0;
@@ -365,7 +372,7 @@ class WorkbenchRuntime {
     } : null;
     return {
       connected: this._connected, state: this._state, error: this._connected ? null : this._error,
-      inputs, outputs, capture, test,
+      inputs, outputs, capture, output, test,
       bypass_nodes: this._connected ? this._bypassNodes(this._config) : [], updated_at: this._sampleAt,
     };
   }

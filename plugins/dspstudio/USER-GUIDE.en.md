@@ -3,7 +3,7 @@
 You do not need CamillaGUI, YAML, a terminal or filter terminology for normal
 use.
 
-**Version 0.9.0 is an early build for hardware testing.** The plugin settings
+**Version 0.10.0 is an early build for hardware testing.** The plugin settings
 start with a short Getting started guide, followed by the combined **Language
 and updates** section and then the remaining settings. The interface switches
 between Russian and English. Update checks use our GitHub repository; installing
@@ -24,6 +24,15 @@ switch or a change to the live bypass selection, the sound is faded down and
 then restored to its previous volume where possible. **Seamlessness is not
 promised:** a short gap or click is possible, and a separate volume-restore
 failure tells you to restart CamillaDSP and check the volume.
+
+In the Workbench bottom bar, **Play/Pause** controls the Volumio player, and
+**Restart sound** separately restarts CamillaDSP without rebooting Volumio.
+The page waits for the connection to return and reports if the sound engine
+does not recover. If music is playing, Restart pauses it first and resumes
+the same track after the connection returns. If playback cannot be resumed,
+the interface explicitly reports that it stayed paused. The same bar shows
+the current track, audio format and quality. Every configured output,
+including a silent, disabled or unrouted one, keeps its own level row.
 
 The number of outputs follows the connected sound card. A stereo card offers
 only two outputs: wider starting schemes are not offered in the Workbench, and
@@ -359,21 +368,22 @@ copying settings and deleting schemes — are now available in the separate
 
 ## What has been checked and what has not
 
-Version 0.9.0 is an early build for testing on different hardware. It has been
-checked by 139 Python tests, 58 Node.js tests and in a browser. Version 0.9.0 is
-installed on our Volumio 4.264 bench (Raspberry Pi 3B+, armhf). With an active
-eight-channel scheme, a real export downloaded the saved revision as JSON, an
-import created a new independent revision, and a SigmaStudio project file was
-rejected. We deleted the temporary imported copy; the library returned to its
-nine original entries. Staging a dangerous band-filter bypass showed the
-separate red dialog, an unchecked box and a disabled submit button. Cancelling
-and sending a request without confirmation both left the active scheme and the
-SHA-256 of `active.yml` unchanged. Enabling and then restoring a safe EQ stage
-used the Main fade-out and fade-in: CamillaDSP stayed `active/running`, the
-Workbench stayed connected and `Running`, and the SHA-256 of `active.yml` did
-not change. No music was played during this check; sound by ear and acoustic
-measurements were not tested. The recovery scenario from 0.8.1 was not retested
-in 0.9.0. Other ordinary USB cards, a fresh official image, other DACs, boards
+Version 0.10.0 is an early build for testing on different hardware. It has been
+checked by 139 Python tests, 66 Node.js tests and in a browser. Version 0.10.0 is
+installed on our Volumio 4.264 bench (Raspberry Pi 3B+, armhf). In the Workbench
+with an active eight-channel scheme, every output level row stayed in place
+while paused, and real playback showed levels on all eight outputs. The bottom
+bar showed the track alongside the live format and quality
+`Выход · 48 кГц · 16 бит · 8 кан.`, and the real Play/Pause buttons controlled
+Volumio. The real Restart sound button restarted CamillaDSP while paused,
+showed its busy state and then success; the Workbench returned to `Running` and
+the SHA-256 of `active.yml` did not change. Restarting while music was playing
+automatically paused the track and resumed it afterwards: CamillaDSP's PID
+changed from 996 to 2196, the same track played again and all eight output
+meters became nonzero. If playback cannot be resumed, the interface reports
+that it stayed paused. Sound by ear, acoustic measurements and long-term
+stability were not tested. Other ordinary USB cards, a fresh official image,
+other DACs, boards
 and Volumio versions still need testing. Graphs are calculated from the scheme,
 not measured in your
 room or car. The compressor, delays, polarity and live bypass have software and

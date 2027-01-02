@@ -312,5 +312,8 @@
   "toast.updateVersionInvalid": "Could not compare versions: GitHub “{version}”, installed “{localVersion}”. Installation cancelled.",
   "toast.updateCurrentFiles": "All files are current: version {version} is installed.",
   "toast.updateFailed": "Update failed: {message}",
-  "toast.updateInstalled": "Version {version} is installed. Volumio will restart automatically in 5 seconds…"
+  "toast.updateInstalled": "Version {version} is installed. Volumio will restart automatically in 5 seconds…",
+  "audio.restart": "Restart sound",
+  "toast.restartAudioDone": "CamillaDSP was restarted. The current tuning and playback are resuming.",
+  "toast.restartAudioFailed": "Could not restart CamillaDSP: {message}"
 }

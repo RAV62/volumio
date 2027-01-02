@@ -11,6 +11,8 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { WorkbenchRuntime } = require('./workbench-runtime.js');
+const { AudioControl } = require('./audio-control.js');
+const { VolumioPlayback } = require('./playback-control.js');
 
 const NAME = 'dspstudio_session';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -96,6 +98,9 @@ class WorkbenchServer {
     this._plans = new Map();
     this._failures = [];
     this._busy = false;
+    this.audioControl = settings.audioControl || (plugin && plugin._audioControl) || new AudioControl();
+    this.playback = settings.playback || new VolumioPlayback();
+    this.restartReconnectMs = settings.restartReconnectMs === undefined ? 5000 : Math.max(0, Number(settings.restartReconnectMs) || 0);
     // Node's test runner must stay offline by default.  A test (or a custom
     // installation) can opt in with runtime:true or a runtime options object.
     this._runtimeSetting = settings.runtime === undefined
@@ -321,6 +326,69 @@ class WorkbenchServer {
     const profile = this._chooseProfile(await this._catalog());
     this._requireCardChannels(view.revision.scheme, profile);
     return { view };
+  }
+
+  async restartAudio() {
+    if (this._busy) throw localError('WORKBENCH_BUSY', 'another operation is in progress');
+    this._busy = true;
+    let playbackPaused = false;
+    let playbackResumed = false;
+    try {
+      const runtime = this.runtime;
+      // A tone must never be left armed in a player which is about to restart.
+      if (runtime) await runtime.stopTest('restart');
+      // ALSA cannot be reopened underneath an actively playing MPD stream:
+      // CamillaDSP exits with EBADPIPE on some USB cards. Pause first and
+      // resume only after the new engine is connected again.
+      let wasPlaying = false;
+      try {
+        wasPlaying = (await this.playback.getState()).playing === true;
+      } catch (error) {
+        this.log('warn', `playback state unavailable before restart: ${error.message || error}`);
+      }
+      if (wasPlaying) {
+        await this.playback.toggle();
+        let paused = await this.playback.getState();
+        const pauseDeadline = Date.now() + 2500;
+        while (paused.playing && Date.now() < pauseDeadline) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          paused = await this.playback.getState();
+        }
+        if (paused.playing) {
+          throw localError('AUDIO_RESTART_PLAYER_BUSY', 'the player did not pause; CamillaDSP was not restarted');
+        }
+        playbackPaused = true;
+      }
+      await this.audioControl.restartAudio();
+      let runtimeConnected = runtime ? runtime.snapshot().connected === true : false;
+      const deadline = Date.now() + this.restartReconnectMs;
+      while (runtime && !runtimeConnected && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        runtimeConnected = runtime.snapshot().connected === true;
+      }
+      if (playbackPaused && runtimeConnected) {
+        try {
+          // The paired player is still paused; this toggle resumes the same
+          // queue only after CamillaDSP has a live connection.
+          await this.playback.toggle();
+          let resumed = await this.playback.getState();
+          const resumeDeadline = Date.now() + 1000;
+          while (!resumed.playing && Date.now() < resumeDeadline) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            resumed = await this.playback.getState();
+          }
+          playbackResumed = resumed.playing === true;
+        } catch (error) {
+          this.log('warn', `playback did not resume after restart: ${error.message || error}`);
+        }
+      }
+      return { restarted: true, runtime_connected: runtimeConnected, playback_paused: playbackPaused, playback_resumed: playbackResumed };
+    } catch (error) {
+      if (!error || !error.code) throw localError('AUDIO_RESTART_FAILED', (error && error.message) || 'audio restart failed');
+      throw error;
+    } finally {
+      this._busy = false;
+    }
   }
 
   async create(payload) {
@@ -720,10 +788,16 @@ class WorkbenchServer {
       'POST /api/scheme-import': async () => [200, { ok: true, ...(await this.importScheme(body)) }],
       'POST /api/preview': async () => [200, { ok: true, ...(await this.preview(auth.key, body)) }],
       'POST /api/apply': async () => [200, { ok: true, ...(await this.apply(auth.key, body)) }],
+      'POST /api/audio/restart': async () => [200, { ok: true, ...(await this.restartAudio()) }],
       'POST /api/language': async () => [200, { ok: true, ...(await this.language(body)) }],
       'POST /api/output-quality': async () => [200, { ok: true, ...(await this.quality(body)) }],
       'POST /api/logout': async () => { this.revoke(auth.key); return [200, { ok: true }]; },
       'GET /api/runtime': async () => [200, { ok: true, runtime: await this._runtimeSnapshot() }],
+      'GET /api/playback': async () => [200, { ok: true, playback: await this.playback.getState() }],
+      'POST /api/playback/toggle': async () => {
+        if (this._busy) throw localError('WORKBENCH_BUSY', 'another operation is in progress');
+        return [200, { ok: true, playback: await this.playback.toggle() }];
+      },
       'POST /api/runtime/mute': async () => {
         if (this._busy) throw localError('WORKBENCH_BUSY', 'another operation is in progress');
         const runtime = await this._runtimeReady();

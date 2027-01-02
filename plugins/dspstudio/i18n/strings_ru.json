@@ -312,5 +312,8 @@
   "toast.updateVersionInvalid": "Не удалось сравнить версии: GitHub «{version}», установлено «{localVersion}». Установка отменена.",
   "toast.updateCurrentFiles": "Все файлы актуальны: установлена {version}.",
   "toast.updateFailed": "Не удалось обновить плагин: {message}",
-  "toast.updateInstalled": "Обновление до {version} установлено. Volumio автоматически перезапустится через 5 секунд…"
+  "toast.updateInstalled": "Обновление до {version} установлено. Volumio автоматически перезапустится через 5 секунд…",
+  "audio.restart": "Перезапуск звука",
+  "toast.restartAudioDone": "CamillaDSP перезапущен. Текущая настройка и воспроизведение возобновляются.",
+  "toast.restartAudioFailed": "Не удалось перезапустить CamillaDSP: {message}"
 }

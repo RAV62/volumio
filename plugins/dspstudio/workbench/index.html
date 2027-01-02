@@ -139,14 +139,25 @@
     </main>
 
     <footer id="footer" class="footer" hidden>
-      <div class="footer-status">
+      <div id="footer-scheme-status" class="footer-status">
         <span id="dirty-dot" class="state-dot" aria-hidden="true"></span>
         <div>
           <strong id="dirty-title">Сохранено</strong>
           <span id="dirty-sub"></span>
         </div>
       </div>
-      <div class="footer-actions">
+      <div id="footer-audio" class="footer-audio" role="group" aria-label="Воспроизведение и звук">
+        <div class="footer-transport">
+          <button id="btn-playback" class="transport-btn" type="button" disabled aria-label="Воспроизвести" title="Воспроизвести"><span id="playback-icon" aria-hidden="true">▶</span></button>
+          <div class="footer-track">
+            <span id="playback-state" class="footer-track-caption">Плеер…</span>
+            <strong id="playback-now" title="">—</strong>
+          </div>
+        </div>
+        <span id="output-quality" class="footer-quality" role="status">Выход: —</span>
+        <button id="btn-restart-audio" class="btn btn-quiet footer-restart" type="button" title="Перезапустить CamillaDSP" aria-label="Перезапустить CamillaDSP"><span aria-hidden="true">↻</span><span id="restart-audio-label">Перезапуск звука</span></button>
+      </div>
+      <div id="footer-scheme-actions" class="footer-actions">
         <span id="save-hint" class="footer-hint"></span>
         <button id="btn-cancel" class="btn btn-quiet" type="button" data-i18n="cancelChanges">Отменить</button>
         <button id="btn-save" class="btn btn-secondary" type="button" data-i18n="save">Сохранить</button>

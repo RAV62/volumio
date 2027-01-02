@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const personalUI = require('./personal-ui.js');
 const { WorkbenchServer } = require('./workbench-server.js');
+const { AudioControl } = require('./audio-control.js');
 const PluginUpdater = require('./plugin-update/index.js');
 
 let libQ = null;
@@ -172,7 +173,8 @@ function DSPStudio(context) {
   });
   // Listener is started in onStart.  Constructing the controller here keeps
   // the native section usable and makes the page address discoverable.
-  this._workbench = new WorkbenchServer(this, { root: ROOT, stateRoot: STATE_ROOT });
+  this._audioControl = new AudioControl();
+  this._workbench = new WorkbenchServer(this, { root: ROOT, stateRoot: STATE_ROOT, audioControl: this._audioControl });
   this._lastCheckedVersion = '';
   this._updater = PluginUpdater.createUpdater({
     repo: 'RAV62/volumio',
@@ -937,6 +939,7 @@ DSPStudio.prototype._workbenchSection = function () {
       port: info.port,
     })));
   }
+  content.push(this._updateButton('btn_restart_audio', t('audio.restart'), 'restartAudio'));
   content.push({
     id: 'pin_mode', element: 'select', label: t('workbench.pin.modeLabel'), description: t('workbench.pin.modeDesc'),
     value: { value: this.config.pin_mode, label: t(`workbench.pin.mode_${this.config.pin_mode}`) },
@@ -1338,6 +1341,19 @@ DSPStudio.prototype.checkForUpdate = function () {
   return done.promise;
 };
 
+DSPStudio.prototype.restartAudio = function () {
+  const self = this;
+  return self._audioControl.restartAudio().then(function (result) {
+    self._notify('toast.restartAudioDone', 'success');
+    return { ok: true, action: result.action };
+  }).catch(function (error) {
+    const message = self._errorText(error);
+    self._log('error', `audio restart failed: ${error.code || 'UNKNOWN'}: ${error.message || error}`);
+    self._notify('toast.restartAudioFailed', 'error', { message });
+    return { ok: false, error: { code: error.code || 'UNKNOWN', message } };
+  });
+};
+
 DSPStudio.prototype.updatePlugin = function () {
   const self = this;
   const done = defer();
@@ -1394,7 +1410,7 @@ DSPStudio.prototype.applyMyScheme = function (payload) {
   'languageSave', 'workbenchPinSave', 'saveAndPreview', 'applyConfirmed', 'openMyScheme', 'createMyScheme',
   'saveMyMeta', 'saveMyOutput1', 'saveMyOutput2', 'saveMyOutput3', 'saveMyOutput4',
   'saveMyOutput5', 'saveMyOutput6', 'saveMyOutput7', 'saveMyOutput8', 'applyMyScheme',
-  'checkForUpdate', 'updatePlugin',
+  'checkForUpdate', 'updatePlugin', 'restartAudio',
 ].forEach(function (name) {
   const action = DSPStudio.prototype[name];
   DSPStudio.prototype[name] = function (payload) {
